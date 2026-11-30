@@ -33,6 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local Arch package builds
+/src/
+/pkg/
+/*.pkg.tar.*
+
 # Symbolication related
 app.*.symbols
 

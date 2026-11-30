@@ -32,7 +32,6 @@ import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/app_image.dart';
 import 'package:anishka/ui/widgets/gradient_button.dart';
 import 'package:anishka/ui/widgets/episode_card.dart';
-import 'package:anishka/ui/widgets/app_back_button.dart';
 import 'package:anishka/ui/widgets/selection_card.dart';
 import 'package:anishka/features/player/player_controls.dart';
 import 'package:flutter/foundation.dart';
@@ -610,7 +609,7 @@ void main() {
 }
 
 void _expectBackAtTop(WidgetTester tester) {
-  final back = find.byType(AppBackButton);
+  final back = find.byTooltip('назад');
   expect(back, findsOneWidget);
   expect(tester.getTopLeft(back), const Offset(16, 12));
   expect(tester.getSize(back), const Size(48, 48));

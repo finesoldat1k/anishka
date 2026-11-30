@@ -74,6 +74,7 @@ class _StillsViewerState extends State<StillsViewer> {
           // Main image viewer with page swipe
           PageView.builder(
             controller: _pageController,
+            scrollBehavior: ScrollConfiguration.of(context),
             physics: const BouncingScrollPhysics(),
             itemCount: widget.stills.length,
             onPageChanged: (index) => setState(() => _currentIndex = index),
@@ -311,9 +312,7 @@ class _StillsGalleryState extends State<StillsGallery> {
                         ),
                         const DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.all(
-                              Radius.circular(12),
-                            ),
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
                             border: Border.fromBorderSide(
                               BorderSide(color: Color(0x1FFFFFFF)),
                             ),

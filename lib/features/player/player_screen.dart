@@ -26,7 +26,6 @@ import '../../core/utils/format.dart';
 import '../../ui/widgets/embed_frame.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
-import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/app_sheet.dart';
 import '../../ui/widgets/preference_card.dart';
 import '../../ui/widgets/preference_choices.dart';
@@ -1414,136 +1413,150 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: AppBackScope(
-        onBack: _goBack,
-        child: Focus(
-          focusNode: _focusNode,
-          autofocus: true,
-          onKeyEvent: _onKeyEvent,
-          child: MouseRegion(
-            onHover: (_) => _revealControls(),
-            cursor: _controlsVisible
-                ? SystemMouseCursors.basic
-                : SystemMouseCursors.none,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: Colors.black),
-                if (controller != null && !_loadingRelease)
-                  Center(child: VideoSurface(controller: controller)),
-                if (_loadingRelease)
-                  const _PlayerLoading()
-                else ...[
-                  Positioned.fill(
-                    child: PlayerSurfaceGestures(
-                      mobile: _isMobile,
-                      controlsVisible: _controlsVisible,
-                      onReveal: _revealControls,
-                      onTogglePlay: () => unawaited(_togglePlay()),
-                      onDoubleTap: _handleDoubleTap,
-                      onSeekStart: _handleSeekDragStart,
-                      onSeekUpdate: _handleSeekDragUpdate,
-                      onSeekEnd: _handleSeekDragEnd,
-                      onSeekCancel: _handleSeekDragCancel,
+      body: Focus(
+        focusNode: _focusNode,
+        autofocus: true,
+        onKeyEvent: _onKeyEvent,
+        child: MouseRegion(
+          onHover: (_) => _revealControls(),
+          cursor: _controlsVisible
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.none,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Colors.black),
+              if (controller != null && !_loadingRelease)
+                Center(child: VideoSurface(controller: controller)),
+              if (_loadingRelease) ...[
+                const _PlayerLoading(),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: SafeArea(
+                    right: false,
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16, top: 12),
+                      child: PlayerControlButton(
+                        tooltip: 'назад',
+                        icon: AppIcons.arrowLeft,
+                        onPressed: _goBack,
+                      ),
                     ),
                   ),
-                  _TopBar(
-                    onActivity: _revealControls,
-                    visible: _controlsVisible,
-                    compact: compact,
-                    title: release?.displayTitle ?? '',
-                    episodeLabel: episode == null
-                        ? ''
-                        : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
-                    quality: _displayQuality,
-                    qualities: episode == null || _isEmbedPlayback
-                        ? const []
-                        : _qualityMenuOptions(episode),
-                    onQuality: () => unawaited(_openQualityMenu()),
-                    onEpisodes: _openEpisodePicker,
-                    onSettings: () => unawaited(_openPlaybackSettings()),
-                  ),
-                  _BottomBar(
-                    onActivity: _revealControls,
-                    visible: _controlsVisible,
-                    preview: _preview,
-                    onHoverChanged: (value) {
-                      _seekBarHovered = value;
-                      if (value) {
-                        _hideTimer?.cancel();
-                      } else {
-                        _scheduleHide();
-                      }
-                    },
-                    compact: compact,
-                    playing: _openingStream || _recovery.recovering
-                        ? _shouldPlay
-                        : _playing,
-                    completed: _completed,
-                    onFinished: _returnToAnime,
-                    hasPrevious: _previousEpisode != null,
-                    hasNext: _nextEpisode != null,
-                    volume: _volume,
-                    rate: _rate,
-                    immersive: _immersive,
-                    showImmersive: _isMobile,
-                    position: _position,
-                    duration: _duration,
-                    buffer: _buffer,
-                    dragPosition: _dragPosition,
-                    fallbackDuration: episode?.duration ?? Duration.zero,
-                    onTogglePlay: _togglePlay,
-                    onPrevious: _previousEpisode == null
-                        ? null
-                        : () => unawaited(_playEpisode(_previousEpisode!)),
-                    onNext: _nextEpisode == null
-                        ? null
-                        : () => unawaited(_playEpisode(_nextEpisode!)),
-                    onSeekBack: () => _seekRelative(-_seekStep),
-                    onSeekForward: () => _seekRelative(_seekStep),
-                    skipDuration: _playbackSettings.skipDuration,
-                    onSkip: _skipOpening,
-                    onVolume: (value) => unawaited(_setVolume(value)),
-                    onToggleMute: _toggleMute,
-                    onRate: () => unawaited(_openSpeedMenu()),
-                    onImmersive: _toggleImmersive,
-                    onSeekStart: () {
-                      _hideTimer?.cancel();
-                    },
-                    onSeekChanged: (value) {
-                      _dragPosition.value = value;
-                    },
-                    onSeekEnd: (value) async {
-                      await _seekTo(value);
-                      _dragPosition.value = null;
-                      _revealControls();
-                    },
-                  ),
-                  _CenterOverlay(
-                    playing: _playing,
-                    buffering:
-                        _buffering || _openingStream || _recovery.recovering,
-                    recovering: _recovery.recovering,
-                    completed: _completed,
+                ),
+              ] else ...[
+                Positioned.fill(
+                  child: PlayerSurfaceGestures(
+                    mobile: _isMobile,
                     controlsVisible: _controlsVisible,
-                    onPlay: _togglePlay,
-                    onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
-                        ? () {
-                            if (_canEmbed(episode!) && _voice != null) {
-                              unawaited(_startEmbed(episode, _voice!));
-                            } else {
-                              unawaited(_openExternal());
-                            }
-                          }
-                        : null,
-                    alternativePlayerLabel: EmbedFrame.isEmbedSupported
-                        ? 'встроенный плеер'
-                        : 'открыть в браузере',
+                    onReveal: _revealControls,
+                    onTogglePlay: () => unawaited(_togglePlay()),
+                    onDoubleTap: _handleDoubleTap,
+                    onSeekStart: _handleSeekDragStart,
+                    onSeekUpdate: _handleSeekDragUpdate,
+                    onSeekEnd: _handleSeekDragEnd,
+                    onSeekCancel: _handleSeekDragCancel,
                   ),
-                  _SeekFeedback(feedback: _seekFeedback),
-                ],
+                ),
+                _TopBar(
+                  onBack: _goBack,
+                  onActivity: _revealControls,
+                  visible: _controlsVisible,
+                  compact: compact,
+                  title: release?.displayTitle ?? '',
+                  episodeLabel: episode == null
+                      ? ''
+                      : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
+                  quality: _displayQuality,
+                  qualities: episode == null || _isEmbedPlayback
+                      ? const []
+                      : _qualityMenuOptions(episode),
+                  onQuality: () => unawaited(_openQualityMenu()),
+                  onEpisodes: _openEpisodePicker,
+                  onSettings: () => unawaited(_openPlaybackSettings()),
+                ),
+                _BottomBar(
+                  onActivity: _revealControls,
+                  visible: _controlsVisible,
+                  preview: _preview,
+                  onHoverChanged: (value) {
+                    _seekBarHovered = value;
+                    if (value) {
+                      _hideTimer?.cancel();
+                    } else {
+                      _scheduleHide();
+                    }
+                  },
+                  compact: compact,
+                  playing: _openingStream || _recovery.recovering
+                      ? _shouldPlay
+                      : _playing,
+                  completed: _completed,
+                  onFinished: _returnToAnime,
+                  hasPrevious: _previousEpisode != null,
+                  hasNext: _nextEpisode != null,
+                  volume: _volume,
+                  rate: _rate,
+                  immersive: _immersive,
+                  showImmersive: _isMobile,
+                  position: _position,
+                  duration: _duration,
+                  buffer: _buffer,
+                  dragPosition: _dragPosition,
+                  fallbackDuration: episode?.duration ?? Duration.zero,
+                  onTogglePlay: _togglePlay,
+                  onPrevious: _previousEpisode == null
+                      ? null
+                      : () => unawaited(_playEpisode(_previousEpisode!)),
+                  onNext: _nextEpisode == null
+                      ? null
+                      : () => unawaited(_playEpisode(_nextEpisode!)),
+                  onSeekBack: () => _seekRelative(-_seekStep),
+                  onSeekForward: () => _seekRelative(_seekStep),
+                  skipDuration: _playbackSettings.skipDuration,
+                  onSkip: _skipOpening,
+                  onVolume: (value) => unawaited(_setVolume(value)),
+                  onToggleMute: _toggleMute,
+                  onRate: () => unawaited(_openSpeedMenu()),
+                  onImmersive: _toggleImmersive,
+                  onSeekStart: () {
+                    _hideTimer?.cancel();
+                  },
+                  onSeekChanged: (value) {
+                    _dragPosition.value = value;
+                  },
+                  onSeekEnd: (value) async {
+                    await _seekTo(value);
+                    _dragPosition.value = null;
+                    _revealControls();
+                  },
+                ),
+                _CenterOverlay(
+                  playing: _playing,
+                  buffering:
+                      _buffering || _openingStream || _recovery.recovering,
+                  recovering: _recovery.recovering,
+                  completed: _completed,
+                  controlsVisible: _controlsVisible,
+                  onPlay: _togglePlay,
+                  onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
+                      ? () {
+                          if (_canEmbed(episode!) && _voice != null) {
+                            unawaited(_startEmbed(episode, _voice!));
+                          } else {
+                            unawaited(_openExternal());
+                          }
+                        }
+                      : null,
+                  alternativePlayerLabel: EmbedFrame.isEmbedSupported
+                      ? 'встроенный плеер'
+                      : 'открыть в браузере',
+                ),
+                _SeekFeedback(feedback: _seekFeedback),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -1579,79 +1592,81 @@ class _EmbedPlayerScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: AppBackScope(
-        onBack: onBack,
-        child: Column(
-          children: [
-            ColoredBox(
-              color: AppColors.background,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 60),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AppFonts.display,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                                letterSpacing: -0.3,
-                                color: AppColors.text,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              episodeLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AppFonts.body,
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (playerLabel.isNotEmpty && !compact) ...[
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            playerLabel,
+      body: Column(
+        children: [
+          ColoredBox(
+            color: AppColors.background,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    PlayerControlButton(
+                      tooltip: 'назад',
+                      icon: AppIcons.arrowLeft,
+                      onPressed: onBack,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
+                              fontFamily: AppFonts.display,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              letterSpacing: -0.3,
+                              color: AppColors.text,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            episodeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppFonts.body,
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    if (playerLabel.isNotEmpty && !compact) ...[
                       const SizedBox(width: 8),
-                      PlayerControlButton(
-                        icon: AppIcons.filmStrip,
-                        tooltip: 'выбрать серию',
-                        onPressed: onEpisodes,
+                      Flexible(
+                        child: Text(
+                          playerLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
+                    const SizedBox(width: 8),
+                    PlayerControlButton(
+                      icon: AppIcons.filmStrip,
+                      tooltip: 'выбрать серию',
+                      onPressed: onEpisodes,
+                    ),
+                  ],
                 ),
               ),
             ),
-            Expanded(
-              child: EmbedFrame(url: embedUrl, title: title),
-            ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: EmbedFrame(url: embedUrl, title: title),
+          ),
+        ],
       ),
     );
   }
@@ -1659,6 +1674,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
 
 class _TopBar extends StatelessWidget {
   const _TopBar({
+    required this.onBack,
     required this.visible,
     required this.onActivity,
     required this.compact,
@@ -1672,6 +1688,7 @@ class _TopBar extends StatelessWidget {
   });
 
   final bool visible;
+  final VoidCallback onBack;
   final VoidCallback onActivity;
   final bool compact;
   final String title;
@@ -1712,8 +1729,14 @@ class _TopBar extends StatelessWidget {
               child: SafeArea(
                 bottom: false,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(width: 60),
+                    PlayerControlButton(
+                      tooltip: 'назад',
+                      icon: AppIcons.arrowLeft,
+                      onPressed: onBack,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

@@ -90,7 +90,7 @@ jobs:
 
   linux:
     name: linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     needs: analyze-test
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +100,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev \
+            curl file patchelf desktop-file-utils librsvg2-dev \
+            libgirepository1.0-dev gsettings-desktop-schemas xvfb x11-utils xauth
 
       - uses: subosito/flutter-action@v2
         with:
@@ -111,16 +113,18 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux --release
 
-      - name: Package bundle
-        run: |
-          tar -czf anishka-linux-x64.tar.gz \
-            -C build/linux/x64/release/bundle .
+      - name: Build self-contained AppImage
+        run: bash tool/package_linux.sh
+
+      - name: Check the packaged application starts
+        run: xvfb-run -a python3 tool/check_linux_bundle.py build/dist/anishka-linux-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           if-no-files-found: error
-          path: anishka-linux-x64.tar.gz
+          path: build/dist/*.AppImage
+          compression-level: 0
 
   windows:
     name: windows
@@ -138,18 +142,24 @@ jobs:
       - run: flutter pub get
       - run: flutter build windows --release
 
-      - name: Package bundle
+      - name: Install Inno Setup
         shell: pwsh
         run: |
-          Compress-Archive `
-            -Path build/windows/x64/runner/Release/* `
-            -DestinationPath anishka-windows-x64.zip
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build installer with Flutter, mpv and Visual C++ runtime
+        shell: pwsh
+        run: ./tool/package_windows.ps1
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           if-no-files-found: error
-          path: anishka-windows-x64.zip
+          path: build/dist/*-setup.exe
+          compression-level: 0
 
   web:
     name: web
@@ -167,32 +177,67 @@ jobs:
       - run: flutter pub get
       - run: flutter build web --release
 
-      - name: Package build
-        run: tar -czf anishka-web.tar.gz -C build/web .
-
       - uses: actions/upload-artifact@v4
         with:
           name: web
           if-no-files-found: error
-          path: anishka-web.tar.gz
+          path: build/web/
 
   release:
     name: publish release assets
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [android, linux, windows, web]
+    needs: [android, linux, windows]
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: '{android,linux,windows}'
 
-      - uses: softprops/action-gh-release@v2
+      - name: Update the continuous build tag
+        if: github.event_name != 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/continuous" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/continuous" \
+              -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f ref=refs/tags/continuous -f sha="$GITHUB_SHA"
+          fi
+
+      - name: Publish the latest main build as direct downloads
+        if: github.event_name != 'release'
+        uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          tag_name: continuous
+          name: Последняя сборка из main
+          prerelease: true
+          make_latest: false
+          body: |
+            Автоматическая сборка из main: ${{ github.sha }}.
+            Linux: один AppImage с GTK, libmpv и кодеками.
+            Windows: один установочный EXE с библиотеками и ярлыками.
+            Android: готовые APK для каждой архитектуры и AAB.
+          fail_on_unmatched_files: true
           files: |
             dist/**/*.apk
             dist/**/*.aab
-            dist/**/*.tar.gz
-            dist/**/*.zip
+            dist/**/*.AppImage
+            dist/**/*-setup.exe
+
+      - name: Publish versioned release assets
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/**/*.apk
+            dist/**/*.aab
+            dist/**/*.AppImage
+            dist/**/*-setup.exe

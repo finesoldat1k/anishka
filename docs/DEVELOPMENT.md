@@ -143,13 +143,71 @@ storeFile=/absolute/path/to/anishka-release.jks
 использует debug-ключ.
 
 Workflow [build.yml](../.github/workflows/build.yml) запускает анализ и тесты,
-собирает APK/AAB, Linux, Windows и Web. Событие `release: published` публикует
-артефакты релиза. Для подписи Android в CI настройте секреты:
+собирает APK/AAB, Linux AppImage, Windows EXE и файлы Web. Каждый успешный push
+в `main` обновляет prerelease `continuous` и его тег; `release: published`
+прикладывает файлы к соответствующему релизу. Бинарники доступны отдельными
+assets, без дополнительного ZIP/tar.gz. Внутренние артефакты Actions сохраняются
+для передачи между jobs; GitHub скачивает их в ZIP независимо от содержимого.
+Web загружается отдельным артефактом как каталог, поскольку это сайт.
+Для подписи Android в CI настройте секреты:
 
 - `ANDROID_KEYSTORE_BASE64` — keystore в base64;
 - `ANDROID_KEYSTORE_PASSWORD`;
 - `ANDROID_KEY_ALIAS`;
 - `ANDROID_KEY_PASSWORD`.
+
+### Упаковка Linux и Windows
+
+В Ubuntu 22.04 после `flutter build linux --release` выполните
+`bash tool/package_linux.sh`.
+Результат — `build/dist/anishka-linux-x86_64.AppImage`. Скрипт сохраняет расположение
+`data/` и `lib/`, необходимое Flutter, и использует linuxdeploy с GTK plugin,
+чтобы включить libmpv, кодеки, GTK, схемы и загрузчики изображений. CI собирает
+на Ubuntu 22.04, чтобы не требовать glibc от более новой системы. Графические
+драйверы и glibc остаются системными. Для локальной упаковки нужны также curl,
+file, desktop-file-utils, librsvg2 и gobject-introspection development files.
+GTK plugin рассчитан на классические загрузчики gdk-pixbuf из этого окружения;
+для сборки пакета на Arch с новым glycin используйте PKGBUILD. После упаковки
+CI запускает AppImage под Xvfb и проверяет появление окна через
+`tool/check_linux_bundle.py`.
+
+На Windows после `flutter build windows --release` выполните
+`./tool/package_windows.ps1` в PowerShell с установленным Inno Setup 6.
+Скрипт добавляет Visual C++ CRT из Visual Studio и создаёт
+`build/dist/anishka-windows-x64-setup.exe`: один установщик с Flutter-ресурсами,
+плагинами, mpv и ярлыком меню. Установка происходит для текущего пользователя
+без запроса прав администратора; ярлык рабочего стола доступен как опция.
+Flutter и media_kit требуют динамические библиотеки и файлы ресурсов, поэтому
+эти форматы объединяют комплект приложения в один распространяемый файл.
+
+### Arch Linux / AUR
+
+Корневые `PKGBUILD` и `.SRCINFO` описывают `anishka-git`. `makepkg -si` получает
+актуальную ветку `main` приложения и Flutter из тега 3.50.0. SDK, pub-cache и
+зависимости Dart загружаются в `src/`; установленный системный Flutter не нужен.
+В `prepare()` загружаются зависимости, в `build()` выполняется release-сборка,
+в `package()` файлы устанавливаются в `/usr/lib/anishka`, команда — в `/usr/bin`,
+ярлык — в `/usr/share/applications`, иконка — в hicolor. Пакет использует системный
+mpv; стандартные pacman hooks обновляют базу меню и кеш иконок. Это обычный пакет,
+поэтому удаление через pacman убирает установленные файлы.
+
+Перед обновлением AUR-метаданных выполните `makepkg --printsrcinfo > .SRCINFO`.
+Сборка и публикация в AUR — отдельные действия; наличие этих файлов не означает,
+что пакет уже опубликован. `options=('!strip' '!debug')` сохраняет Flutter AOT
+и метаданные библиотек. Для проверки рецепта без установки используйте
+`bash -n PKGBUILD`, `makepkg --printsrcinfo` и `desktop-file-validate`.
+
+### Горизонтальная прокрутка и управление плеером
+
+`AppScrollBehavior` перехватывает колесо мыши в горизонтальных scrollables через
+`pointerSignalResolver`: вложенная лента получает событие раньше страницы,
+а на краях не начинает прокручиваться вертикальный родитель. Если содержимое
+помещается целиком, колесо остаётся у страницы. Touch drag и трекпад сохраняют
+обычное направление. `PageView` просмотрщика явно использует это поведение.
+
+Возврат из нативного плеера находится внутри `_TopBar`, под общей анимацией
+видимости и `IgnorePointer`, и использует `PlayerControlButton` с тем же фоном,
+что другие действия. На остальных страницах остаётся `AppBackScope`.
 
 ## Работа с интерфейсом
 

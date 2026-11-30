@@ -14,6 +14,8 @@ import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/features/player/player_screen.dart';
+import 'package:anishka/features/player/player_controls.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -201,6 +203,33 @@ globalThis.Hls = class {
       _advanceHls(first, 754.125);
       await _flushPlayer(tester);
       expect(find.text('загружаем видео'), findsNothing);
+
+      // Navigation is part of the same translucent overlay as the controls.
+      final back = find.byTooltip('назад');
+      expect(back.hitTestable(), findsOneWidget);
+      final backButton = tester.widget<TextButton>(
+        find.descendant(
+          of: find.ancestor(
+            of: back,
+            matching: find.byType(PlayerControlButton),
+          ),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(
+        backButton.style!.backgroundColor!.resolve({}),
+        Colors.white.withValues(alpha: 0.06),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(back.hitTestable(), findsNothing);
+      expect(find.byTooltip('настройки видео').hitTestable(), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 300));
+      await mouse.moveTo(const Offset(420, 300));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(back.hitTestable(), findsOneWidget);
+      await mouse.removePointer();
 
       _failHls(first);
       await _flushPlayer(tester);
