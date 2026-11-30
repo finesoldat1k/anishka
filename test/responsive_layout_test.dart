@@ -1,0 +1,708 @@
+import 'dart:async';
+
+import 'package:anishka/core/api/service_registry.dart';
+import 'package:anishka/core/api/sources/resolved_stream.dart';
+import 'package:anishka/core/cache/unified_cache.dart' show UnifiedCache;
+import 'package:anishka/core/cache/cache_service.dart';
+import 'package:anishka/core/models/anime_episode.dart';
+import 'package:anishka/core/models/anime_release.dart';
+import 'package:anishka/core/models/anime_source.dart';
+import 'package:anishka/core/models/shikimori_anime.dart';
+import 'package:anishka/core/models/voiceover.dart';
+import 'package:anishka/core/repository/unified_repository.dart';
+import 'package:anishka/core/services/app_services.dart';
+import 'package:anishka/core/storage/app_settings_store.dart';
+import 'package:anishka/core/storage/library_store.dart';
+import 'package:anishka/core/storage/playback_settings_store.dart';
+import 'package:anishka/core/storage/search_store.dart';
+import 'package:anishka/core/theme/app_theme.dart';
+import 'package:anishka/features/about/about_screen.dart';
+import 'package:anishka/features/details/episodes_screen.dart';
+import 'package:anishka/features/details/related_screen.dart';
+import 'package:anishka/features/details/voiceover_screen.dart';
+import 'package:anishka/features/details/widgets/subpage_header.dart';
+import 'package:anishka/features/details/widgets/details_hero.dart';
+import 'package:anishka/features/details/widgets/trailer_section.dart';
+import 'package:anishka/features/home/home_screen.dart';
+import 'package:anishka/features/player/episode_picker_sheet.dart';
+import 'package:anishka/features/player/player_screen.dart';
+import 'package:anishka/features/search/search_screen.dart';
+import 'package:anishka/ui/widgets/anime_card.dart';
+import 'package:anishka/ui/widgets/anime_list_tile.dart';
+import 'package:anishka/ui/widgets/app_image.dart';
+import 'package:anishka/ui/widgets/gradient_button.dart';
+import 'package:anishka/ui/widgets/episode_card.dart';
+import 'package:anishka/ui/widgets/app_back_button.dart';
+import 'package:anishka/ui/widgets/selection_card.dart';
+import 'package:anishka/features/player/player_controls.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _viewports = [
+  (size: Size(320, 640), scale: 1.0),
+  (size: Size(390, 844), scale: 1.8),
+  (size: Size(600, 960), scale: 1.3),
+  (size: Size(740, 360), scale: 1.6),
+  (size: Size(900, 700), scale: 1.0),
+  (size: Size(1920, 1080), scale: 1.25),
+  (size: Size(2560, 1440), scale: 1.0),
+];
+
+final _details = ShikimoriAnimeDetails(
+  id: 42,
+  name: 'a long anime title that needs several lines',
+  russian: 'очень длинное название аниме, которое занимает несколько строк',
+  kind: 'tv',
+  score: '8.5',
+  status: 'ongoing',
+  episodes: 1234,
+  episodesAired: 123,
+  image: const ShikimoriImage(),
+  url: '/animes/42',
+);
+
+void main() {
+  for (final viewport in _viewports) {
+    final label =
+        '${viewport.size.width}×${viewport.size.height}, '
+        'text ${viewport.scale}';
+
+    testWidgets('details actions fit and remain usable at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      final snapshot = AnimeRelease.fromShikimoriDetails(_details);
+      await fixture.pump(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            child: DetailsHero(
+              anime: AnimeWithSources(
+                shikimoriAnime: _details,
+                sources: const [],
+              ),
+              librarySnapshot: snapshot,
+              compact: viewport.size.width < 760,
+              onPlay: () {},
+              onToggleFavorite: () => fixture.library.toggleFavorite(snapshot),
+              onSelectStatus: (status) =>
+                  fixture.library.setStatus(snapshot, status),
+              onRemoveStatus: () => fixture.library.setStatus(snapshot, null),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      final play = find.widgetWithText(GradientButton, 'воспроизвести');
+      final favorite = find.widgetWithText(GradientButton, 'в избранное');
+      final heroRect = tester.getRect(find.byType(DetailsHero));
+      for (final action in [play, favorite]) {
+        final rect = tester.getRect(action);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(viewport.size.width));
+        expect(rect.bottom, lessThanOrEqualTo(heroRect.bottom));
+        expect(rect.height, greaterThanOrEqualTo(48));
+      }
+      if (viewport.size.width < 760) {
+        expect(
+          tester.getSize(play).width,
+          greaterThan(viewport.size.width * 0.8),
+        );
+      }
+      await tester.ensureVisible(favorite);
+      await tester.tap(favorite);
+      await tester.pumpAndSettle();
+      expect(fixture.library.isFavorite(snapshot.libraryId), isTrue);
+
+      final bookmark = find.byTooltip('закладка');
+      await tester.ensureVisible(bookmark);
+      await tester.tap(bookmark);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('сохраните тайтл в нужном разделе библиотеки'),
+        findsOneWidget,
+      );
+      final watching = find.widgetWithText(
+        SelectionCard,
+        CollectionStatus.watching.label,
+      );
+      await tester.ensureVisible(watching);
+      await tester.tap(watching);
+      await tester.pumpAndSettle();
+      expect(
+        fixture.library.statusOf(snapshot.libraryId),
+        CollectionStatus.watching,
+      );
+    });
+
+    testWidgets('catalog preserves poster proportions at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(
+        tester,
+        Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverAnimeGrid(
+                  items: [_details, _details],
+                  onTap: (_) {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      for (final image in find.byType(AppImage).evaluate()) {
+        final size = tester.getSize(find.byWidget(image.widget));
+        expect(size.width / size.height, closeTo(2 / 3, 0.01));
+      }
+    });
+
+    testWidgets('home and empty library scroll at $label', (tester) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(tester, const HomeScreen());
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AnimeCard), findsWidgets);
+
+      fixture.settings.setViewMode(AnimeViewMode.list);
+      await tester.pumpAndSettle();
+      expect(find.byType(AnimeListTile), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      final favorites = find.text('избранное');
+      await tester.ensureVisible(favorites);
+      await tester.tap(favorites);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('search history fits with the keyboard open at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      fixture.search.addToHistory('очень длинный поисковый запрос ' * 4);
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: viewport.size.height < 500 ? 100 : 240,
+      );
+      await fixture.pump(tester, const SearchScreen());
+      _expectBackAtTop(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      _expectBackAtTop(tester);
+    });
+
+    testWidgets('settings and dropdown menus fit at $label', (tester) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(tester, const AboutScreen());
+      _expectBackAtTop(tester);
+      expect(tester.takeException(), isNull);
+      for (final section in ['плеер', 'источники', 'данные', 'о приложении']) {
+        final tab = find.descendant(
+          of: find.byType(TabBar),
+          matching: find.text(section),
+        );
+        await tester.ensureVisible(tab);
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: section);
+        if (section == 'плеер') {
+          expect(
+            find.byKey(const ValueKey('playback-volume-slider')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('skip-seconds-field')),
+            findsOneWidget,
+          );
+          final dropdown = find.byType(DropdownButton<VideoDecoderPreset>);
+          await tester.ensureVisible(dropdown);
+          await tester.tap(dropdown);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: 'decoder menu');
+          Navigator.of(tester.element(dropdown)).pop();
+          await tester.pumpAndSettle();
+        }
+        if (section == 'данные') {
+          expect(find.byType(DropdownButton<String>), findsNothing);
+          final proxy = find.byKey(const ValueKey('proxy-r.jina.ai'));
+          await tester.ensureVisible(proxy);
+          await tester.tap(proxy);
+          await tester.pumpAndSettle();
+          expect(fixture.settings.preferredProxy, 'r.jina.ai');
+          expect(tester.widget<SelectionCard>(proxy).selected, isTrue);
+          final auto = find.byKey(const ValueKey('proxy-auto'));
+          await tester.ensureVisible(auto);
+          await tester.tap(auto);
+          await tester.pumpAndSettle();
+          expect(fixture.settings.preferredProxy, isNull);
+          expect(tester.widget<SelectionCard>(auto).selected, isTrue);
+          expect(tester.widget<SelectionCard>(proxy).selected, isFalse);
+          final cardSize = tester.getSize(auto);
+          for (final card in find.byType(SelectionCard).evaluate()) {
+            expect(tester.getSize(find.byWidget(card.widget)), cardSize);
+          }
+          _expectBackAtTop(tester);
+        }
+      }
+    });
+
+    testWidgets('episode picker reveals the current episode at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showEpisodePickerSheet(
+                context,
+                episodes: [
+                  for (var ordinal = 1; ordinal <= 150; ordinal++)
+                    AnimeEpisode.fromJson({
+                      'id': 'episode-$ordinal',
+                      'ordinal': ordinal,
+                      'duration': 1440,
+                      'hls_1080': 'https://example.com/$ordinal.m3u8',
+                    }),
+                ],
+                voiceTitle: 'студия с длинным названием',
+                currentOrdinal: 120,
+              ),
+              child: const Text('открыть'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('открыть'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final current = find.byWidgetPredicate(
+        (widget) => widget is EpisodeCard && widget.current,
+      );
+      expect(current.hitTestable(), findsOneWidget);
+      await tester.tap(current);
+      await tester.pumpAndSettle();
+      expect(find.byType(EpisodeCard), findsNothing);
+    });
+
+    testWidgets('trailer keeps a visible 16:9 surface at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: TrailerSection(
+              trailerYoutubeId: 'test',
+              trailerThumbnail: null,
+              trailerTitle: 'трейлер',
+              compact: viewport.size.width < 760,
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final image = tester.getSize(find.byType(AppImage));
+      expect(image.width / image.height, closeTo(16 / 9, 0.02));
+      expect(image.width, lessThanOrEqualTo(viewport.size.width - 32));
+    });
+
+    testWidgets('player controls fit at $label', (tester) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final release = AnimeRelease.fromShikimoriDetails(_details).copyWith(
+        episodes: [
+          for (var ordinal = 1; ordinal <= 3; ordinal++)
+            AnimeEpisode.fromJson({
+              'id': 'episode-$ordinal',
+              'ordinal': ordinal,
+              'duration': 1440,
+              'resolver_source': 'test',
+              'resolver_id': '$ordinal',
+            }),
+        ],
+      );
+      await fixture.pump(
+        tester,
+        PlayerScreen(
+          releaseId: release.id,
+          episodeOrdinal: 2,
+          source: AnimeSource(
+            id: 'test',
+            shikimoriAnime: _details,
+            release: release,
+            voiceover: const AniLibriaVoiceover(releaseId: 42, members: []),
+            sourceType: 'test',
+          ),
+        ),
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+      _expectBackAtTop(tester);
+      final top = tester.getRect(
+        find.byKey(const ValueKey('player-top-panel')),
+      );
+      final bottom = tester.getRect(
+        find.byKey(const ValueKey('player-bottom-panel')),
+      );
+      expect(top.bottom, lessThanOrEqualTo(bottom.top));
+      expect(bottom.left, greaterThanOrEqualTo(0));
+      expect(bottom.right, lessThanOrEqualTo(viewport.size.width));
+      for (final tooltip in [
+        'предыдущая серия',
+        'следующая серия',
+        'скорость',
+      ]) {
+        expect(find.byTooltip(tooltip).hitTestable(), findsOneWidget);
+      }
+      final skip = find.byKey(const ValueKey('player-fixed-skip'));
+      expect(skip.hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('вперёд 10 секунд'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('+10 с'), findsOneWidget);
+      expect(
+        tester
+            .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
+            .value,
+        10000,
+      );
+      await tester.tap(find.byTooltip('назад 10 секунд'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('−10 с'), findsOneWidget);
+      await tester.tap(skip);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester
+            .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
+            .value,
+        90000,
+      );
+      fixture.playback.setSkipSeconds(105);
+      await tester.pump();
+      expect(find.text('+1:45'), findsOneWidget);
+      await tester.tap(skip);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester
+            .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
+            .value,
+        195000,
+      );
+
+      await tester.tap(find.byTooltip('скорость'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+      final speed = find.byKey(const ValueKey('player-speed-slider'));
+      await tester.ensureVisible(speed);
+      await tester.pump();
+      final speedRect = tester.getRect(speed);
+      await tester.tapAt(
+        Offset(
+          speedRect.left + 16 + (speedRect.width - 32) * 0.75,
+          speedRect.center.dy,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('player-speed-label')))
+            .data,
+        '1.5×',
+      );
+      await tester.tap(find.byTooltip('закрыть'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        tester
+            .widget<PlayerBottomControls>(find.byType(PlayerBottomControls))
+            .rate,
+        1.5,
+      );
+      await tester.tap(find.byTooltip('качество'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('качество видео'), findsOneWidget);
+      expect(find.widgetWithText(SelectionCard, 'авто'), findsOneWidget);
+      await tester.tap(find.byTooltip('закрыть'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byTooltip('настройки видео'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+      expect(find.text('настройки плеера'), findsOneWidget);
+      final interval = find.byKey(const ValueKey('skip-seconds-field'));
+      await tester.ensureVisible(interval);
+      await tester.enterText(interval, '123');
+      await tester.pump();
+      expect(fixture.playback.skipSeconds, 123);
+      final volume = find.byKey(const ValueKey('playback-volume-slider'));
+      await tester.ensureVisible(volume);
+      await tester.pump();
+      await tester.tapAt(
+        Offset(
+          tester.getRect(volume).left + tester.getSize(volume).width * 0.4,
+          tester.getRect(volume).center.dy,
+        ),
+      );
+      await tester.pump();
+      expect(fixture.playback.volume, inExclusiveRange(0, 100));
+      final rememberedVolume = fixture.playback.volume;
+      await tester.tap(find.byTooltip('закрыть'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('+2:03'), findsOneWidget);
+      expect(
+        tester
+            .widget<PlayerBottomControls>(find.byType(PlayerBottomControls))
+            .volume,
+        rememberedVolume,
+      );
+      await tester.tap(find.byTooltip('выключить звук'));
+      await tester.pump();
+      expect(fixture.playback.volume, 0);
+      await tester.tap(find.byTooltip('включить звук'));
+      await tester.pump();
+      expect(fixture.playback.volume, rememberedVolume);
+      final restored = PlaybackSettingsStore(
+        await SharedPreferences.getInstance(),
+      );
+      expect(restored.volume, rememberedVolume);
+      expect(restored.skipSeconds, 123);
+      restored.dispose();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('playback subpages fit and stay centered at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      final release = AnimeRelease.fromShikimoriDetails(_details).copyWith(
+        episodes: [
+          AnimeEpisode.fromJson({
+            'id': 'episode-1234',
+            'ordinal': 1234,
+            'duration': 1440,
+            'hls_1080': 'https://example.com/1234.m3u8',
+          }),
+        ],
+      );
+      const voice = AniLibriaVoiceover(releaseId: 42, members: []);
+      final anime = AnimeWithSources(
+        shikimoriAnime: _details,
+        sources: [
+          AnimeSource(
+            id: 'test',
+            shikimoriAnime: _details,
+            release: release,
+            voiceover: voice,
+            sourceType: 'test',
+          ),
+        ],
+      );
+      for (final page in <Widget>[
+        EpisodesScreen(animeWithSources: anime, voiceId: voice.id),
+        VoiceoverScreen(animeWithSources: anime),
+        RelatedScreen(items: await fixture.services.repository.getPopular()),
+      ]) {
+        await fixture.pump(tester, page);
+        _expectBackAtTop(tester);
+        expect(tester.takeException(), isNull, reason: '${page.runtimeType}');
+        final header = tester.getRect(find.byType(SubpageHeader));
+        expect(header.center.dx, closeTo(viewport.size.width / 2, 0.1));
+        if (page is EpisodesScreen) {
+          final episode = tester.getRect(find.byType(EpisodeCard));
+          expect(episode.width, lessThanOrEqualTo(980));
+          expect(episode.center.dx, closeTo(viewport.size.width / 2, 0.1));
+        }
+      }
+    });
+  }
+}
+
+void _expectBackAtTop(WidgetTester tester) {
+  final back = find.byType(AppBackButton);
+  expect(back, findsOneWidget);
+  expect(tester.getTopLeft(back), const Offset(16, 12));
+  expect(tester.getSize(back), const Size(48, 48));
+}
+
+class _Fixture {
+  _Fixture(SharedPreferences prefs)
+    : library = LibraryStore(prefs),
+      search = SearchStore(prefs),
+      settings = AppSettingsStore(prefs),
+      playback = PlaybackSettingsStore(prefs),
+      services = _Services(prefs);
+
+  final LibraryStore library;
+  final SearchStore search;
+  final AppSettingsStore settings;
+  final PlaybackSettingsStore playback;
+  final _Services services;
+  late double scale;
+
+  static Future<_Fixture> create(
+    WidgetTester tester,
+    Size size,
+    double scale,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final fixture = _Fixture(await SharedPreferences.getInstance())
+      ..scale = scale;
+    addTearDown(fixture.library.dispose);
+    addTearDown(fixture.search.dispose);
+    addTearDown(fixture.settings.dispose);
+    addTearDown(fixture.playback.dispose);
+    addTearDown(fixture.services.dispose);
+    return fixture;
+  }
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    bool settle = true,
+  }) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: search),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: playback),
+          ChangeNotifierProvider<AppServices>.value(value: services),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: home,
+        ),
+      ),
+    );
+    if (settle) await tester.pumpAndSettle();
+  }
+}
+
+class _Services extends AppServices {
+  _Services(SharedPreferences prefs) : super(prefs: prefs);
+  final _testRepository = _Repository();
+  @override
+  UnifiedRepository get repository => _testRepository;
+
+  @override
+  Future<CacheStats> cacheStats() async => CacheStats.empty;
+}
+
+class _Repository extends UnifiedRepository {
+  _Repository()
+    : super(
+        registry: ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: const [],
+            enabledIds: const {},
+          ),
+          sources: SourceProviderRegistry.create(
+            providers: const [],
+            enabledIds: const {},
+          ),
+        ),
+        cache: UnifiedCache(),
+      );
+
+  // Leave resolution pending so the real controls render without native video
+  // initialization or network access.
+  final _stream = Completer<ResolvedStream?>();
+  @override
+  Future<ResolvedStream?> resolveStreamDetailed(
+    AnimeEpisode episode, {
+    String quality = 'auto',
+  }) => _stream.future;
+
+  @override
+  Future<List<ShikimoriAnime>> getPopular({
+    bool refresh = false,
+    int limit = 50,
+    int page = 1,
+    String order = 'popularity',
+    String? status,
+    String? kind,
+  }) async => [
+    ShikimoriAnime(
+      id: _details.id,
+      name: _details.name,
+      russian: _details.russian,
+      kind: _details.kind,
+      score: _details.score,
+      status: _details.status,
+      episodes: _details.episodes,
+      episodesAired: _details.episodesAired,
+      image: _details.image,
+      url: _details.url,
+    ),
+  ];
+}

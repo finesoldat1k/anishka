@@ -223,8 +223,8 @@ class _RefreshButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: busy ? null : onTap,
           child: SizedBox(
-            width: 38,
-            height: 38,
+            width: 48,
+            height: 48,
             child: busy
                 ? const Padding(
                     padding: EdgeInsets.all(11),

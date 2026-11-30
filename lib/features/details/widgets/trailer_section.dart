@@ -37,7 +37,7 @@ class _TrailerSectionState extends State<TrailerSection> {
     super.dispose();
   }
 
-Future<void> _ensurePlayer() async {
+  Future<void> _ensurePlayer() async {
     if (_player != null) return;
     _player = Player(
       configuration: PlayerConfiguration(
@@ -68,46 +68,48 @@ Future<void> _ensurePlayer() async {
       return const SizedBox.shrink();
     }
 
-    final width = widget.compact ? 280.0 : 360.0;
-    final height = width * 9 / 16;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.clamp(
+          0.0,
+          widget.compact ? 320.0 : 420.0,
+        );
+        final height = width * 9 / 16;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 18 : 24),
-          child: Text(
-            'трейлеры',
-            style: TextStyle(
-              fontFamily: AppFonts.display,
-              fontWeight: FontWeight.w500,
-              fontSize: widget.compact ? 14 : 16,
-              letterSpacing: -0.4,
-              color: AppColors.text,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'трейлеры',
+              style: TextStyle(
+                fontFamily: AppFonts.display,
+                fontWeight: FontWeight.w500,
+                fontSize: widget.compact ? 14 : 16,
+                letterSpacing: -0.4,
+                color: AppColors.text,
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 18 : 24),
-          child: SizedBox(
-            width: width,
-            child: _TrailerCard(
-              youtubeId: widget.trailerYoutubeId!,
-              thumbnail: widget.trailerThumbnail,
-              title: widget.trailerTitle ?? 'Трейлер',
+            const SizedBox(height: 14),
+            SizedBox(
               width: width,
               height: height,
-              compact: widget.compact,
-              playing: _playing,
-              onPlay: _playTrailer,
-              onPause: _pauseTrailer,
-              controller: _controller,
+              child: _TrailerCard(
+                youtubeId: widget.trailerYoutubeId!,
+                thumbnail: widget.trailerThumbnail,
+                title: widget.trailerTitle ?? 'Трейлер',
+                width: width,
+                height: height,
+                compact: widget.compact,
+                playing: _playing,
+                onPlay: _playTrailer,
+                onPause: _pauseTrailer,
+                controller: _controller,
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 10),
-      ],
+            const SizedBox(height: 10),
+          ],
+        );
+      },
     );
   }
 }

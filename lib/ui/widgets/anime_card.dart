@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,43 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import 'app_image.dart';
 import 'skeleton.dart';
+
+/// Keep poster proportions and reserve room for two lines at the user's scale.
+double animeCardExtent(
+  BuildContext context,
+  double width, {
+  bool dense = false,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return width * 1.5 +
+      (dense ? 7 : 9) +
+      scaler.scale(dense ? 11.5 : 12.5) * 2.5 +
+      4 +
+      math.max(12, scaler.scale(11) * 1.55);
+}
+
+SliverGridDelegate _gridDelegate(
+  BuildContext context,
+  double width, {
+  bool dense = false,
+  int maxColumns = 8,
+}) {
+  final spacing = width < 600 ? 12.0 : 18.0;
+  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  final minWidth =
+      (width < 600 ? 136 : (dense ? 156 : 172)) * textScale.clamp(1.0, 1.5);
+  final columns = ((width + spacing) / (minWidth + spacing)).floor().clamp(
+    1,
+    maxColumns,
+  );
+  final tileWidth = (width - spacing * (columns - 1)) / columns;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    crossAxisSpacing: spacing,
+    mainAxisSpacing: width < 600 ? 20 : 26,
+    mainAxisExtent: animeCardExtent(context, tileWidth, dense: dense),
+  );
+}
 
 class AnimeCard extends StatefulWidget {
   const AnimeCard({
@@ -113,12 +152,16 @@ class _AnimeCardState extends State<AnimeCard> {
                         if (pillLabel != null)
                           Positioned(
                             left: 8,
+                            right: favorite ? 42 : 8,
                             top: 8,
-                            child: _GlassPill(
-                              label: pillLabel,
-                              accent: !isOngoingPill && status == null,
-                              muted: false,
-                              ongoing: isOngoingPill,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: _GlassPill(
+                                label: pillLabel,
+                                accent: !isOngoingPill && status == null,
+                                muted: false,
+                                ongoing: isOngoingPill,
+                              ),
                             ),
                           ),
                         if (favorite)
@@ -142,17 +185,23 @@ class _AnimeCardState extends State<AnimeCard> {
                 ),
               ),
               SizedBox(height: widget.dense ? 7 : 9),
-              Text(
-                adapter.displayTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppFonts.display,
-                  fontWeight: FontWeight.w500,
-                  fontSize: widget.dense ? 11.5 : 12.5,
-                  height: 1.25,
-                  letterSpacing: -0.2,
-                  color: AppColors.text,
+              SizedBox(
+                height:
+                    MediaQuery.textScalerOf(context)
+                        .scale(widget.dense ? 11.5 : 12.5) *
+                    2.5,
+                child: Text(
+                  adapter.displayTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppFonts.display,
+                    fontWeight: FontWeight.w500,
+                    fontSize: widget.dense ? 11.5 : 12.5,
+                    height: 1.25,
+                    letterSpacing: -0.2,
+                    color: AppColors.text,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -322,20 +371,12 @@ class SliverAnimeGrid<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.crossAxisExtent;
-        final columns = (width / (dense ? 164 : 184))
-            .floor()
-            .clamp(2, maxColumns)
-            .toInt();
-        final spacing = width < 600 ? 12.0 : 18.0;
-        final tileWidth = (width - spacing * (columns - 1)) / columns;
-        final extent = tileWidth * 1.5 + (dense ? 58 : 68);
         return SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: width < 600 ? 20 : 26,
-            mainAxisExtent: extent,
+          gridDelegate: _gridDelegate(
+            context,
+            constraints.crossAxisExtent,
+            dense: dense,
+            maxColumns: maxColumns,
           ),
           delegate: SliverChildBuilderDelegate((context, index) {
             final anime = items[index];
@@ -360,17 +401,8 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.crossAxisExtent;
-        final columns = (width / 184).floor().clamp(2, 8).toInt();
-        final spacing = width < 600 ? 12.0 : 18.0;
-        final tileWidth = (width - spacing * (columns - 1)) / columns;
         return SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: width < 600 ? 20 : 26,
-            mainAxisExtent: tileWidth * 1.5 + 68,
-          ),
+          gridDelegate: _gridDelegate(context, constraints.crossAxisExtent),
           delegate: SliverChildBuilderDelegate(
             (context, index) => const AnimeCardSkeleton(),
             childCount: count,

@@ -30,8 +30,11 @@ class HomeHeader extends StatelessWidget {
                 onTap: onSearchTap,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.surface.withValues(alpha: 0.74),
                     borderRadius: BorderRadius.circular(16),

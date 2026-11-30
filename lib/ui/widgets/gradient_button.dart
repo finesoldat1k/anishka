@@ -213,10 +213,11 @@ class _GradientButtonState extends State<GradientButton>
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
-                  height: widget.height,
+                  constraints: BoxConstraints(minHeight: widget.height),
                   width: widget.expand ? double.infinity : null,
                   padding: EdgeInsets.symmetric(
                     horizontal: widget.expand ? 20 : 22,
+                    vertical: 12,
                   ),
                   decoration: decoration,
                   child: content,

@@ -49,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final mode = settings.viewMode;
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
+    final short = MediaQuery.sizeOf(context).height < 500;
     final padding = pagePadding(width);
 
     final counts = <HomeTab, int>{
@@ -109,7 +110,12 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(padding, 16, padding, 10),
+                  padding: EdgeInsets.fromLTRB(
+                    padding,
+                    short ? 8 : 16,
+                    padding,
+                    10,
+                  ),
                   child: HomeHeader(
                     compact: compact,
                     onSearchTap: () => context.push('/search'),
@@ -118,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: padding),
-                  child: compact
+                  child: compact && !short
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -158,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: short ? 8 : 16),
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: padding),

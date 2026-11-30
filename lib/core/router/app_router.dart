@@ -15,6 +15,7 @@ import '../../features/home/home_screen.dart';
 import '../../features/player/player_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../ui/widgets/gradient_button.dart';
+import '../../ui/widgets/app_back_button.dart';
 
 GoRouter createAppRouter() {
   return GoRouter(
@@ -255,67 +256,70 @@ class _RouteError extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 62,
-                  height: 62,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.surface,
-                    border: Border.all(
-                      color: AppColors.accent.withValues(alpha: 0.25),
+      body: AppBackScope(
+        onBack: () => context.canPop() ? context.pop() : context.go('/'),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 62,
+                    height: 62,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.surface,
+                      border: Border.all(
+                        color: AppColors.accent.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: const Icon(
+                      AppIcons.compass,
+                      color: AppColors.accentBright,
+                      size: 26,
                     ),
                   ),
-                  child: const Icon(
-                    AppIcons.compass,
-                    color: AppColors.accentBright,
-                    size: 26,
+                  const SizedBox(height: 18),
+                  const Text(
+                    'страница не найдена',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppFonts.display,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 18,
+                      letterSpacing: -0.4,
+                      color: AppColors.text,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'страница не найдена',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AppFonts.display,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 18,
-                    letterSpacing: -0.4,
-                    color: AppColors.text,
+                  const SizedBox(height: 8),
+                  const Text(
+                    'возможно, ссылка устарела или в адресе опечатка.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'возможно, ссылка устарела или в адресе опечатка.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: AppColors.textMuted,
+                  const SizedBox(height: 20),
+                  GradientButton(
+                    label: 'на главную',
+                    icon: AppIcons.house,
+                    onTap: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/');
+                      }
+                    },
+                    height: 44,
                   ),
-                ),
-                const SizedBox(height: 20),
-                GradientButton(
-                  label: 'на главную',
-                  icon: AppIcons.house,
-                  onTap: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go('/');
-                    }
-                  },
-                  height: 44,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

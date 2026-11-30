@@ -16,6 +16,7 @@ import '../../core/utils/layout.dart';
 import '../../ui/widgets/app_image.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/state_views.dart';
+import '../../ui/widgets/app_back_button.dart';
 import 'widgets/subpage_header.dart';
 
 /// Arguments passed to [RelatedScreen] through GoRouter `extra`.
@@ -92,92 +93,103 @@ class _RelatedScreenState extends State<RelatedScreen> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
-    final padding = pagePadding(width);
     final hasItems = _items.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () => _load(refresh: true),
-          color: AppColors.accentBright,
-          backgroundColor: AppColors.surfaceHigh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: SubpageHeader(
-                      eyebrow: 'франшиза',
-                      title: _animeTitle ?? 'связанные релизы',
-                      subtitle: hasItems
-                          ? '${releasesLabel(_items.length)} · вся история по порядку'
-                          : 'связанные релизы',
-                      onBack: _back,
-                      compact: compact,
-                    ),
-                  ),
-                ),
+      body: AppBackScope(
+        onBack: _back,
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () => _load(refresh: true),
+            color: AppColors.accentBright,
+            backgroundColor: AppColors.surfaceHigh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-              if (_error != null)
+              slivers: [
                 SliverToBoxAdapter(
-                  child: ErrorState(
-                    message: _error!,
-                    compact: true,
-                    onRetry: () => _load(refresh: true),
-                  ),
-                )
-              else if (_loading && !hasItems)
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(padding, 24, padding, 0),
-                  sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 186,
-                          mainAxisExtent: 282,
-                          crossAxisSpacing: 14,
-                          mainAxisSpacing: 18,
-                        ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => const AnimeCardSkeleton(),
-                      childCount: 8,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: SubpageHeader(
+                        eyebrow: 'франшиза',
+                        title: _animeTitle ?? 'связанные релизы',
+                        subtitle: hasItems
+                            ? '${releasesLabel(_items.length)} · вся история по порядку'
+                            : 'связанные релизы',
+                        compact: compact,
+                      ),
                     ),
                   ),
-                )
-              else if (!hasItems)
-                const SliverToBoxAdapter(
-                  child: EmptyState(
-                    icon: AppIcons.linkBreak,
-                    title: 'связей нет',
-                    message:
-                        'в каталоге shikimori пока нет связанных релизов '
-                        'для этого тайтла.',
-                    compact: true,
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(padding, 24, padding, 28),
-                  sliver: SliverList.separated(
-                    itemCount: _items.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 16),
-                    itemBuilder: (context, index) {
-                      final anime = _items[index];
-                      return _RelatedListTile(
-                        anime: anime,
-                        onTap: () => _open(anime),
-                        compact: compact,
-                      );
-                    },
-                  ),
                 ),
-            ],
+                if (_error != null)
+                  SliverToBoxAdapter(
+                    child: ErrorState(
+                      message: _error!,
+                      compact: true,
+                      onRetry: () => _load(refresh: true),
+                    ),
+                  )
+                else if (_loading && !hasItems)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      pageGutter(width, maxWidth: 1180),
+                      24,
+                      pageGutter(width, maxWidth: 1180),
+                      0,
+                    ),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 186,
+                            mainAxisExtent: 282,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 18,
+                          ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => const AnimeCardSkeleton(),
+                        childCount: 8,
+                      ),
+                    ),
+                  )
+                else if (!hasItems)
+                  const SliverToBoxAdapter(
+                    child: EmptyState(
+                      icon: AppIcons.linkBreak,
+                      title: 'связей нет',
+                      message:
+                          'в каталоге shikimori пока нет связанных релизов '
+                          'для этого тайтла.',
+                      compact: true,
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      pageGutter(width, maxWidth: 1180),
+                      24,
+                      pageGutter(width, maxWidth: 1180),
+                      28 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount: _items.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 16),
+                      itemBuilder: (context, index) {
+                        final anime = _items[index];
+                        return _RelatedListTile(
+                          anime: anime,
+                          onTap: () => _open(anime),
+                          compact: compact,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

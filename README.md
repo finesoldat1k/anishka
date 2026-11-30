@@ -28,7 +28,7 @@ Targets **Windows, Linux, Android, and Web**.
   episodes are grouped by season, and the picker switches the source
   automatically when a different voice is chosen.
 - **Player**: full-screen, HLS via `media_kit`, custom controls,
-  seek/volume/speed/quality, episode picker, skip opening/ending,
+  seek/volume/speed/quality, episode picker, configurable opening skip,
   progress save, keyboard shortcuts, immersive mobile mode,
   automatic recovery with unlimited retries and loading/completed states.
   Direct-stream connection failures refresh expired links and resume from the last
@@ -42,15 +42,36 @@ Targets **Windows, Linux, Android, and Web**.
   resolve and switching is instant from the cached variants. Playback
   presets for hardware decoding (auto / compatibility / copy / CPU),
   network cache size and preferred quality are available both on the
-  `/about` "видео" tab and from the speedometer button in the player;
+  `/settings` "плеер" tab and from the settings button in the player;
   they apply without restarting the episode.
+  The bottom » button always seeks forward by a fixed interval (1:30 by
+  default, configurable from 1 to 600 seconds), independent of source skip
+  markers. Volume and the skip interval persist across episodes and restarts.
+  Speed uses a snapping 0.25–2× slider with 1× at the center; quality and
+  playback preferences use dedicated sheets. Buttons, keyboard shortcuts
+  and side double taps share seek feedback; the middle 30% of the video is
+  reserved for play/pause taps. `o` triggers the opening skip from the keyboard.
+  At the end of an episode a bottom-right action above the timeline opens
+  the next episode, or returns to the anime page after the final episode.
 - **About page**: branding, data/video sources, playback presets,
-  library privacy and disclaimer live on `/about` instead of the home
+  library privacy and disclaimer live on `/settings` instead of the home
   screen. Bookmarks and favourites update instantly across the details
   page, cards and the library.
+  Image proxies are selected with equally sized cards, including an explicit
+  automatic choice. Back navigation is fixed at the top left of each page, outside
+  the centered content and scrolling areas, and remains available when the
+  player's transport controls fade out. Bookmark status uses the same
+  card-based sheet as player selections.
 - **Offline-first caching**: API responses cached in memory + disk
   (`shared_preferences`), library state persists across restarts.
 - **All UI lowercase**; **Unbounded** headings, **Onest** body.
+- **Responsive layout**: phone, tablet, landscape and desktop layouts use
+  the available width and respect system/app text scaling. Details actions
+  stack below the poster on phones, player controls wrap on narrow screens,
+  episode/voiceover lists stay centered on wide monitors, and primary touch
+  controls have 48 px targets. Layout regression tests cover 320–2560 px
+  viewports, the on-screen keyboard and text scaling up to 180%:
+  `flutter test test/responsive_layout_test.dart`.
 - **Free playback**; no ads injected by the app.
   *(Legal note: AniLibria HLS URLs include `isWithVideoAds=1`; the app does
   not strip it. Use responsibly and respect the source.)*

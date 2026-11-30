@@ -26,12 +26,18 @@ import '../../core/utils/format.dart';
 import '../../ui/widgets/embed_frame.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
+import '../../ui/widgets/app_back_button.dart';
+import '../../ui/widgets/app_sheet.dart';
+import '../../ui/widgets/selection_card.dart';
 import 'episode_picker_sheet.dart';
 import 'playback_recovery.dart';
 import 'frame_extractor.dart';
 import 'frame_preview_controller.dart';
 import 'player_gestures.dart';
 import 'player_seek_bar.dart';
+import 'player_controls.dart';
+import 'player_settings_panel.dart';
+import 'player_speed_panel.dart';
 
 typedef _SeekFeedbackData = ({Duration delta, Duration target});
 
@@ -92,6 +98,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   _resolvedStreams = {};
   FramePreviewController? _preview;
   bool _seekBarHovered = false;
+  bool _menuOpen = false;
 
   /// Quality labels discovered lazily from a resolver for each episode.
   ///
@@ -122,8 +129,6 @@ class _PlayerScreenState extends State<PlayerScreen>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
-
-  bool get _muted => _volume <= 0.01;
 
   /// What the quality pill should show.
   ///
@@ -197,6 +202,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     _repository = context.read<AppServices>().repository;
     _library = context.read<LibraryStore>();
     _playbackSettings = context.read<PlaybackSettingsStore>();
+    _volume = _playbackSettings.volume;
+    if (_volume > 0) _lastVolume = _volume;
+    _playbackSettings.addListener(_syncPlaybackPreferences);
     _recovery = PlaybackRecovery(
       onRetry: () =>
           _episode == null ? _bootstrap(refresh: true) : _retryPlayback(),
@@ -224,6 +232,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    _playbackSettings.removeListener(_syncPlaybackPreferences);
     WidgetsBinding.instance.removeObserver(this);
     _playbackToken++;
     _recovery.dispose();
@@ -521,14 +530,14 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     _subscriptions.add(
       stream.volume.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         setState(() => _volume = value);
       }),
     );
 
     _subscriptions.add(
       stream.rate.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         setState(() => _rate = value);
       }),
     );
@@ -678,6 +687,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       });
 
       final player = _ensurePlayer();
+      await player.setVolume(_volume);
+      if (!_isCurrentPlayback(token)) return;
+      await player.setRate(_rate);
+      if (!_isCurrentPlayback(token)) return;
       final resumePosition = _checkpoint.position;
       _acceptPlayerEvents = true;
       await player
@@ -980,11 +993,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _seekTo(Duration target) async {
     final player = _player;
-    if (player == null) return;
     final resolved = _clampSeekTarget(target);
     _checkpoint.restore(resolved);
     _position.value = resolved;
-    if (!_acceptPlayerEvents) return;
+    if (player == null || !_acceptPlayerEvents) return;
     try {
       await player.seek(resolved);
       _recovery.watchForProgress(expected: _shouldPlay);
@@ -994,7 +1006,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _seekRelative(Duration delta) async {
-    await _seekTo(_position.value + delta);
+    final current = _position.value;
+    final target = _clampSeekTarget(current + delta);
+    if (target == current) return;
+    _showSeekFeedback(target - current, target);
+    await _seekTo(target);
+    _revealControls();
   }
 
   void _showSeekFeedback(
@@ -1012,15 +1029,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _handleDoubleTap(Offset position) {
-    if (_player == null) return;
     final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
     final leftSide = position.dx < width / 2;
-    final delta = leftSide ? -_seekStep : _seekStep;
-    final current = _position.value;
-    final target = _clampSeekTarget(current + delta);
-    if (target == current) return;
-    _showSeekFeedback(target - current, target);
-    unawaited(_seekTo(target));
+    unawaited(_seekRelative(leftSide ? -_seekStep : _seekStep));
   }
 
   void _handleSeekDragStart(DragStartDetails details) {
@@ -1089,6 +1100,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final voice = _voice;
     if (release == null || voice == null) return;
     _hideTimer?.cancel();
+    _menuOpen = true;
     setState(() => _controlsVisible = true);
 
     final selected = await showEpisodePickerSheet(
@@ -1098,6 +1110,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       currentOrdinal: _episode?.ordinal,
     );
     if (!mounted) return;
+    _menuOpen = false;
     _revealControls();
     _focusNode.requestFocus();
     if (selected == null) return;
@@ -1109,26 +1122,20 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _openPlaybackSettings() async {
     _hideTimer?.cancel();
+    _menuOpen = true;
     setState(() => _controlsVisible = true);
-    final episode = _episode;
-    final qualities = episode == null || _isEmbedPlayback
-        ? const <String>[]
-        : _qualityOptions(episode);
 
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black54,
-      isScrollControlled: true,
-      builder: (context) => _PlaybackSettingsSheet(
+    await showAppSheet<void>(
+      context,
+      title: 'настройки плеера',
+      subtitle: 'применяются сразу и сохраняются',
+      builder: (context) => PlayerSettingsPanel(
         settings: _playbackSettings,
-        qualities: qualities,
-        currentQuality: _displayQuality,
         onChanged: () => unawaited(_applyPlaybackProperties()),
-        onQualitySelected: (value) => unawaited(_selectQuality(value)),
       ),
     );
     if (!mounted) return;
+    _menuOpen = false;
     _revealControls();
     _focusNode.requestFocus();
   }
@@ -1137,8 +1144,75 @@ class _PlayerScreenState extends State<PlayerScreen>
     final clamped = value.clamp(0.0, 100.0).toDouble();
     if (clamped > 0) _lastVolume = clamped;
     setState(() => _volume = clamped);
+    _playbackSettings.setVolume(clamped);
     final player = _player;
     if (player != null) await player.setVolume(clamped);
+  }
+
+  void _syncPlaybackPreferences() {
+    if (!mounted) return;
+    if (_volume != _playbackSettings.volume) {
+      unawaited(_setVolume(_playbackSettings.volume));
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _skipOpening() async {
+    await _seekRelative(_playbackSettings.skipDuration);
+  }
+
+  Future<void> _openSpeedMenu() async {
+    _hideTimer?.cancel();
+    _menuOpen = true;
+    await showAppSheet<void>(
+      context,
+      title: 'скорость воспроизведения',
+      subtitle: 'обычная скорость — 1×',
+      builder: (context) => PlayerSpeedPanel(
+        rate: _rate,
+        onChanged: (value) => unawaited(_setRate(value)),
+      ),
+    );
+    if (!mounted) return;
+    _menuOpen = false;
+    _revealControls();
+    _focusNode.requestFocus();
+  }
+
+  Future<void> _openQualityMenu() async {
+    final episode = _episode;
+    if (episode == null) return;
+    _hideTimer?.cancel();
+    _menuOpen = true;
+    final options = _qualityMenuOptions(episode);
+    await showAppSheet<void>(
+      context,
+      title: 'качество видео',
+      subtitle: 'выбор сохраняется для следующих серий',
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final quality in options) ...[
+            SelectionCard(
+              title: _qualityLabel(quality),
+              subtitle: quality == 'auto' ? 'лучшее доступное качество' : null,
+              icon: AppIcons.highDefinition,
+              selected: _displayQuality == quality,
+              onTap: () {
+                Navigator.of(context).pop();
+                unawaited(_selectQuality(quality));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
+    );
+    if (!mounted) return;
+    _menuOpen = false;
+    _revealControls();
+    _focusNode.requestFocus();
   }
 
   Future<void> _toggleMute() async {
@@ -1152,9 +1226,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _setRate(double rate) async {
     final player = _player;
-    if (player == null) return;
     setState(() => _rate = rate);
-    await player.setRate(rate);
+    await player?.setRate(rate);
   }
 
   Future<void> _toggleImmersive() async {
@@ -1179,6 +1252,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _scheduleHide() {
     _hideTimer?.cancel();
     if (!_playing ||
+        _menuOpen ||
         _seekBarHovered ||
         _dragPosition.value != null ||
         _completed ||
@@ -1194,7 +1268,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
   }
 
-  void _goBack() {
+  void _prepareToLeave() {
     _playbackToken++;
     _acceptPlayerEvents = false;
     _recovery.reset();
@@ -1207,6 +1281,16 @@ class _PlayerScreenState extends State<PlayerScreen>
       );
     }
     _hideTimer?.cancel();
+  }
+
+  void _returnToAnime() {
+    _prepareToLeave();
+    final id = widget.source?.shikimoriAnime.id ?? _release?.shikimoriId ?? 0;
+    context.go(id > 0 ? '/anime/shikimori/$id' : '/');
+  }
+
+  void _goBack() {
+    _prepareToLeave();
     if (context.canPop()) {
       context.pop();
     } else {
@@ -1229,30 +1313,6 @@ class _PlayerScreenState extends State<PlayerScreen>
         return true;
       }());
     }
-  }
-
-  ({String label, Duration target})? _skipHint(Duration position) {
-    final episode = _episode;
-    if (episode == null) return null;
-    final openingStart = episode.openingStartDuration;
-    final openingStop = episode.openingStopDuration;
-    if (openingStart != null &&
-        openingStop != null &&
-        openingStop > openingStart &&
-        position >= openingStart &&
-        position < openingStop - const Duration(seconds: 1)) {
-      return (label: 'пропустить опенинг', target: openingStop);
-    }
-    final endingStart = episode.endingStartDuration;
-    final endingStop = episode.endingStopDuration;
-    if (endingStart != null &&
-        endingStop != null &&
-        endingStop > endingStart &&
-        position >= endingStart &&
-        position < endingStop - const Duration(seconds: 1)) {
-      return (label: 'пропустить концовку', target: endingStop);
-    }
-    return null;
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
@@ -1306,6 +1366,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       unawaited(_toggleImmersive());
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.keyO) {
+      unawaited(_skipOpening());
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyN || key == LogicalKeyboardKey.keyP) {
       final target = key == LogicalKeyboardKey.keyN
           ? _nextEpisode
@@ -1323,7 +1387,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final episode = _episode;
     final controller = _controller;
     final width = MediaQuery.sizeOf(context).width;
-    final compact = width < 640;
+    final compact = width < 900 || MediaQuery.sizeOf(context).height < 500;
 
     if (_isEmbedPlayback && !_loadingRelease) {
       final embedEpisode = episode!;
@@ -1340,142 +1404,136 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Focus(
-        focusNode: _focusNode,
-        autofocus: true,
-        onKeyEvent: _onKeyEvent,
-        child: MouseRegion(
-          onHover: (_) => _revealControls(),
-          cursor: _controlsVisible
-              ? SystemMouseCursors.basic
-              : SystemMouseCursors.none,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Colors.black),
-              if (controller != null && !_loadingRelease)
-                Center(child: VideoSurface(controller: controller)),
-              if (_loadingRelease)
-                _PlayerLoading(onBack: _goBack)
-              else ...[
-                Positioned.fill(
-                  child: PlayerSurfaceGestures(
-                    mobile: _isMobile,
-                    controlsVisible: _controlsVisible,
-                    onReveal: _revealControls,
-                    onTogglePlay: () => unawaited(_togglePlay()),
-                    onDoubleTap: _handleDoubleTap,
-                    onSeekStart: _handleSeekDragStart,
-                    onSeekUpdate: _handleSeekDragUpdate,
-                    onSeekEnd: _handleSeekDragEnd,
-                    onSeekCancel: _handleSeekDragCancel,
+      body: AppBackScope(
+        onBack: _goBack,
+        child: Focus(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _onKeyEvent,
+          child: MouseRegion(
+            onHover: (_) => _revealControls(),
+            cursor: _controlsVisible
+                ? SystemMouseCursors.basic
+                : SystemMouseCursors.none,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                if (controller != null && !_loadingRelease)
+                  Center(child: VideoSurface(controller: controller)),
+                if (_loadingRelease)
+                  const _PlayerLoading()
+                else ...[
+                  Positioned.fill(
+                    child: PlayerSurfaceGestures(
+                      mobile: _isMobile,
+                      controlsVisible: _controlsVisible,
+                      onReveal: _revealControls,
+                      onTogglePlay: () => unawaited(_togglePlay()),
+                      onDoubleTap: _handleDoubleTap,
+                      onSeekStart: _handleSeekDragStart,
+                      onSeekUpdate: _handleSeekDragUpdate,
+                      onSeekEnd: _handleSeekDragEnd,
+                      onSeekCancel: _handleSeekDragCancel,
+                    ),
                   ),
-                ),
-                _TopBar(
-                  visible: _controlsVisible,
-                  compact: compact,
-                  title: release?.displayTitle ?? '',
-                  episodeLabel: episode == null
-                      ? ''
-                      : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
-                  quality: _displayQuality,
-                  qualities: episode == null || _isEmbedPlayback
-                      ? const []
-                      : _qualityMenuOptions(episode),
-                  onBack: _goBack,
-                  onQuality: (value) => unawaited(_selectQuality(value)),
-                  onEpisodes: _openEpisodePicker,
-                  onSettings: () => unawaited(_openPlaybackSettings()),
-                ),
-                _BottomBar(
-                  visible: _controlsVisible,
-                  preview: _preview,
-                  onHoverChanged: (value) {
-                    _seekBarHovered = value;
-                    if (value) {
+                  _TopBar(
+                    onActivity: _revealControls,
+                    visible: _controlsVisible,
+                    compact: compact,
+                    title: release?.displayTitle ?? '',
+                    episodeLabel: episode == null
+                        ? ''
+                        : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
+                    quality: _displayQuality,
+                    qualities: episode == null || _isEmbedPlayback
+                        ? const []
+                        : _qualityMenuOptions(episode),
+                    onQuality: () => unawaited(_openQualityMenu()),
+                    onEpisodes: _openEpisodePicker,
+                    onSettings: () => unawaited(_openPlaybackSettings()),
+                  ),
+                  _BottomBar(
+                    onActivity: _revealControls,
+                    visible: _controlsVisible,
+                    preview: _preview,
+                    onHoverChanged: (value) {
+                      _seekBarHovered = value;
+                      if (value) {
+                        _hideTimer?.cancel();
+                      } else {
+                        _scheduleHide();
+                      }
+                    },
+                    compact: compact,
+                    playing: _openingStream || _recovery.recovering
+                        ? _shouldPlay
+                        : _playing,
+                    completed: _completed,
+                    onFinished: _returnToAnime,
+                    hasPrevious: _previousEpisode != null,
+                    hasNext: _nextEpisode != null,
+                    volume: _volume,
+                    rate: _rate,
+                    immersive: _immersive,
+                    showImmersive: _isMobile,
+                    position: _position,
+                    duration: _duration,
+                    buffer: _buffer,
+                    dragPosition: _dragPosition,
+                    fallbackDuration: episode?.duration ?? Duration.zero,
+                    onTogglePlay: _togglePlay,
+                    onPrevious: _previousEpisode == null
+                        ? null
+                        : () => unawaited(_playEpisode(_previousEpisode!)),
+                    onNext: _nextEpisode == null
+                        ? null
+                        : () => unawaited(_playEpisode(_nextEpisode!)),
+                    onSeekBack: () => _seekRelative(-_seekStep),
+                    onSeekForward: () => _seekRelative(_seekStep),
+                    skipDuration: _playbackSettings.skipDuration,
+                    onSkip: _skipOpening,
+                    onVolume: (value) => unawaited(_setVolume(value)),
+                    onToggleMute: _toggleMute,
+                    onRate: () => unawaited(_openSpeedMenu()),
+                    onImmersive: _toggleImmersive,
+                    onSeekStart: () {
                       _hideTimer?.cancel();
-                    } else {
-                      _scheduleHide();
-                    }
-                  },
-                  compact: compact,
-                  playing: _openingStream || _recovery.recovering
-                      ? _shouldPlay
-                      : _playing,
-                  hasPrevious: _previousEpisode != null,
-                  hasNext: _nextEpisode != null,
-                  muted: _muted,
-                  volume: _volume,
-                  rate: _rate,
-                  immersive: _immersive,
-                  showImmersive: _isMobile,
-                  position: _position,
-                  duration: _duration,
-                  buffer: _buffer,
-                  dragPosition: _dragPosition,
-                  fallbackDuration: episode?.duration ?? Duration.zero,
-                  onTogglePlay: _togglePlay,
-                  onPrevious: _previousEpisode == null
-                      ? null
-                      : () => unawaited(_playEpisode(_previousEpisode!)),
-                  onNext: _nextEpisode == null
-                      ? null
-                      : () => unawaited(_playEpisode(_nextEpisode!)),
-                  onSeekBack: () => _seekRelative(-_seekStep),
-                  onSeekForward: () => _seekRelative(_seekStep),
-                  onVolume: (value) => unawaited(_setVolume(value)),
-                  onToggleMute: _toggleMute,
-                  onRate: (value) => unawaited(_setRate(value)),
-                  onImmersive: _toggleImmersive,
-                  onSeekStart: () {
-                    _hideTimer?.cancel();
-                  },
-                  onSeekChanged: (value) {
-                    _dragPosition.value = value;
-                  },
-                  onSeekEnd: (value) async {
-                    await _seekTo(value);
-                    _dragPosition.value = null;
-                    _revealControls();
-                  },
-                ),
-                _SkipButton(
-                  position: _position,
-                  hintFor: _skipHint,
-                  onSkip: (target) => unawaited(_seekTo(target)),
-                  raised: _controlsVisible,
-                ),
-                _CenterOverlay(
-                  playing: _playing,
-                  buffering:
-                      _buffering || _openingStream || _recovery.recovering,
-                  recovering: _recovery.recovering,
-                  completed: _completed,
-                  controlsVisible: _controlsVisible,
-                  onPlay: _togglePlay,
-                  onReplay: _replay,
-                  onNext: _nextEpisode == null
-                      ? null
-                      : () => unawaited(_playEpisode(_nextEpisode!)),
-                  nextLabel: _nextEpisode == null
-                      ? null
-                      : 'серия ${_nextEpisode!.ordinal}',
-                  onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
-                      ? () {
-                          if (_canEmbed(episode!) && _voice != null) {
-                            unawaited(_startEmbed(episode, _voice!));
-                          } else {
-                            unawaited(_openExternal());
+                    },
+                    onSeekChanged: (value) {
+                      _dragPosition.value = value;
+                    },
+                    onSeekEnd: (value) async {
+                      await _seekTo(value);
+                      _dragPosition.value = null;
+                      _revealControls();
+                    },
+                  ),
+                  _CenterOverlay(
+                    playing: _playing,
+                    buffering:
+                        _buffering || _openingStream || _recovery.recovering,
+                    recovering: _recovery.recovering,
+                    completed: _completed,
+                    controlsVisible: _controlsVisible,
+                    onPlay: _togglePlay,
+                    onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
+                        ? () {
+                            if (_canEmbed(episode!) && _voice != null) {
+                              unawaited(_startEmbed(episode, _voice!));
+                            } else {
+                              unawaited(_openExternal());
+                            }
                           }
-                        }
-                      : null,
-                  alternativePlayerLabel: EmbedFrame.isEmbedSupported
-                      ? 'встроенный плеер'
-                      : 'открыть в браузере',
-                ),
-                _SeekFeedback(feedback: _seekFeedback),
+                        : null,
+                    alternativePlayerLabel: EmbedFrame.isEmbedSupported
+                        ? 'встроенный плеер'
+                        : 'открыть в браузере',
+                  ),
+                  _SeekFeedback(feedback: _seekFeedback),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1511,352 +1569,78 @@ class _EmbedPlayerScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Column(
-        children: [
-          ColoredBox(
-            color: AppColors.background,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  compact ? 10 : 18,
-                  8,
-                  compact ? 10 : 18,
-                  10,
-                ),
-                child: Row(
-                  children: [
-                    _IconButton(
-                      icon: AppIcons.arrowLeft,
-                      tooltip: 'назад',
-                      compact: compact,
-                      onTap: onBack,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: AppFonts.display,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              letterSpacing: -0.3,
-                              color: AppColors.text,
+      body: AppBackScope(
+        onBack: onBack,
+        child: Column(
+          children: [
+            ColoredBox(
+              color: AppColors.background,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 60),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppFonts.display,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                letterSpacing: -0.3,
+                                color: AppColors.text,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            episodeLabel,
+                            const SizedBox(height: 3),
+                            Text(
+                              episodeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (playerLabel.isNotEmpty && !compact) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            playerLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontFamily: AppFonts.body,
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    if (playerLabel.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      _GlassPill(
-                        label: playerLabel,
-                        icon: AppIcons.plugs,
-                        compact: compact,
-                      ),
-                    ],
-                    const SizedBox(width: 8),
-                    _IconButton(
-                      icon: AppIcons.filmStrip,
-                      tooltip: 'выбрать серию',
-                      compact: compact,
-                      subtle: true,
-                      onTap: onEpisodes,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: EmbedFrame(url: embedUrl, title: title),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlaybackSettingsSheet extends StatelessWidget {
-  const _PlaybackSettingsSheet({
-    required this.settings,
-    required this.qualities,
-    required this.currentQuality,
-    required this.onChanged,
-    required this.onQualitySelected,
-  });
-
-  final PlaybackSettingsStore settings;
-  final List<String> qualities;
-  final String currentQuality;
-  final VoidCallback onChanged;
-  final ValueChanged<String> onQualitySelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppColors.border),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  blurRadius: 40,
-                  offset: const Offset(0, 18),
-                ),
-              ],
-            ),
-            child: AnimatedBuilder(
-              animation: settings,
-              builder: (context, _) {
-                return SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 14),
-                          decoration: BoxDecoration(
-                            color: AppColors.borderStrong,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          const Icon(
-                            AppIcons.speedometer,
-                            size: 18,
-                            color: AppColors.accentBright,
-                          ),
-                          const SizedBox(width: 9),
-                          const Expanded(
-                            child: Text(
-                              'видео',
-                              style: TextStyle(
-                                fontFamily: AppFonts.display,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                                letterSpacing: -0.2,
-                                color: AppColors.text,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              settings.reset();
-                              onChanged();
-                              final target = settings.preferredQuality(
-                                qualities,
-                              );
-                              if (target.isNotEmpty) onQualitySelected(target);
-                            },
-                            child: const Text(
-                              'сбросить',
-                              style: TextStyle(
-                                fontFamily: AppFonts.body,
-                                fontSize: 11.5,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Text(
-                        'настройки применяются сразу, без перезапуска серии',
-                        style: TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontSize: 10.5,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      _sectionTitle('декодирование'),
-                      for (final preset in VideoDecoderPreset.values)
-                        _option(
-                          title: preset.label,
-                          subtitle: preset.description,
-                          selected: settings.decoder == preset,
-                          onTap: () {
-                            settings.setDecoder(preset);
-                            onChanged();
-                          },
-                        ),
-                      _sectionTitle('буфер'),
-                      for (final preset in VideoBufferPreset.values)
-                        _option(
-                          title: preset.label,
-                          subtitle: preset.description,
-                          selected: settings.buffer == preset,
-                          onTap: () {
-                            settings.setBuffer(preset);
-                            onChanged();
-                          },
-                        ),
-                      if (qualities.isNotEmpty) ...[
-                        _sectionTitle('качество'),
-                        for (final preset in VideoQualityPreference.values)
-                          _option(
-                            title: preset.label,
-                            subtitle: preset.quality == null
-                                ? settings.quality == preset
-                                      ? 'сейчас: ${_qualityLabel(currentQuality)}'
-                                      : preset.description
-                                : preset.description,
-                            selected: settings.quality == preset,
-                            enabled:
-                                preset.quality == null ||
-                                qualities.contains(preset.quality),
-                            onTap: () {
-                              settings.setQuality(preset);
-                              onChanged();
-                              final target = settings.preferredQuality(
-                                qualities,
-                              );
-                              if (target.isNotEmpty) onQualitySelected(target);
-                            },
-                          ),
                       ],
-                      const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceHigh.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: const Text(
-                          'если видео дёргается или рассыпается на квадраты — '
-                          'включите «совместимость» и увеличенный буфер. '
-                          'если картинка зелёная или чёрная — попробуйте '
-                          'программное декодирование.',
-                          style: TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontSize: 10.5,
-                            height: 1.5,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
+                      const SizedBox(width: 8),
+                      PlayerControlButton(
+                        icon: AppIcons.filmStrip,
+                        tooltip: 'выбрать серию',
+                        onPressed: onEpisodes,
                       ),
                     ],
                   ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String value) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 2),
-      child: Text(
-        value,
-        style: const TextStyle(
-          fontFamily: AppFonts.body,
-          fontWeight: FontWeight.w600,
-          fontSize: 11,
-          letterSpacing: 0.2,
-          color: AppColors.textSoft,
-        ),
-      ),
-    );
-  }
-
-  Widget _option({
-    required String title,
-    required String subtitle,
-    required bool selected,
-    required VoidCallback onTap,
-    bool enabled = true,
-  }) {
-    final tone = selected ? AppColors.accentBright : AppColors.textFaint;
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.accent.withValues(alpha: 0.12)
-                  : AppColors.surfaceHigh.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected
-                    ? AppColors.accent.withValues(alpha: 0.55)
-                    : AppColors.border,
+                ),
               ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  selected ? AppIcons.checkCircle : AppIcons.circle,
-                  size: 17,
-                  color: tone,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                          color: selected ? AppColors.text : AppColors.textSoft,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontSize: 10,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Expanded(
+              child: EmbedFrame(url: embedUrl, title: title),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1866,25 +1650,25 @@ class _PlaybackSettingsSheet extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.visible,
+    required this.onActivity,
     required this.compact,
     required this.title,
     required this.episodeLabel,
     required this.quality,
     required this.qualities,
-    required this.onBack,
     required this.onQuality,
     required this.onEpisodes,
     required this.onSettings,
   });
 
   final bool visible;
+  final VoidCallback onActivity;
   final bool compact;
   final String title;
   final String episodeLabel;
   final String quality;
   final List<String> qualities;
-  final VoidCallback onBack;
-  final ValueChanged<String> onQuality;
+  final VoidCallback onQuality;
   final VoidCallback onEpisodes;
   final VoidCallback onSettings;
 
@@ -1900,6 +1684,7 @@ class _TopBar extends StatelessWidget {
           ignoring: !visible,
           child: PlayerControlPanel(
             key: const ValueKey('player-top-panel'),
+            onActivity: onActivity,
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -1913,22 +1698,12 @@ class _TopBar extends StatelessWidget {
                   stops: [0, 0.5, 1],
                 ),
               ),
-              padding: EdgeInsets.fromLTRB(
-                compact ? 12 : 22,
-                8,
-                compact ? 12 : 22,
-                18,
-              ),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 20),
               child: SafeArea(
                 bottom: false,
                 child: Row(
                   children: [
-                    _IconButton(
-                      icon: AppIcons.arrowLeft,
-                      tooltip: 'назад',
-                      onTap: onBack,
-                    ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 60),
                     Expanded(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1941,7 +1716,8 @@ class _TopBar extends StatelessWidget {
                             style: const TextStyle(
                               fontFamily: AppFonts.display,
                               fontWeight: FontWeight.w600,
-                              fontSize: 14,
+                              fontSize: 13,
+                              height: 1.25,
                               letterSpacing: -0.3,
                               color: Colors.white,
                             ),
@@ -1960,58 +1736,26 @@ class _TopBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    if (qualities.isNotEmpty)
-                      PopupMenuButton<String>(
-                        tooltip: 'качество',
-                        initialValue: quality,
-                        onSelected: onQuality,
-                        color: AppColors.surfaceHigh,
-                        position: PopupMenuPosition.under,
-                        itemBuilder: (context) => [
-                          for (final option in qualities)
-                            PopupMenuItem<String>(
-                              value: option,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    option == quality
-                                        ? AppIcons.check
-                                        : AppIcons.highDefinition,
-                                    size: 17,
-                                    color: option == quality
-                                        ? AppColors.accentBright
-                                        : AppColors.textMuted,
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Text(
-                                    _qualityLabel(option),
-                                    style: const TextStyle(
-                                      fontFamily: AppFonts.body,
-                                      fontSize: 12.5,
-                                      color: AppColors.text,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                        child: _GlassPill(
-                          icon: AppIcons.highDefinition,
-                          label: _qualityLabel(quality),
-                        ),
-                      ),
                     const SizedBox(width: 8),
-                    _IconButton(
+                    if (qualities.isNotEmpty) ...[
+                      PlayerControlButton(
+                        tooltip: 'качество',
+                        icon: AppIcons.highDefinition,
+                        label: compact ? null : _qualityLabel(quality),
+                        onPressed: onQuality,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    PlayerControlButton(
                       icon: AppIcons.gear,
                       tooltip: 'настройки видео',
-                      onTap: onSettings,
+                      onPressed: onSettings,
                     ),
                     const SizedBox(width: 8),
-                    _IconButton(
+                    PlayerControlButton(
                       icon: AppIcons.filmStrip,
                       tooltip: 'выбрать серию',
-                      onTap: onEpisodes,
+                      onPressed: onEpisodes,
                     ),
                   ],
                 ),
@@ -2027,13 +1771,15 @@ class _TopBar extends StatelessWidget {
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.visible,
+    required this.onActivity,
     required this.preview,
     required this.onHoverChanged,
     required this.compact,
     required this.playing,
+    required this.completed,
+    required this.onFinished,
     required this.hasPrevious,
     required this.hasNext,
-    required this.muted,
     required this.volume,
     required this.rate,
     required this.immersive,
@@ -2048,6 +1794,8 @@ class _BottomBar extends StatelessWidget {
     required this.onNext,
     required this.onSeekBack,
     required this.onSeekForward,
+    required this.skipDuration,
+    required this.onSkip,
     required this.onVolume,
     required this.onToggleMute,
     required this.onRate,
@@ -2058,13 +1806,15 @@ class _BottomBar extends StatelessWidget {
   });
 
   final bool visible;
+  final VoidCallback onActivity;
   final FramePreviewController? preview;
   final ValueChanged<bool> onHoverChanged;
   final bool compact;
   final bool playing;
+  final bool completed;
+  final VoidCallback onFinished;
   final bool hasPrevious;
   final bool hasNext;
-  final bool muted;
   final double volume;
   final double rate;
   final bool immersive;
@@ -2081,7 +1831,9 @@ class _BottomBar extends StatelessWidget {
   final Future<void> Function() onSeekForward;
   final ValueChanged<double> onVolume;
   final Future<void> Function() onToggleMute;
-  final ValueChanged<double> onRate;
+  final VoidCallback onRate;
+  final Duration skipDuration;
+  final Future<void> Function() onSkip;
   final Future<void> Function() onImmersive;
   final VoidCallback onSeekStart;
   final ValueChanged<Duration> onSeekChanged;
@@ -2099,6 +1851,7 @@ class _BottomBar extends StatelessWidget {
           ignoring: !visible,
           child: PlayerControlPanel(
             key: const ValueKey('player-bottom-panel'),
+            onActivity: onActivity,
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -2120,174 +1873,43 @@ class _BottomBar extends StatelessWidget {
               ),
               child: SafeArea(
                 top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _SeekRow(
-                      preview: preview,
-                      onHoverChanged: onHoverChanged,
-                      position: position,
-                      duration: duration,
-                      buffer: buffer,
-                      dragPosition: dragPosition,
-                      fallbackDuration: fallbackDuration,
-                      onSeekStart: onSeekStart,
-                      onSeekChanged: onSeekChanged,
-                      onSeekEnd: onSeekEnd,
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: compact ? 78 : 150,
-                          child: Row(
-                            children: [
-                              _IconButton(
-                                icon: muted
-                                    ? AppIcons.speakerSlash
-                                    : AppIcons.speakerHigh,
-                                tooltip: muted
-                                    ? 'включить звук'
-                                    : 'выключить звук',
-                                onTap: () => unawaited(onToggleMute()),
-                                subtle: true,
-                                compact: true,
-                              ),
-                              if (!compact)
-                                Expanded(
-                                  child: SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      trackHeight: 2,
-                                      thumbShape: const RoundSliderThumbShape(
-                                        enabledThumbRadius: 4.5,
-                                      ),
-                                      overlayShape:
-                                          const RoundSliderOverlayShape(
-                                            overlayRadius: 11,
-                                          ),
-                                    ),
-                                    child: Slider(
-                                      value: volume
-                                          .clamp(0.0, 100.0)
-                                          .toDouble(),
-                                      max: 100,
-                                      onChanged: onVolume,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _IconButton(
-                                icon: AppIcons.skipBack,
-                                tooltip: 'предыдущая серия',
-                                onTap: hasPrevious ? onPrevious : null,
-                                compact: true,
-                              ),
-                              SizedBox(width: compact ? 2 : 8),
-                              _IconButton(
-                                icon: AppIcons.clockCounterClockwise,
-                                tooltip: 'назад 10 секунд',
-                                onTap: () => unawaited(onSeekBack()),
-                                compact: compact,
-                              ),
-                              SizedBox(width: compact ? 8 : 16),
-                              _PlayButton(
-                                playing: playing,
-                                onTap: () => unawaited(onTogglePlay()),
-                                compact: compact,
-                              ),
-                              SizedBox(width: compact ? 8 : 16),
-                              _IconButton(
-                                icon: AppIcons.clockClockwise,
-                                tooltip: 'вперёд 10 секунд',
-                                onTap: () => unawaited(onSeekForward()),
-                                compact: compact,
-                              ),
-                              SizedBox(width: compact ? 2 : 8),
-                              _IconButton(
-                                icon: AppIcons.skipForward,
-                                tooltip: 'следующая серия',
-                                onTap: hasNext ? onNext : null,
-                                compact: true,
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: compact ? 78 : 150,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              PopupMenuButton<double>(
-                                tooltip: 'скорость',
-                                initialValue: rate,
-                                onSelected: onRate,
-                                color: AppColors.surfaceHigh,
-                                position: PopupMenuPosition.under,
-                                itemBuilder: (context) => [
-                                  for (final option in const [
-                                    0.75,
-                                    1.0,
-                                    1.25,
-                                    1.5,
-                                    2.0,
-                                  ])
-                                    PopupMenuItem<double>(
-                                      value: option,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            option == rate
-                                                ? AppIcons.check
-                                                : AppIcons.speedometer,
-                                            size: 16,
-                                            color: option == rate
-                                                ? AppColors.accentBright
-                                                : AppColors.textMuted,
-                                          ),
-                                          const SizedBox(width: 9),
-                                          Text(
-                                            '${_formatRate(option)}x',
-                                            style: const TextStyle(
-                                              fontFamily: AppFonts.body,
-                                              fontSize: 12.5,
-                                              color: AppColors.text,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                                child: _GlassPill(
-                                  label: '${_formatRate(rate)}x',
-                                  compact: true,
-                                ),
-                              ),
-                              if (showImmersive) ...[
-                                const SizedBox(width: 4),
-                                _IconButton(
-                                  icon: immersive
-                                      ? AppIcons.cornersIn
-                                      : AppIcons.cornersOut,
-                                  tooltip: immersive
-                                      ? 'выйти из полного экрана'
-                                      : 'полный экран',
-                                  onTap: () => unawaited(onImmersive()),
-                                  subtle: true,
-                                  compact: true,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                child: PlayerBottomControls(
+                  seekBar: _SeekRow(
+                    preview: preview,
+                    onHoverChanged: onHoverChanged,
+                    position: position,
+                    duration: duration,
+                    buffer: buffer,
+                    dragPosition: dragPosition,
+                    fallbackDuration: fallbackDuration,
+                    onSeekStart: onSeekStart,
+                    onSeekChanged: onSeekChanged,
+                    onSeekEnd: onSeekEnd,
+                  ),
+                  playing: playing,
+                  completed: completed,
+                  completionAction: completed
+                      ? PlayerCompletionAction(
+                          hasNext: hasNext,
+                          onPressed: hasNext ? onNext! : onFinished,
+                        )
+                      : null,
+                  volume: volume,
+                  rate: rate,
+                  skipDuration: skipDuration,
+                  onPlay: () => unawaited(onTogglePlay()),
+                  onPrevious: hasPrevious ? onPrevious : null,
+                  onNext: hasNext ? onNext : null,
+                  onSeekBack: () => unawaited(onSeekBack()),
+                  onSeekForward: () => unawaited(onSeekForward()),
+                  onSkip: () => unawaited(onSkip()),
+                  onVolume: onVolume,
+                  onMute: () => unawaited(onToggleMute()),
+                  onSpeed: onRate,
+                  immersive: immersive,
+                  onFullscreen: showImmersive
+                      ? () => unawaited(onImmersive())
+                      : null,
                 ),
               ),
             ),
@@ -2352,72 +1974,89 @@ class _SeekRow extends StatelessWidget {
                               .clamp(0, totalMs)
                               .toDouble();
 
-                    return Row(
-                      children: [
-                        SizedBox(
-                          width: 52,
-                          child: Text(
-                            formatDuration(shown),
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textSoft,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
+                    final currentLabel = Text(
+                      formatDuration(shown),
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSoft,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    );
+                    final seekBar = SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 3,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 6,
-                              ),
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 14,
-                              ),
-                              secondaryActiveTrackColor: Colors.white
-                                  .withValues(alpha: 0.20),
-                            ),
-                            child: PlayerSeekBar(
-                              preview: preview,
-                              onHoverChanged: onHoverChanged,
-                              value: valueMs,
-                              total: totalMs.toDouble(),
-                              buffer: bufferMs,
-                              onStart: (value) {
-                                onSeekStart();
-                                onSeekChanged(
-                                  Duration(milliseconds: value.round()),
-                                );
-                              },
-                              onChanged: (value) => onSeekChanged(
-                                Duration(milliseconds: value.round()),
-                              ),
-                              onEnd: (value) => onSeekEnd(
-                                Duration(milliseconds: value.round()),
-                              ),
-                            ),
-                          ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
                         ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          width: 52,
-                          child: Text(
-                            totalMs <= 0 ? '—:—' : formatDuration(total),
-                            style: const TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textMuted,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
+                        secondaryActiveTrackColor: Colors.white.withValues(
+                          alpha: 0.20,
                         ),
-                      ],
+                      ),
+                      child: PlayerSeekBar(
+                        preview: preview,
+                        onHoverChanged: onHoverChanged,
+                        value: valueMs,
+                        total: totalMs.toDouble(),
+                        buffer: bufferMs,
+                        onStart: (value) {
+                          onSeekStart();
+                          onSeekChanged(Duration(milliseconds: value.round()));
+                        },
+                        onChanged: (value) => onSeekChanged(
+                          Duration(milliseconds: value.round()),
+                        ),
+                        onEnd: (value) =>
+                            onSeekEnd(Duration(milliseconds: value.round())),
+                      ),
+                    );
+                    final totalLabel = Text(
+                      totalMs <= 0 ? '—:—' : formatDuration(total),
+                      style: const TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    );
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final labelWidth = math.max(
+                          52.0,
+                          MediaQuery.textScalerOf(context).scale(10.5) * 7,
+                        );
+                        if (constraints.maxWidth < 480 ||
+                            labelWidth * 2 > constraints.maxWidth * 0.35) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              seekBar,
+                              Row(
+                                children: [
+                                  currentLabel,
+                                  const Spacer(),
+                                  totalLabel,
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            SizedBox(width: labelWidth, child: currentLabel),
+                            const SizedBox(width: 8),
+                            Expanded(child: seekBar),
+                            const SizedBox(width: 8),
+                            SizedBox(width: labelWidth, child: totalLabel),
+                          ],
+                        );
+                      },
                     );
                   },
                 );
@@ -2570,90 +2209,6 @@ class _SeekFeedbackCard extends StatelessWidget {
   }
 }
 
-class _SkipButton extends StatelessWidget {
-  const _SkipButton({
-    required this.position,
-    required this.hintFor,
-    required this.onSkip,
-    required this.raised,
-  });
-
-  final ValueNotifier<Duration> position;
-  final ({String label, Duration target})? Function(Duration position) hintFor;
-  final ValueChanged<Duration> onSkip;
-  final bool raised;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Duration>(
-      valueListenable: position,
-      builder: (context, value, _) {
-        final hint = hintFor(value);
-        return AnimatedPositioned(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          right: 24,
-          bottom: raised ? 166 : 28,
-          child: AnimatedOpacity(
-            opacity: hint == null ? 0 : 1,
-            duration: const Duration(milliseconds: 180),
-            child: IgnorePointer(
-              ignoring: hint == null,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: hint == null ? null : () => onSkip(hint.target),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.62),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.4),
-                          blurRadius: 22,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          hint?.label ?? '',
-                          style: const TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11.5,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          AppIcons.skipForward,
-                          size: 17,
-                          color: AppColors.accentBright,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class _CenterOverlay extends StatelessWidget {
   const _CenterOverlay({
     required this.playing,
@@ -2662,9 +2217,6 @@ class _CenterOverlay extends StatelessWidget {
     required this.completed,
     required this.controlsVisible,
     required this.onPlay,
-    required this.onReplay,
-    required this.onNext,
-    required this.nextLabel,
     required this.onAlternativePlayer,
     required this.alternativePlayerLabel,
   });
@@ -2675,37 +2227,12 @@ class _CenterOverlay extends StatelessWidget {
   final bool completed;
   final bool controlsVisible;
   final Future<void> Function() onPlay;
-  final Future<void> Function() onReplay;
-  final VoidCallback? onNext;
-  final String? nextLabel;
   final VoidCallback? onAlternativePlayer;
   final String alternativePlayerLabel;
 
   @override
   Widget build(BuildContext context) {
-    if (completed) {
-      return _CenterCard(
-        icon: AppIcons.checkCircle,
-        title: 'серия завершена',
-        message: 'можно пересмотреть или сразу перейти к следующей.',
-        actions: [
-          GradientButton(
-            label: 'пересмотреть',
-            icon: AppIcons.arrowCounterClockwise,
-            onTap: () => unawaited(onReplay()),
-            height: 44,
-          ),
-          if (onNext != null && nextLabel != null)
-            GradientButton(
-              label: 'смотреть $nextLabel',
-              icon: AppIcons.play,
-              ghost: true,
-              onTap: onNext,
-              height: 44,
-            ),
-        ],
-      );
-    }
+    if (completed) return const SizedBox.shrink();
 
     if (buffering) {
       return Center(
@@ -2737,10 +2264,9 @@ class _CenterOverlay extends StatelessWidget {
         child: AnimatedOpacity(
           opacity: controlsVisible ? 1 : 0,
           duration: const Duration(milliseconds: 180),
-          child: _PlayButton(
+          child: PlayerPlayButton(
             playing: false,
-            onTap: () => unawaited(onPlay()),
-            compact: false,
+            onPressed: () => unawaited(onPlay()),
             big: true,
           ),
         ),
@@ -2777,12 +2303,15 @@ class _BufferingBadge extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 11),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 12,
-              color: AppColors.textSoft,
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: AppFonts.body,
+                fontSize: 12,
+                color: AppColors.textSoft,
+              ),
             ),
           ),
         ],
@@ -2791,103 +2320,8 @@ class _BufferingBadge extends StatelessWidget {
   }
 }
 
-class _CenterCard extends StatelessWidget {
-  const _CenterCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-    required this.actions,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-          decoration: BoxDecoration(
-            color: AppColors.backgroundLift.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: AppColors.borderStrong),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.55),
-                blurRadius: 44,
-                offset: const Offset(0, 16),
-              ),
-              BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.10),
-                blurRadius: 60,
-                spreadRadius: 4,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.accent.withValues(alpha: 0.14),
-                  border: Border.all(
-                    color: AppColors.accent.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: Icon(icon, color: AppColors.accentBright, size: 24),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                title.toLowerCase(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppFonts.display,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  letterSpacing: -0.3,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message.toLowerCase(),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 11.5,
-                  height: 1.5,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: actions,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _PlayerLoading extends StatelessWidget {
-  const _PlayerLoading({required this.onBack});
-
-  final VoidCallback onBack;
+  const _PlayerLoading();
 
   @override
   Widget build(BuildContext context) {
@@ -2918,280 +2352,7 @@ class _PlayerLoading extends StatelessWidget {
               ],
             ),
           ),
-          Positioned(
-            left: 16,
-            top: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _IconButton(
-                  icon: AppIcons.arrowLeft,
-                  tooltip: 'назад',
-                  onTap: onBack,
-                  subtle: true,
-                ),
-              ),
-            ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _GlassPill extends StatelessWidget {
-  const _GlassPill({required this.label, this.icon, this.compact = false});
-
-  final String label;
-  final IconData? icon;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: compact ? 30 : 34,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 11),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: AppColors.textSoft),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppFonts.body,
-              fontWeight: FontWeight.w600,
-              fontSize: compact ? 10.5 : 11,
-              color: AppColors.textSoft,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IconButton extends StatefulWidget {
-  const _IconButton({
-    required this.icon,
-    required this.tooltip,
-    this.onTap,
-    this.compact = false,
-    this.subtle = false,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-  final bool compact;
-  final bool subtle;
-
-  @override
-  State<_IconButton> createState() => _IconButtonState();
-}
-
-class _IconButtonState extends State<_IconButton>
-    with SingleTickerProviderStateMixin {
-  bool _hovered = false;
-  bool _pressed = false;
-  late final AnimationController _pressController;
-  late final Animation<double> _pressAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pressController = AnimationController(
-      duration: const Duration(milliseconds: 100),
-      vsync: this,
-    );
-    _pressAnimation = Tween<double>(begin: 1.0, end: 0.92).animate(
-      CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pressController.dispose();
-    super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails _) {
-    if (widget.onTap != null) {
-      _pressController.forward();
-      setState(() => _pressed = true);
-    }
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    _pressController.reverse();
-    setState(() => _pressed = false);
-  }
-
-  void _handleTapCancel() {
-    _pressController.reverse();
-    setState(() => _pressed = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final size = widget.compact ? 34.0 : 40.0;
-    final enabled = widget.onTap != null;
-    final bgColor = widget.subtle
-        ? Colors.white.withValues(alpha: 0.055)
-        : Colors.white.withValues(alpha: 0.09);
-    final hoverColor = widget.subtle
-        ? Colors.white.withValues(alpha: 0.10)
-        : Colors.white.withValues(alpha: 0.16);
-    final borderColor = Colors.white.withValues(
-      alpha: widget.subtle ? 0.08 : 0.14,
-    );
-
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) {
-          setState(() => _hovered = false);
-          if (_pressed) {
-            _pressController.reverse();
-            setState(() => _pressed = false);
-          }
-        },
-        child: ScaleTransition(
-          scale: _pressAnimation,
-          child: Material(
-            color: _hovered ? hoverColor : bgColor,
-            shape: CircleBorder(side: BorderSide(color: borderColor)),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: widget.onTap,
-              onTapDown: _handleTapDown,
-              onTapUp: _handleTapUp,
-              onTapCancel: _handleTapCancel,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: Icon(
-                  widget.icon,
-                  size: widget.compact ? 19 : 21,
-                  color: enabled
-                      ? (_hovered ? AppColors.text : AppColors.textSoft)
-                      : AppColors.textFaint.withValues(alpha: 0.55),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PlayButton extends StatefulWidget {
-  const _PlayButton({
-    required this.playing,
-    required this.onTap,
-    required this.compact,
-    this.big = false,
-  });
-
-  final bool playing;
-  final VoidCallback onTap;
-  final bool compact;
-  final bool big;
-
-  @override
-  State<_PlayButton> createState() => _PlayButtonState();
-}
-
-class _PlayButtonState extends State<_PlayButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pressController;
-  late final Animation<double> _pressAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pressController = AnimationController(
-      duration: const Duration(milliseconds: 100),
-      vsync: this,
-    );
-    _pressAnimation = Tween<double>(begin: 1.0, end: 0.92).animate(
-      CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pressController.dispose();
-    super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails _) {
-    _pressController.forward();
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    _pressController.reverse();
-  }
-
-  void _handleTapCancel() {
-    _pressController.reverse();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final size = widget.big ? 76.0 : (widget.compact ? 48.0 : 56.0);
-
-    return Tooltip(
-      message: widget.playing ? 'пауза' : 'воспроизвести',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: ScaleTransition(
-          scale: _pressAnimation,
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: widget.onTap,
-              onTapDown: _handleTapDown,
-              onTapUp: _handleTapUp,
-              onTapCancel: _handleTapCancel,
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.accentGradient,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.24),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.accent.withValues(alpha: 0.42),
-                      blurRadius: widget.big ? 34 : 20,
-                      spreadRadius: widget.big ? 4 : 1,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  widget.playing ? AppIcons.pause : AppIcons.play,
-                  size: widget.big ? 42 : (widget.compact ? 27 : 32),
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -3202,10 +2363,3 @@ String _qualityLabel(String quality) => switch (quality) {
   'embed' => 'embed',
   _ => '${quality}p',
 };
-
-String _formatRate(double value) {
-  final hundredths = (value * 100).round();
-  if (hundredths % 100 == 0) return '${hundredths ~/ 100}';
-  if (hundredths % 10 == 0) return (hundredths / 100).toStringAsFixed(1);
-  return (hundredths / 100).toStringAsFixed(2);
-}

@@ -13,6 +13,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/layout.dart';
 import '../../ui/widgets/app_image.dart';
+import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
@@ -136,150 +137,160 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () => _load(refresh: true),
-          color: AppColors.accentBright,
-          backgroundColor: AppColors.surfaceHigh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 980),
-                    child: SubpageHeader(
-                      eyebrow: 'воспроизведение · шаг 1',
-                      title: title,
-                      subtitle: sources.isEmpty
-                          ? 'озвучки этого тайтла'
-                          : '${sources.length} ${_voicesLabel(sources.length)} · '
-                                '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите студию'}',
-                      onBack: _back,
-                      compact: compact,
-                      leading: poster == null || poster.isEmpty
-                          ? null
-                          : SizedBox(
-                              width: compact ? 42 : 50,
-                              child: AspectRatio(
-                                aspectRatio: 2 / 3,
-                                child: AppImage(
-                                  url: poster,
-                                  borderRadius: BorderRadius.circular(9),
-                                  memCacheWidth: 150,
+      body: AppBackScope(
+        onBack: _back,
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () => _load(refresh: true),
+            color: AppColors.accentBright,
+            backgroundColor: AppColors.surfaceHigh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 980),
+                      child: SubpageHeader(
+                        eyebrow: 'воспроизведение · шаг 1',
+                        title: title,
+                        subtitle: sources.isEmpty
+                            ? 'озвучки этого тайтла'
+                            : '${sources.length} ${_voicesLabel(sources.length)} · '
+                                  '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите студию'}',
+                        compact: compact,
+                        leading: poster == null || poster.isEmpty
+                            ? null
+                            : SizedBox(
+                                width: compact ? 42 : 50,
+                                child: AspectRatio(
+                                  aspectRatio: 2 / 3,
+                                  child: AppImage(
+                                    url: poster,
+                                    borderRadius: BorderRadius.circular(9),
+                                    memCacheWidth: 150,
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-              if (sources.length > 6)
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
-                        child: _VoiceSearch(
-                          controller: _searchController,
-                          onChanged: (value) => setState(() => _query = value),
-                        ),
                       ),
                     ),
                   ),
                 ),
-              if (_error != null)
-                SliverToBoxAdapter(
-                  child: ErrorState(
-                    message: _error!,
-                    compact: true,
-                    onRetry: () => _load(refresh: true),
+                if (sources.length > 6)
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 980),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
+                          child: _VoiceSearch(
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                )
-              else if (_loading && sources.isEmpty)
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                        child: Column(
-                          children: [
-                            for (var index = 0; index < 4; index++) ...[
-                              const SkeletonBox(height: 86, borderRadius: 16),
-                              const SizedBox(height: 10),
+                if (_error != null)
+                  SliverToBoxAdapter(
+                    child: ErrorState(
+                      message: _error!,
+                      compact: true,
+                      onRetry: () => _load(refresh: true),
+                    ),
+                  )
+                else if (_loading && sources.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 980),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
+                          child: Column(
+                            children: [
+                              for (var index = 0; index < 4; index++) ...[
+                                const SkeletonBox(height: 86, borderRadius: 16),
+                                const SizedBox(height: 10),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                )
-              else if (sources.isEmpty)
-                SliverToBoxAdapter(
-                  child: EmptyState(
-                    icon: AppIcons.waveform,
-                    title: 'озвучки пока нет',
-                    message:
-                        'для этого тайтла не нашлось доступных студий. '
-                        'попробуйте обновить страницу позже.',
-                    actionLabel: 'обновить',
-                    onAction: () => _load(refresh: true),
-                    compact: true,
-                  ),
-                )
-              else ...[
-                if (filtered.isEmpty)
-                  const SliverToBoxAdapter(
+                  )
+                else if (sources.isEmpty)
+                  SliverToBoxAdapter(
                     child: EmptyState(
-                      icon: AppIcons.magnifyingGlassMinus,
-                      title: 'ничего не найдено',
-                      message: 'попробуйте другое название студии.',
+                      icon: AppIcons.waveform,
+                      title: 'озвучки пока нет',
+                      message:
+                          'для этого тайтла не нашлось доступных студий. '
+                          'попробуйте обновить страницу позже.',
+                      actionLabel: 'обновить',
+                      onAction: () => _load(refresh: true),
                       compact: true,
                     ),
                   )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                    sliver: SliverList.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final source = filtered[index];
-                        final progress = library.progressFor(source.release.id);
-                        final isCurrent =
-                            progress != null &&
-                            progress.voice == source.voiceover.id;
-                        return _VoiceTile(
-                          source: source,
-                          current: isCurrent,
-                          lastEpisode: isCurrent ? progress.episode : null,
-                          compact: compact,
-                          onTap: () => _openVoice(anime!, source.voiceover),
-                        );
-                      },
+                else ...[
+                  if (filtered.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: AppIcons.magnifyingGlassMinus,
+                        title: 'ничего не найдено',
+                        message: 'попробуйте другое название студии.',
+                        compact: true,
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        pageGutter(width, maxWidth: 980),
+                        22,
+                        pageGutter(width, maxWidth: 980),
+                        0,
+                      ),
+                      sliver: SliverList.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final source = filtered[index];
+                          final progress = library.progressFor(
+                            source.release.id,
+                          );
+                          final isCurrent =
+                              progress != null &&
+                              progress.voice == source.voiceover.id;
+                          return _VoiceTile(
+                            source: source,
+                            current: isCurrent,
+                            lastEpisode: isCurrent ? progress.episode : null,
+                            compact: compact,
+                            onTap: () => _openVoice(anime!, source.voiceover),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24),
-                        child: SourceNote(
-                          padding: EdgeInsets.only(top: 30, bottom: 30),
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 980),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          child: SourceNote(
+                            padding: EdgeInsets.only(top: 30, bottom: 30),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -314,9 +325,7 @@ class _VoiceSearch extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: AppColors.border,
-          ),
+          border: Border.all(color: AppColors.border),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.22),

@@ -19,6 +19,7 @@ import '../../ui/widgets/anime_list_tile.dart';
 import '../../ui/widgets/app_image.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/view_toggle.dart';
+import '../../ui/widgets/app_back_button.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -186,68 +187,78 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     context.watch<AppSettingsStore>();
-    final width = MediaQuery.sizeOf(context).width;
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
     final padding = pagePadding(width);
+    final short =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical <
+        300;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-            child: Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(padding, 16, padding, 12),
-                  child: Row(
-                    children: [
-                      _RoundButton(
-                        icon: AppIcons.arrowLeft,
-                        tooltip: 'назад',
-                        onTap: _back,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: _buildSearchField()),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(padding, 4, padding, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _statusText(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      ViewToggle(
-                        mode: _mode,
-                        onChanged: context.read<AppSettingsStore>().setViewMode,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(padding, 0, padding, 0),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      child: _content(),
+      body: AppBackScope(
+        onBack: _back,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      padding,
+                      12,
+                      padding,
+                      short ? 8 : 12,
+                    ),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 60),
+                        Expanded(child: _buildSearchField()),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  if (!short)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(padding, 4, padding, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _statusText(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: 12,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ViewToggle(
+                            mode: _mode,
+                            onChanged: context
+                                .read<AppSettingsStore>()
+                                .setViewMode,
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (!short) const SizedBox(height: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(padding, 0, padding, 0),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: _content(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -260,8 +271,8 @@ class _SearchScreenState extends State<SearchScreen> {
       behavior: HitTestBehavior.opaque,
       onTap: _focusNode.requestFocus,
       child: Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: AppColors.surface.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(16),
@@ -301,7 +312,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   color: AppColors.text,
                 ),
                 decoration: const InputDecoration(
+                  filled: false,
                   isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 14),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
@@ -332,8 +345,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 splashRadius: 18,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 30,
+                  width: 48,
+                  height: 48,
                 ),
                 icon: const Icon(
                   AppIcons.x,
@@ -393,6 +406,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return CustomScrollView(
       key: ValueKey('results-${_mode.name}'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
@@ -406,10 +420,6 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 }
-
-// ─── Ниже — виджеты без изменений ────────────────────────────────────────────
-// _SearchStart, _SectionHeader, _HistoryChip, _VisitedChip, _SuggestionChip,
-// _SearchGridSkeleton, _SearchListSkeleton, _RoundButton — оставлены как были.
 
 class _SearchStart extends StatelessWidget {
   const _SearchStart({
@@ -438,6 +448,7 @@ class _SearchStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 32),
         child: Column(
@@ -506,17 +517,18 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: AppFonts.body,
-            fontWeight: FontWeight.w600,
-            fontSize: 11,
-            letterSpacing: 0.6,
-            color: AppColors.textFaint,
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontWeight: FontWeight.w600,
+              fontSize: 11,
+              letterSpacing: 0.6,
+              color: AppColors.textFaint,
+            ),
           ),
         ),
-        const Spacer(),
         if (onClear != null)
           TextButton(
             onPressed: onClear,
@@ -556,25 +568,31 @@ class _HistoryChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.only(left: 14, right: 2),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 12,
-                  color: AppColors.textSoft,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AppFonts.body,
+                    fontSize: 12,
+                    color: AppColors.textSoft,
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
               InkWell(
                 onTap: onRemove,
                 borderRadius: BorderRadius.circular(999),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
+                child: SizedBox(
+                  width: 44,
+                  height: 48,
                   child: Icon(AppIcons.x, size: 12, color: AppColors.textMuted),
                 ),
               ),
@@ -679,8 +697,9 @@ class _SuggestionChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Text(
             label,
             style: const TextStyle(
@@ -715,38 +734,6 @@ class _SearchListSkeleton extends StatelessWidget {
     return const CustomScrollView(
       physics: NeverScrollableScrollPhysics(),
       slivers: [SliverAnimeListSkeleton(count: 8)],
-    );
-  }
-}
-
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: AppColors.surface.withValues(alpha: 0.8),
-        shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(icon, size: 20, color: AppColors.textSoft),
-          ),
-        ),
-      ),
     );
   }
 }

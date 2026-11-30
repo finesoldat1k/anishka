@@ -14,7 +14,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../ui/widgets/brand_mark.dart';
-import '../../ui/widgets/gradient_button.dart';
+import '../../ui/widgets/app_back_button.dart';
+import '../../ui/widgets/selection_card.dart';
+import '../../ui/widgets/playback_preferences.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -124,153 +126,151 @@ class _AboutScreenState extends State<AboutScreen>
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettingsStore>();
     final services = context.watch<AppServices>();
-    final compact = MediaQuery.sizeOf(context).width < 760;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final compact = MediaQuery.sizeOf(context).width < 760 * textScale;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: isDesktop ? 1100 : 980),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                compact ? 16 : 32,
-                16,
-                compact ? 16 : 32,
-                40,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      _RoundButton(
-                        icon: AppIcons.arrowLeft,
-                        tooltip: 'назад',
-                        onTap: () => _back(context),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'настройки',
-                        style: TextStyle(
-                          fontFamily: AppFonts.display,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          letterSpacing: -0.4,
-                          color: AppColors.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 26),
-
-                  // Tab Bar
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.surface.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: TabBar(
-                      controller: _tabController,
-                      isScrollable: compact,
-                      tabAlignment: compact ? TabAlignment.start : null,
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      dividerColor: Colors.transparent,
-                      labelColor: AppColors.text,
-                      unselectedLabelColor: AppColors.textMuted,
-                      labelStyle: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                      ),
-                      unselectedLabelStyle: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12.5,
-                      ),
-                      tabs: const [
-                        Tab(
-                          icon: Icon(AppIcons.eye, size: 16),
-                          text: 'внешний вид',
-                        ),
-                        Tab(
-                          icon: Icon(AppIcons.video, size: 16),
-                          text: 'плеер',
-                        ),
-                        Tab(
-                          icon: Icon(AppIcons.plugs, size: 16),
-                          text: 'источники',
-                        ),
-                        Tab(
-                          icon: Icon(AppIcons.images, size: 16),
-                          text: 'данные',
-                        ),
-                        Tab(
-                          icon: Icon(AppIcons.info, size: 16),
-                          text: 'о приложении',
+      body: AppBackScope(
+        onBack: () => _back(context),
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isDesktop ? 1100 : 980),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 16 : 32,
+                  16,
+                  compact ? 16 : 32,
+                  40,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 60),
+                        const Expanded(
+                          child: Text(
+                            'настройки',
+                            style: TextStyle(
+                              fontFamily: AppFonts.display,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 18,
+                              letterSpacing: -0.4,
+                              color: AppColors.text,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 26),
 
-                  // Tab Content
-                  AnimatedBuilder(
-                    animation: _tabController,
-                    builder: (context, _) => [
-                      _AppearanceTab(compact: compact, settings: settings),
-                      _VideoTab(
-                        compact: compact,
-                        settings: context.watch<PlaybackSettingsStore>(),
+                    // Tab Bar
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
                       ),
-                      _ServicesTab(
-                        compact: compact,
-                        services: services,
-                        health: _health,
-                        checking: _checkingHealth,
-                        onCheckHealth: _checkHealth,
+                      child: TabBar(
+                        controller: _tabController,
+                        isScrollable: compact,
+                        tabAlignment: compact ? TabAlignment.start : null,
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        dividerColor: Colors.transparent,
+                        labelColor: AppColors.text,
+                        unselectedLabelColor: AppColors.textMuted,
+                        labelStyle: const TextStyle(
+                          fontFamily: AppFonts.body,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                        unselectedLabelStyle: const TextStyle(
+                          fontFamily: AppFonts.body,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12.5,
+                        ),
+                        tabs: [
+                          Tab(
+                            height: 32 + 24 * textScale,
+                            icon: const Icon(AppIcons.eye, size: 16),
+                            text: 'внешний вид',
+                          ),
+                          Tab(
+                            height: 32 + 24 * textScale,
+                            icon: const Icon(AppIcons.video, size: 16),
+                            text: 'плеер',
+                          ),
+                          Tab(
+                            height: 32 + 24 * textScale,
+                            icon: const Icon(AppIcons.plugs, size: 16),
+                            text: 'источники',
+                          ),
+                          Tab(
+                            height: 32 + 24 * textScale,
+                            icon: const Icon(AppIcons.images, size: 16),
+                            text: 'данные',
+                          ),
+                          Tab(
+                            height: 32 + 24 * textScale,
+                            icon: const Icon(AppIcons.info, size: 16),
+                            text: 'о приложении',
+                          ),
+                        ],
                       ),
-                      _ImagesTab(
-                        compact: compact,
-                        proxyEnabled: settings.proxyEnabled,
-                        onProxyToggle: _toggleProxy,
-                        preferredProxy: settings.preferredProxy,
-                        onProxyChange: _setPreferredProxy,
-                        stats: _stats,
-                        loading: _loadingStats,
-                        clearing: _clearing,
-                        onClearCache: _clearCache,
-                        apiCacheCount: services.persistentCacheCount,
-                      ),
-                      _AboutTab(compact: compact, stats: _stats),
-                    ][_tabController.index],
-                  ),
+                    ),
+                    const SizedBox(height: 16),
 
-                  const SizedBox(height: 24),
-                  Center(
-                    child: GradientButton(
-                      label: 'вернуться к каталогу',
-                      icon: AppIcons.arrowLeft,
-                      ghost: true,
-                      onTap: () => context.go('/'),
+                    // Tab Content
+                    AnimatedBuilder(
+                      animation: _tabController,
+                      builder: (context, _) => [
+                        _AppearanceTab(compact: compact, settings: settings),
+                        _VideoTab(
+                          compact: compact,
+                          settings: context.watch<PlaybackSettingsStore>(),
+                        ),
+                        _ServicesTab(
+                          compact: compact,
+                          services: services,
+                          health: _health,
+                          checking: _checkingHealth,
+                          onCheckHealth: _checkHealth,
+                        ),
+                        _ImagesTab(
+                          compact: compact,
+                          proxyEnabled: settings.proxyEnabled,
+                          onProxyToggle: _toggleProxy,
+                          preferredProxy: settings.preferredProxy,
+                          onProxyChange: _setPreferredProxy,
+                          stats: _stats,
+                          loading: _loadingStats,
+                          clearing: _clearing,
+                          onClearCache: _clearCache,
+                          apiCacheCount: services.persistentCacheCount,
+                        ),
+                        _AboutTab(compact: compact, stats: _stats),
+                      ][_tabController.index],
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Center(
-                    child: Text(
-                      'анишка · версия 1.0.0',
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 10.5,
-                        color: AppColors.textFaint,
+
+                    const SizedBox(height: 14),
+                    const Center(
+                      child: Text(
+                        'анишка · версия 1.0.0',
+                        style: TextStyle(
+                          fontFamily: AppFonts.body,
+                          fontSize: 10.5,
+                          color: AppColors.textFaint,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -451,39 +451,6 @@ class _StatPill extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ===== ROUND BUTTON =====
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: AppColors.surface.withValues(alpha: 0.8),
-        shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(icon, size: 20, color: AppColors.textSoft),
-          ),
-        ),
       ),
     );
   }
@@ -956,21 +923,8 @@ class _ImagesTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _SettingRow(
-                  title: 'предпочитаемый прокси',
-                  subtitle: 'авто — выбирает лучший для каждого хоста',
-                  trailing: _ProxyDropdown(
-                    value: preferredProxy,
-                    onChanged: onProxyChange,
-                    enabled: proxyEnabled,
-                  ),
-                ),
-                const SizedBox(height: 8),
                 if (proxyEnabled)
-                  _ProxyList(
-                    proxies: ImageProxyConfig.proxies,
-                    current: preferredProxy,
-                  )
+                  _ProxyCards(current: preferredProxy, onChanged: onProxyChange)
                 else
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -1003,61 +957,78 @@ class _ImagesTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (loading)
-                            Container(
-                              width: 110,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceHigh,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            )
-                          else
-                            Text(
-                              stats.label,
-                              style: TextStyle(
-                                fontFamily: AppFonts.display,
-                                fontWeight: FontWeight.w600,
-                                fontSize: compact ? 26 : 32,
-                                letterSpacing: -1,
-                                color: AppColors.text,
-                              ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final summary = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (loading)
+                          Container(
+                            width: 110,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceHigh,
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                          const SizedBox(height: 5),
+                          )
+                        else
                           Text(
-                            'изображения · $apiCacheCount ответов API на диске',
+                            stats.label,
                             style: TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 11.5,
-                              color: AppColors.textMuted,
+                              fontFamily: AppFonts.display,
+                              fontWeight: FontWeight.w600,
+                              fontSize: compact ? 26 : 32,
+                              letterSpacing: -1,
+                              color: AppColors.text,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _ClearButton(
+                        const SizedBox(height: 5),
+                        Text(
+                          'изображения · $apiCacheCount ответов API на диске',
+                          style: TextStyle(
+                            fontFamily: AppFonts.body,
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    );
+                    final clear = _ClearButton(
                       busy: clearing,
                       enabled: !clearing,
                       onTap: onClearCache,
-                    ),
-                  ],
+                    );
+                    final textScale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    if (constraints.maxWidth < 480 * textScale) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          summary,
+                          const SizedBox(height: 12),
+                          Align(alignment: Alignment.centerRight, child: clear),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: summary),
+                        const SizedBox(width: 12),
+                        clear,
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 14),
-                Row(
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
                   children: [
                     _MetaText(
                       icon: AppIcons.images,
                       label: '${stats.count} записей',
                     ),
-                    const SizedBox(width: 16),
                     _MetaText(
                       icon: AppIcons.clockCounterClockwise,
                       label: '${stats.temporaryLabel} в памяти',
@@ -1085,6 +1056,13 @@ class _VideoTab extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       child: Column(
         children: [
+          _Panel(
+            title: 'звук и перемотка',
+            icon: AppIcons.speakerHigh,
+            compact: compact,
+            child: PlaybackPreferences(settings: settings),
+          ),
+          const SizedBox(height: 14),
           _Panel(
             title: 'декодирование',
             icon: AppIcons.speedometer,
@@ -1209,6 +1187,7 @@ class _SettingDropdown<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 48, maxWidth: 340),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -1219,6 +1198,19 @@ class _SettingDropdown<T> extends StatelessWidget {
         child: DropdownButton<T>(
           value: value,
           isDense: true,
+          isExpanded: true,
+          itemHeight: null,
+          selectedItemBuilder: (context) => [
+            for (final item in items)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
           style: const TextStyle(
             fontFamily: AppFonts.body,
             fontSize: 12,
@@ -1228,7 +1220,13 @@ class _SettingDropdown<T> extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           items: [
             for (final item in items)
-              DropdownMenuItem<T>(value: item.value, child: Text(item.label)),
+              DropdownMenuItem<T>(
+                value: item.value,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(item.label),
+                ),
+              ),
           ],
           onChanged: (next) {
             if (next != null) onChanged(next);
@@ -1275,144 +1273,110 @@ class _SettingRow extends StatelessWidget {
         ),
       ],
     );
-    if (MediaQuery.sizeOf(context).width < 600 ||
-        MediaQuery.textScalerOf(context).scale(14) > 17) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          description,
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerRight, child: trailing),
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: description),
-        const SizedBox(width: 12),
-        trailing,
-      ],
-    );
-  }
-}
-
-class _ProxyDropdown extends StatelessWidget {
-  const _ProxyDropdown({
-    required this.value,
-    required this.onChanged,
-    required this.enabled,
-  });
-
-  final String? value;
-  final ValueChanged<String?> onChanged;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: enabled
-            ? AppColors.surface
-            : AppColors.surface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isDense: true,
-          style: TextStyle(
-            fontFamily: AppFonts.body,
-            fontSize: 12,
-            color: enabled ? AppColors.text : AppColors.textMuted,
-          ),
-          dropdownColor: AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(10),
-          items: [
-            const DropdownMenuItem<String>(
-              value: null,
-              child: Text('авто (рекомендуется)'),
-            ),
-            ...ImageProxyConfig.proxies.map(
-              (p) => DropdownMenuItem<String>(value: p.id, child: Text(p.name)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (constraints.maxWidth < 560 * textScale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              description,
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: trailing),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: description),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Align(alignment: Alignment.centerRight, child: trailing),
             ),
           ],
-          onChanged: enabled ? onChanged : null,
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _ProxyList extends StatelessWidget {
-  const _ProxyList({required this.proxies, required this.current});
-
-  final List<ImageProxyService> proxies;
+class _ProxyCards extends StatelessWidget {
+  const _ProxyCards({required this.current, required this.onChanged});
   final String? current;
+  final ValueChanged<String?> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: proxies.map((p) {
-        final isCurrent =
-            current == p.id || (current == null && p == proxies.first);
-        return Container(
-          margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: isCurrent
-                ? AppColors.planned.withValues(alpha: 0.08)
-                : AppColors.surface.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isCurrent
-                  ? AppColors.planned.withValues(alpha: 0.3)
-                  : AppColors.border.withValues(alpha: 0.5),
+    final choices =
+        <({String? id, String title, String subtitle, IconData icon})>[
+          (
+            id: null,
+            title: 'авто',
+            subtitle:
+                'рекомендуется · прокси подбирается для каждого источника',
+            icon: AppIcons.sparkle,
+          ),
+          for (final proxy in ImageProxyConfig.proxies)
+            (
+              id: proxy.id,
+              title: proxy.name,
+              subtitle: switch (proxy.id) {
+                'images.weserv.nl' => 'оптимизация и загрузка изображений',
+                'r.jina.ai' => 'альтернативный доступ к источникам',
+                'cors.isteed.cc' => 'универсальный cors-прокси',
+                _ => 'загрузка изображений через allorigins',
+              },
+              icon: AppIcons.globe,
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: isCurrent ? AppColors.planned : AppColors.textFaint,
-                  shape: BoxShape.circle,
+        ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final columns = constraints.maxWidth >= 640 * textScale ? 2 : 1;
+        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+        // Measure the longest choice once so every card has the same height,
+        // including wrapped descriptions and accessibility text scaling.
+        double measure(String text, TextStyle style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: (width - 99).clamp(1, double.infinity));
+          final height = painter.height;
+          painter.dispose();
+          return height;
+        }
+
+        var height = 60.0;
+        for (final choice in choices) {
+          final required =
+              32 +
+              measure(choice.title, SelectionCard.titleStyle) +
+              4 +
+              measure(choice.subtitle, SelectionCard.subtitleStyle);
+          if (required > height) height = required;
+        }
+        height = height.ceilToDouble() + 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final choice in choices)
+              SizedBox(
+                width: width,
+                height: height,
+                child: SelectionCard(
+                  key: ValueKey('proxy-${choice.id ?? 'auto'}'),
+                  title: choice.title,
+                  subtitle: choice.subtitle,
+                  icon: choice.icon,
+                  selected: current == choice.id,
+                  onTap: () => onChanged(choice.id),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 11.5,
-                        color: isCurrent ? AppColors.text : AppColors.textSoft,
-                      ),
-                    ),
-                    Text(
-                      p.notes,
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 9.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isCurrent)
-                Icon(AppIcons.check, size: 16, color: AppColors.planned),
-            ],
-          ),
+          ],
         );
-      }).toList(),
+      },
     );
   }
 }
@@ -2040,12 +2004,14 @@ class _MetaText extends StatelessWidget {
       children: [
         Icon(icon, size: 12, color: AppColors.textFaint),
         const SizedBox(width: 5),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: AppFonts.body,
-            fontSize: 11,
-            color: AppColors.textFaint,
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: 11,
+              color: AppColors.textFaint,
+            ),
           ),
         ),
       ],

@@ -135,6 +135,49 @@ void main() {
     await mouse.removePointer();
   });
 
+  testWidgets('double taps seek at the sides and toggle pause in the center', (
+    tester,
+  ) async {
+    final seeks = <Offset>[];
+    var toggles = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayerSurfaceGestures(
+          mobile: false,
+          controlsVisible: true,
+          onReveal: () {},
+          onTogglePlay: () => toggles++,
+          onDoubleTap: seeks.add,
+          onSeekStart: (_) {},
+          onSeekUpdate: (_, _) {},
+          onSeekEnd: (_) {},
+          onSeekCancel: () {},
+        ),
+      ),
+    );
+    final surface = tester.getSize(find.byType(PlayerSurfaceGestures));
+    Future<void> doubleTap(double fraction) async {
+      final point = Offset(surface.width * fraction, surface.height / 2);
+      await tester.tapAt(point);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.tapAt(point);
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    for (final fraction in [0.36, 0.5, 0.64]) {
+      await doubleTap(fraction);
+    }
+    expect(seeks, isEmpty);
+    expect(toggles, 3);
+    await doubleTap(0.2);
+    await doubleTap(0.8);
+    expect(toggles, 3);
+    expect(seeks.map((point) => point.dx), [
+      surface.width * 0.2,
+      surface.width * 0.8,
+    ]);
+  });
+
   testWidgets(
     'panel gaps swallow taps, double taps, drags and scroll signals',
     (tester) async {

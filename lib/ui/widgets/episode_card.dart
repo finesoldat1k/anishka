@@ -6,6 +6,11 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import '../icons/app_icons.dart';
 
+double episodeCardExtent(BuildContext context, {required bool compact}) {
+  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  return (compact ? 68 : 78) * scale.clamp(1.0, double.infinity);
+}
+
 /// Episode row shared by the episodes page and the in-player picker.
 ///
 /// The current episode gets a subtle purple tint instead of a full accent
@@ -101,7 +106,7 @@ class _EpisodeCardState extends State<EpisodeCard>
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              height: widget.compact ? 68 : 78,
+              height: episodeCardExtent(context, compact: widget.compact),
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: widget.current
@@ -125,7 +130,10 @@ class _EpisodeCardState extends State<EpisodeCard>
                 child: Row(
                   children: [
                     SizedBox(
-                      width: widget.compact ? 32 : 42,
+                      width:
+                          (widget.compact ? 32 : 42) *
+                          (MediaQuery.textScalerOf(context).scale(14) / 14)
+                              .clamp(1.0, double.infinity),
                       child: Text(
                         episode.ordinal.toString().padLeft(2, '0'),
                         style: TextStyle(
@@ -161,59 +169,30 @@ class _EpisodeCardState extends State<EpisodeCard>
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Text(
-                                'серия ${episode.ordinal}',
-                                style: const TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 10.5,
-                                  color: AppColors.textFaint,
-                                ),
-                              ),
-                              if (episode.duration != null) ...[
-                                const SizedBox(width: 6),
-                                const Text(
-                                  '·',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: AppColors.textFaint,
+                          DefaultTextStyle(
+                            style: const TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontSize: 10.5,
+                              color: AppColors.textFaint,
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                Text('серия ${episode.ordinal}'),
+                                if (episode.duration != null)
+                                  Text(formatDuration(episode.duration!)),
+                                if (widget.current)
+                                  Text(
+                                    widget.currentLabel,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: currentTone,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  formatDuration(episode.duration!),
-                                  style: const TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: 10.5,
-                                    color: AppColors.textFaint,
-                                  ),
-                                ),
+                                if (!enabled) const Text('недоступно'),
                               ],
-                              if (widget.current) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  widget.currentLabel,
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 10,
-                                    color: currentTone,
-                                  ),
-                                ),
-                              ],
-                              if (!enabled) ...[
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'недоступно',
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: 10,
-                                    color: AppColors.textFaint,
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
                           ),
                         ],
                       ),

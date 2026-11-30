@@ -61,14 +61,20 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
     _positioned = true;
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 720;
-    final itemExtent = (compact ? 68.0 : 78.0) + _separator;
+    final itemExtent =
+        episodeCardExtent(context, compact: compact) + _separator;
     final index = widget.episodes.indexWhere(
       (episode) => episode.ordinal == widget.currentOrdinal,
     );
-    if (index <= 2) return;
+    if (index < 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      _scrollController.jumpTo((index - 2) * itemExtent);
+      _scrollController.jumpTo(
+        (4 +
+                index * itemExtent -
+                (_scrollController.position.viewportDimension - itemExtent) / 2)
+            .clamp(0.0, _scrollController.position.maxScrollExtent),
+      );
     });
   }
 
@@ -82,9 +88,7 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
   Widget build(BuildContext context) {
     final media = MediaQuery.sizeOf(context);
     final compact = media.width < 720;
-    final radius = compact
-        ? const BorderRadius.vertical(top: Radius.circular(28))
-        : BorderRadius.circular(28);
+    final radius = BorderRadius.circular(28);
     final listMaxHeight = media.height * 0.58;
 
     return Align(
@@ -95,30 +99,11 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
           maxHeight: media.height * 0.88,
         ),
         child: Container(
-          margin: EdgeInsets.fromLTRB(
-            compact ? 0 : 18,
-            0,
-            compact ? 0 : 18,
-            compact ? 0 : 18,
-          ),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           decoration: BoxDecoration(
             color: AppColors.backgroundLift,
             borderRadius: radius,
-            border: Border.all(
-              color: compact ? Colors.transparent : AppColors.borderStrong,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.6),
-                blurRadius: 60,
-                offset: const Offset(0, 20),
-              ),
-              BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.10),
-                blurRadius: 80,
-                spreadRadius: 10,
-              ),
-            ],
+            border: Border.all(color: AppColors.borderStrong),
           ),
           child: ClipRRect(
             borderRadius: radius,
@@ -152,7 +137,7 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
                               style: TextStyle(
                                 fontFamily: AppFonts.display,
                                 fontWeight: FontWeight.w600,
-                                fontSize: 20,
+                                fontSize: 16,
                                 letterSpacing: -0.5,
                                 color: AppColors.text,
                               ),
@@ -172,20 +157,14 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Material(
-                        color: AppColors.surface,
-                        shape: const CircleBorder(
-                          side: BorderSide(color: AppColors.border),
+                      IconButton(
+                        tooltip: 'закрыть',
+                        onPressed: () => Navigator.of(context).pop(),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
                         ),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => Navigator.of(context).pop(),
-                          child: const SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Icon(AppIcons.x, size: 18),
-                          ),
-                        ),
+                        icon: const Icon(AppIcons.x, size: 20),
                       ),
                     ],
                   ),

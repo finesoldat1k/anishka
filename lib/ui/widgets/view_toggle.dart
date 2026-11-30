@@ -67,8 +67,8 @@ class _ToggleButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
-            width: 33,
-            height: 30,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: selected
                   ? AppColors.accent.withValues(alpha: 0.20)

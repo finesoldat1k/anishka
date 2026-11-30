@@ -118,16 +118,23 @@ class PlaybackSettingsStore extends ChangeNotifier {
   static const _decoderKey = 'anishka.playback.decoder.v1';
   static const _bufferKey = 'anishka.playback.buffer.v1';
   static const _qualityKey = 'anishka.playback.quality.v1';
+  static const _volumeKey = 'anishka.playback.volume.v1';
+  static const _skipKey = 'anishka.playback.skip.seconds.v1';
 
   final SharedPreferences _prefs;
 
   VideoDecoderPreset _decoder = VideoDecoderPreset.auto;
   VideoBufferPreset _buffer = VideoBufferPreset.standard;
   VideoQualityPreference _quality = VideoQualityPreference.auto;
+  double _volume = 100;
+  int _skipSeconds = 90;
 
   VideoDecoderPreset get decoder => _decoder;
   VideoBufferPreset get buffer => _buffer;
   VideoQualityPreference get quality => _quality;
+  double get volume => _volume;
+  int get skipSeconds => _skipSeconds;
+  Duration get skipDuration => Duration(seconds: _skipSeconds);
 
   int get bufferBytes => _buffer.bytes;
   int get cacheSeconds => _buffer.cacheSeconds;
@@ -140,6 +147,29 @@ class PlaybackSettingsStore extends ChangeNotifier {
     _quality = VideoQualityPreference.fromStorage(
       _prefs.getString(_qualityKey),
     );
+    final savedVolume = _prefs.get(_volumeKey);
+    if (savedVolume is num && savedVolume.isFinite) {
+      _volume = savedVolume.toDouble().clamp(0, 100);
+    }
+    final savedSkip = _prefs.get(_skipKey);
+    if (savedSkip is int) _skipSeconds = savedSkip.clamp(1, 600);
+  }
+
+  void setVolume(double value) {
+    if (!value.isFinite) return;
+    final next = value.clamp(0.0, 100.0);
+    if (_volume == next) return;
+    _volume = next;
+    unawaited(_prefs.setDouble(_volumeKey, next));
+    notifyListeners();
+  }
+
+  void setSkipSeconds(int value) {
+    final next = value.clamp(1, 600);
+    if (_skipSeconds == next) return;
+    _skipSeconds = next;
+    unawaited(_prefs.setInt(_skipKey, next));
+    notifyListeners();
   }
 
   void setDecoder(VideoDecoderPreset value) {
@@ -188,9 +218,13 @@ class PlaybackSettingsStore extends ChangeNotifier {
     _decoder = VideoDecoderPreset.auto;
     _buffer = VideoBufferPreset.standard;
     _quality = VideoQualityPreference.auto;
+    _volume = 100;
+    _skipSeconds = 90;
     unawaited(_prefs.remove(_decoderKey));
     unawaited(_prefs.remove(_bufferKey));
     unawaited(_prefs.remove(_qualityKey));
+    unawaited(_prefs.remove(_volumeKey));
+    unawaited(_prefs.remove(_skipKey));
     notifyListeners();
   }
 }

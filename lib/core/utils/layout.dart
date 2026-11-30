@@ -9,5 +9,11 @@ double pagePadding(double width) {
   return 16;
 }
 
+/// Insets for sliver lists whose header is centered in a constrained box.
+double pageGutter(double width, {required double maxWidth}) {
+  final contentWidth = width.clamp(0.0, maxWidth);
+  return (width - contentWidth) / 2 + pagePadding(contentWidth);
+}
+
 bool isCompactWidth(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 760;

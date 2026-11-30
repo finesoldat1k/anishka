@@ -50,7 +50,8 @@ class _HomeTabsState extends State<HomeTabs> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 720;
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final compact = constraints.maxWidth < 720 * textScale;
         final tabs = [
           for (final tab in HomeTab.values)
             _TabButton(
@@ -147,8 +148,11 @@ class _TabButtonState extends State<_TabButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
-            height: 40,
-            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 13 : 10),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.compact ? 13 : 10,
+              vertical: 10,
+            ),
             decoration: BoxDecoration(
               gradient: selected
                   ? LinearGradient(

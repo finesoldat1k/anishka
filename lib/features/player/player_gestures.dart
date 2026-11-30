@@ -49,6 +49,30 @@ class _PlayerSurfaceGesturesState extends State<PlayerSurfaceGestures> {
   bool _revealOnly = false;
   Offset _doubleTapPosition = Offset.zero;
 
+  void _togglePlay() {
+    if (!_revealOnly) widget.onTogglePlay();
+  }
+
+  Widget _tapZone({required String name, double? seekOffset}) {
+    return GestureDetector(
+      key: ValueKey('player-$name-zone'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _togglePlay,
+      // Keep mobile taps immediate, including the touch that follows a reveal.
+      // On desktop, a center double click toggles playback once and never seeks.
+      onDoubleTapDown: widget.mobile || seekOffset == null
+          ? null
+          : (details) => _doubleTapPosition =
+                details.localPosition + Offset(seekOffset, 0),
+      onDoubleTap: widget.mobile
+          ? null
+          : seekOffset == null
+          ? _togglePlay
+          : () => widget.onDoubleTap(_doubleTapPosition),
+      child: const SizedBox.expand(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Listener(
@@ -64,17 +88,6 @@ class _PlayerSurfaceGesturesState extends State<PlayerSurfaceGestures> {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (!_revealOnly) widget.onTogglePlay();
-        },
-        // Mobile taps act immediately; a second tap is play/pause, including
-        // when it arrives inside Flutter's double-tap interval.
-        onDoubleTapDown: widget.mobile
-            ? null
-            : (details) => _doubleTapPosition = details.localPosition,
-        onDoubleTap: widget.mobile
-            ? null
-            : () => widget.onDoubleTap(_doubleTapPosition),
         onHorizontalDragStart: (details) {
           if (!_revealOnly) widget.onSeekStart(details);
         },
@@ -87,6 +100,22 @@ class _PlayerSurfaceGesturesState extends State<PlayerSurfaceGestures> {
         onHorizontalDragCancel: () {
           if (!_revealOnly) widget.onSeekCancel();
         },
+        child: Row(
+          children: [
+            Expanded(
+              flex: 35,
+              child: _tapZone(name: 'seek-left', seekOffset: 0),
+            ),
+            Expanded(flex: 30, child: _tapZone(name: 'center')),
+            Expanded(
+              flex: 35,
+              child: _tapZone(
+                name: 'seek-right',
+                seekOffset: constraints.maxWidth * 0.65,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

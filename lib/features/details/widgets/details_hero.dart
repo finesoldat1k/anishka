@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,15 +10,14 @@ import '../../../core/storage/library_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/utils/layout.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/app_image.dart';
+import '../../../ui/widgets/app_sheet.dart';
 import '../../../ui/widgets/gradient_button.dart';
+import '../../../ui/widgets/selection_card.dart';
 
-/// Cinematic details hero.
-///
-/// The ambient trailer (muted, looping, no controls) fills the whole width.
-/// Poster and title sit on top of it near the top of the page, so the first
-/// screen already feels like a film rather than a catalogue card.
+/// Details header that grows with its title, actions and accessibility text.
 class DetailsHero extends StatelessWidget {
   const DetailsHero({
     super.key,
@@ -109,30 +110,38 @@ class DetailsHero extends StatelessWidget {
       height: 49,
     );
 
-    final actions = compact
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              playButton,
-              const SizedBox(height: 9),
+    final actions = LayoutBuilder(
+      builder: (context, constraints) {
+        if (!compact) {
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [playButton, bookmark, favoriteButton],
+          );
+        }
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            playButton,
+            const SizedBox(height: 9),
+            if (constraints.maxWidth >= 320 * textScale)
               Row(
                 children: [
                   Expanded(child: bookmark),
                   const SizedBox(width: 9),
                   Expanded(child: favoriteButton),
                 ],
-              ),
-            ],
-          )
-        : Row(
-            children: [
-              playButton,
-              const SizedBox(width: 10),
+              )
+            else ...[
               bookmark,
-              const SizedBox(width: 10),
+              const SizedBox(height: 9),
               favoriteButton,
             ],
-          );
+          ],
+        );
+      },
+    );
 
     final note = !_hasEpisodes
         ? 'серии ещё не вышли — загляните позже'
@@ -140,72 +149,153 @@ class DetailsHero extends StatelessWidget {
         ? 'вы остановились на ${progress.episode} серии'
         : null;
 
-    final height = compact ? 552.0 : 616.0;
-    final posterWidth = compact ? 106.0 : 196.0;
+    final padding = pagePadding(MediaQuery.sizeOf(context).width);
+    final posterWidth = compact ? 96.0 : 196.0;
     final gap = compact ? 16.0 : 28.0;
 
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Background image with immediate purple tint
-          if (background != null && background.isNotEmpty)
-            AppImage(
-              url: background,
-              alignment: Alignment.topCenter,
-              memCacheWidth: 1900,
-            )
-          else if (poster != null && poster.isNotEmpty)
-            AppImage(
-              url: poster,
-              alignment: Alignment.topCenter,
-              memCacheWidth: 1200,
-            )
-          else
-            const ColoredBox(color: AppColors.backgroundLift),
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (statusLabel.isNotEmpty || kindLabel.isNotEmpty)
+          _StatusLine(
+            status: statusLabel,
+            kind: kindLabel,
+            ongoing: shikimori.isOngoing,
+          ),
+        SizedBox(height: compact ? 8 : 12),
+        Text(
+          displayTitle,
+          maxLines: compact ? 4 : 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppFonts.display,
+            fontWeight: FontWeight.w700,
+            fontSize: compact ? 23 : 40,
+            height: 1.12,
+            letterSpacing: compact ? -0.7 : -1.5,
+            color: Colors.white,
+            shadows: const [
+              Shadow(
+                color: Color(0xB3000000),
+                blurRadius: 28,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+        ),
+        if (english != null && english.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Text(
+            english,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: compact ? 11 : 12.5,
+              color: AppColors.textSoft.withValues(alpha: 0.78),
+            ),
+          ),
+        ],
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            meta.toLowerCase(),
+            style: TextStyle(
+              fontFamily: AppFonts.body,
+              fontWeight: FontWeight.w500,
+              fontSize: compact ? 11 : 12,
+              color: AppColors.textSoft.withValues(alpha: 0.88),
+            ),
+          ),
+        ],
+      ],
+    );
+    final actionSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        actions,
+        if (note != null) ...[
+          const SizedBox(height: 11),
+          Text(
+            note,
+            style: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: 11,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ],
+    );
 
-          // Warm graphite gradient (matches app theme, no pink/purple flash)
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x880B0A09), // background with 53% opacity
-                  Color(0xAA12100D), // backgroundLift with 67% opacity
-                  Color(0xCC171410), // surface with 80% opacity
-                  Color(0xFF1F1B16), // surfaceHigh solid at bottom
-                ],
-                stops: [0, 0.3, 0.7, 1],
-              ),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0x99171410), Color(0x00171410)],
-                stops: [0, 0.62],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1280),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 18 : 44,
-                    compact ? 78 : 112,
-                    compact ? 18 : 44,
-                    0,
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (background != null && background.isNotEmpty)
+                AppImage(
+                  url: background,
+                  alignment: Alignment.topCenter,
+                  memCacheWidth: 1900,
+                )
+              else if (poster != null && poster.isNotEmpty)
+                AppImage(
+                  url: poster,
+                  alignment: Alignment.topCenter,
+                  memCacheWidth: 1200,
+                )
+              else
+                const ColoredBox(color: AppColors.backgroundLift),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x880B0A09),
+                      Color(0xAA12100D),
+                      Color(0xCC171410),
+                      Color(0xFF1F1B16),
+                    ],
+                    stops: [0, 0.3, 0.7, 1],
                   ),
-                  child: Row(
+                ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Color(0x99171410), Color(0x00171410)],
+                    stops: [0, 0.62],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 1280,
+              minHeight: compact ? 0 : 480,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                padding,
+                MediaQuery.paddingOf(context).top + (compact ? 78 : 104),
+                padding,
+                compact ? 32 : 48,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _Poster(
@@ -221,79 +311,10 @@ class DetailsHero extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (statusLabel.isNotEmpty ||
-                                  kindLabel.isNotEmpty)
-                                _StatusLine(
-                                  status: statusLabel,
-                                  kind: kindLabel,
-                                  ongoing: shikimori.isOngoing,
-                                ),
-                              SizedBox(height: compact ? 8 : 12),
-                              Text(
-                                displayTitle,
-                                maxLines: compact ? 3 : 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: AppFonts.display,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: compact ? 25 : 44,
-                                  height: 1.05,
-                                  letterSpacing: compact ? -1 : -1.8,
-                                  color: Colors.white,
-                                  shadows: const [
-                                    Shadow(
-                                      color: Color(0xB3000000),
-                                      blurRadius: 28,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (english != null && english.isNotEmpty) ...[
-                                const SizedBox(height: 7),
-                                Text(
-                                  english,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: compact ? 11 : 12.5,
-                                    letterSpacing: 0.2,
-                                    color: AppColors.textSoft.withValues(
-                                      alpha: 0.78,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (meta.isNotEmpty) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  meta.toLowerCase(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: compact ? 11 : 12,
-                                    letterSpacing: 0.2,
-                                    color: AppColors.textSoft.withValues(
-                                      alpha: 0.88,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              SizedBox(height: compact ? 15 : 24),
-                              actions,
-                              if (note != null) ...[
-                                const SizedBox(height: 11),
-                                Text(
-                                  note,
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: 11,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
+                              heading,
+                              if (!compact) ...[
+                                const SizedBox(height: 24),
+                                actionSection,
                               ],
                             ],
                           ),
@@ -301,12 +322,13 @@ class DetailsHero extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
+                  if (compact) ...[const SizedBox(height: 22), actionSection],
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -451,6 +473,52 @@ class _BookmarkButtonState extends State<_BookmarkButton>
     setState(() => _pressed = false);
   }
 
+  void _openMenu() {
+    unawaited(_showMenu());
+  }
+
+  Future<void> _showMenu() async {
+    await showAppSheet<void>(
+      context,
+      title: 'закладка',
+      subtitle: 'сохраните тайтл в нужном разделе библиотеки',
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final item in CollectionStatus.values) ...[
+            SelectionCard(
+              title: item.label,
+              subtitle: switch (item) {
+                CollectionStatus.planned => 'вернуться к нему позже',
+                CollectionStatus.watching => 'продолжить просмотр',
+                CollectionStatus.completed => 'уже просмотрено',
+              },
+              icon: AppIcons.bookmark,
+              selected: widget.status == item,
+              onTap: () {
+                widget.onSelected(item);
+                Navigator.of(sheetContext).pop();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (widget.status != null)
+            SelectionCard(
+              title: 'убрать закладку',
+              subtitle: 'удалить тайтл из списка',
+              icon: AppIcons.x,
+              selected: false,
+              onTap: () {
+                widget.onRemoved();
+                Navigator.of(sheetContext).pop();
+              },
+            ),
+        ],
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Color get _tone => switch (widget.status) {
     CollectionStatus.planned => AppColors.planned,
     CollectionStatus.watching => AppColors.watching,
@@ -485,113 +553,80 @@ class _BookmarkButtonState extends State<_BookmarkButton>
 
     return ScaleTransition(
       scale: _pressAnimation,
-      child: PopupMenuButton<String>(
-        tooltip: 'закладка',
-        offset: const Offset(0, 54),
-        onSelected: (value) {
-          if (value == 'remove') {
-            widget.onRemoved();
-            return;
-          }
-          final selected = CollectionStatus.fromStorage(value);
-          if (selected != null) widget.onSelected(selected);
-        },
-        itemBuilder: (context) => [
-          for (final item in CollectionStatus.values)
-            PopupMenuItem<String>(
-              value: item.name,
-              child: Row(
-                children: [
-                  Icon(
-                    item == widget.status
-                        ? AppIcons.checkCircle
-                        : AppIcons.bookmarkSimple,
-                    size: 17,
-                    color: item == widget.status
-                        ? _statusTone(item)
-                        : AppColors.textMuted,
+      child: Tooltip(
+        message: 'закладка',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _openMenu,
+            borderRadius: BorderRadius.circular(14),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) {
+                setState(() => _hovered = false);
+                if (_pressed) {
+                  _pressController.reverse();
+                  setState(() => _pressed = false);
+                }
+              },
+              child: Listener(
+                onPointerDown: _handlePressStart,
+                onPointerUp: _handlePressEnd,
+                onPointerCancel: _handlePressEnd,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 170),
+                  curve: Curves.easeOutCubic,
+                  constraints: const BoxConstraints(minHeight: 49),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
                   ),
-                  const SizedBox(width: 10),
-                  Text(item.label),
-                ],
-              ),
-            ),
-          if (active)
-            const PopupMenuItem<String>(
-              value: 'remove',
-              child: Row(
-                children: [
-                  Icon(AppIcons.x, size: 17, color: AppColors.danger),
-                  SizedBox(width: 10),
-                  Text('убрать закладку'),
-                ],
-              ),
-            ),
-        ],
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) {
-            setState(() => _hovered = false);
-            if (_pressed) {
-              _pressController.reverse();
-              setState(() => _pressed = false);
-            }
-          },
-          // A Listener does not compete in the gesture arena, so the tap still
-          // reaches PopupMenuButton and opens the menu.
-          child: Listener(
-            onPointerDown: _handlePressStart,
-            onPointerUp: _handlePressEnd,
-            onPointerCancel: _handlePressEnd,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 170),
-              curve: Curves.easeOutCubic,
-              height: 49,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                color: background,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: active
-                      ? tone
-                      : _hovered
-                      ? tone.withValues(alpha: 0.45)
-                      : AppColors.borderStrong,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    active ? AppIcons.bookmark : AppIcons.bookmarkSimple,
-                    size: 17,
-                    color: foreground,
-                  ),
-                  const SizedBox(width: 9),
-                  Flexible(
-                    child: Text(
-                      widget.status?.label ?? 'закладка',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                        color: foreground,
-                      ),
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: active
+                          ? tone
+                          : _hovered
+                          ? tone.withValues(alpha: 0.45)
+                          : AppColors.borderStrong,
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Icon(
-                    AppIcons.caretDown,
-                    size: 14,
-                    color: active
-                        ? AppColors.background.withValues(alpha: 0.72)
-                        : AppColors.textMuted,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        active ? AppIcons.bookmark : AppIcons.bookmarkSimple,
+                        size: 17,
+                        color: foreground,
+                      ),
+                      const SizedBox(width: 9),
+                      Flexible(
+                        child: Text(
+                          widget.status?.label ?? 'закладка',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppFonts.body,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                            color: foreground,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Icon(
+                        AppIcons.caretDown,
+                        size: 14,
+                        color: active
+                            ? AppColors.background.withValues(alpha: 0.72)
+                            : AppColors.textMuted,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -599,11 +634,4 @@ class _BookmarkButtonState extends State<_BookmarkButton>
       ),
     );
   }
-
-  Color _statusTone(CollectionStatus? status) => switch (status) {
-    CollectionStatus.planned => AppColors.planned,
-    CollectionStatus.watching => AppColors.watching,
-    CollectionStatus.completed => AppColors.completed,
-    null => AppColors.textMuted,
-  };
 }

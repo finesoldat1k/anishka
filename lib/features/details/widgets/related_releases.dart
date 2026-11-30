@@ -38,7 +38,7 @@ class RelatedReleases extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasItems = items.isNotEmpty;
     final cardWidth = compact ? 138.0 : 156.0;
-    final railHeight = cardWidth * 1.5 + (compact ? 54 : 62);
+    final railHeight = animeCardExtent(context, cardWidth, dense: true);
 
     if (loading) {
       return Column(

@@ -15,6 +15,7 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/layout.dart';
 import '../../ui/widgets/episode_card.dart';
+import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
@@ -189,156 +190,164 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          controller: _scrollController,
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 980),
-                  child: SubpageHeader(
-                    eyebrow: 'воспроизведение · шаг 2',
-                    title: voice?.title ?? 'серии',
-                    subtitle: anime == null
-                        ? null
-                        : '${anime.displayTitle} · '
-                              '${episodes.isEmpty ? 'серии не найдены' : '${episodes.length} ${_episodesLabel(episodes.length)}'}',
-                    onBack: _back,
-                    compact: compact,
-                    leading: voice == null
-                        ? null
-                        : VoiceAvatar(
-                            title: voice.title,
-                            logoUrl: voice.logoUrl,
-                            size: compact ? 42 : 50,
-                          ),
-                    trailing: voice == null
-                        ? null
-                        : _VoiceBadge(
-                            voice: voice,
-                            episodes: episodes.length,
-                            duration: totalDuration,
-                          ),
-                  ),
-                ),
-              ),
-            ),
-            if (_error != null)
-              SliverToBoxAdapter(
-                child: ErrorState(
-                  message: _error!,
-                  compact: true,
-                  onRetry: _load,
-                ),
-              )
-            else if (_loading && anime == null)
+      body: AppBackScope(
+        onBack: _back,
+        child: SafeArea(
+          bottom: false,
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(),
+            slivers: [
               SliverToBoxAdapter(
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 980),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                      child: Column(
-                        children: [
-                          for (var index = 0; index < 6; index++) ...[
-                            const SkeletonBox(height: 72, borderRadius: 14),
-                            const SizedBox(height: 8),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            else if (anime == null || voice == null || source == null)
-              const SliverToBoxAdapter(
-                child: EmptyState(
-                  icon: AppIcons.waveform,
-                  title: 'озвучка не найдена',
-                  message:
-                      'эта студия больше не отдаёт серии для этого тайтла. '
-                      'вернитесь и выберите другую озвучку.',
-                  compact: true,
-                ),
-              )
-            else if (episodes.isEmpty)
-              const SliverToBoxAdapter(
-                child: EmptyState(
-                  icon: AppIcons.filmStrip,
-                  title: 'серий пока нет',
-                  message: 'у этой озвучки ещё нет доступных серий.',
-                  compact: true,
-                ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                sliver: SliverList.separated(
-                  itemCount: _visibleCount < episodes.length
-                      ? _visibleCount + (_loadingMore ? 1 : 0)
-                      : episodes.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    if (_loadingMore && index >= _visibleCount) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: CircularProgressIndicator(
-                            color: AppColors.accentBright,
-                            strokeWidth: 2,
-                          ),
-                        ),
-                      );
-                    }
-                    final episode = episodes[index];
-                    final isCurrent =
-                        progress != null && progress.episode == episode.ordinal;
-                    return EpisodeCard(
-                      episode: episode,
-                      current: isCurrent,
-                      currentLabel: 'продолжить',
+                    child: SubpageHeader(
+                      eyebrow: 'воспроизведение · шаг 2',
+                      title: voice?.title ?? 'серии',
+                      subtitle: anime == null
+                          ? null
+                          : '${anime.displayTitle} · '
+                                '${episodes.isEmpty ? 'серии не найдены' : '${episodes.length} ${_episodesLabel(episodes.length)}'}',
                       compact: compact,
-                      onTap: episode.hasStream
-                          ? () => _play(anime, source, episode)
-                          : null,
-                    );
-                  },
+                      leading: voice == null
+                          ? null
+                          : VoiceAvatar(
+                              title: voice.title,
+                              logoUrl: voice.logoUrl,
+                              size: compact ? 42 : 50,
+                            ),
+                      trailing: voice == null
+                          ? null
+                          : _VoiceBadge(
+                              voice: voice,
+                              episodes: episodes.length,
+                              duration: totalDuration,
+                            ),
+                    ),
+                  ),
                 ),
               ),
-            if (!_loadingMore && _visibleCount < episodes.length)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+              if (_error != null)
+                SliverToBoxAdapter(
+                  child: ErrorState(
+                    message: _error!,
+                    compact: true,
+                    onRetry: _load,
+                  ),
+                )
+              else if (_loading && anime == null)
+                SliverToBoxAdapter(
                   child: Center(
-                    child: Text(
-                      'показано $_visibleCount из ${episodes.length} ${_episodesLabel(episodes.length)}',
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11,
-                        color: AppColors.textFaint,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 980),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
+                        child: Column(
+                          children: [
+                            for (var index = 0; index < 6; index++) ...[
+                              const SkeletonBox(height: 72, borderRadius: 14),
+                              const SizedBox(height: 8),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (anime == null || voice == null || source == null)
+                const SliverToBoxAdapter(
+                  child: EmptyState(
+                    icon: AppIcons.waveform,
+                    title: 'озвучка не найдена',
+                    message:
+                        'эта студия больше не отдаёт серии для этого тайтла. '
+                        'вернитесь и выберите другую озвучку.',
+                    compact: true,
+                  ),
+                )
+              else if (episodes.isEmpty)
+                const SliverToBoxAdapter(
+                  child: EmptyState(
+                    icon: AppIcons.filmStrip,
+                    title: 'серий пока нет',
+                    message: 'у этой озвучки ещё нет доступных серий.',
+                    compact: true,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    pageGutter(width, maxWidth: 980),
+                    22,
+                    pageGutter(width, maxWidth: 980),
+                    0,
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: _visibleCount < episodes.length
+                        ? _visibleCount + (_loadingMore ? 1 : 0)
+                        : episodes.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      if (_loadingMore && index >= _visibleCount) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: CircularProgressIndicator(
+                              color: AppColors.accentBright,
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        );
+                      }
+                      final episode = episodes[index];
+                      final isCurrent =
+                          progress != null &&
+                          progress.episode == episode.ordinal;
+                      return EpisodeCard(
+                        episode: episode,
+                        current: isCurrent,
+                        currentLabel: 'продолжить',
+                        compact: compact,
+                        onTap: episode.hasStream
+                            ? () => _play(anime, source, episode)
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+              if (!_loadingMore && _visibleCount < episodes.length)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text(
+                        'показано $_visibleCount из ${episodes.length} ${_episodesLabel(episodes.length)}',
+                        style: const TextStyle(
+                          fontFamily: AppFonts.body,
+                          fontSize: 11,
+                          color: AppColors.textFaint,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 980),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 24),
+                      child: SourceNote(
+                        padding: EdgeInsets.only(top: 28, bottom: 30),
                       ),
                     ),
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 980),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24),
-                    child: SourceNote(
-                      padding: EdgeInsets.only(top: 28, bottom: 30),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

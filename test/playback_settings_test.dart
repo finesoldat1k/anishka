@@ -24,6 +24,8 @@ void main() {
     expect(store.hardwareAcceleration, isTrue);
     expect(store.bufferBytes, 32 * 1024 * 1024);
     expect(store.cacheSeconds, 10);
+    expect(store.volume, 100);
+    expect(store.skipDuration, const Duration(seconds: 90));
   });
 
   test('persists every preset and restores it', () async {
@@ -109,4 +111,39 @@ void main() {
 
     expect(notifications, 0);
   });
+
+  test(
+    'volume and a custom skip interval survive a restart and reset',
+    () async {
+      final store = await createStore();
+      store.setVolume(37);
+      store.setSkipSeconds(105);
+      final prefs = await SharedPreferences.getInstance();
+      final restored = PlaybackSettingsStore(prefs);
+      expect(restored.volume, 37);
+      expect(restored.skipDuration, const Duration(seconds: 105));
+      restored.reset();
+      final defaults = PlaybackSettingsStore(prefs);
+      expect(defaults.volume, 100);
+      expect(defaults.skipSeconds, 90);
+    },
+  );
+
+  test(
+    'invalid saved values and settings stay within supported ranges',
+    () async {
+      final store = await createStore({
+        'anishka.playback.volume.v1': 500.0,
+        'anishka.playback.skip.seconds.v1': -30,
+      });
+      expect(store.volume, 100);
+      expect(store.skipSeconds, 1);
+      store.setVolume(-20);
+      store.setSkipSeconds(5000);
+      expect(store.volume, 0);
+      expect(store.skipSeconds, 600);
+      store.setVolume(double.nan);
+      expect(store.volume, 0);
+    },
+  );
 }
