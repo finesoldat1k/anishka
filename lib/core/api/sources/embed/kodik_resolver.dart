@@ -39,10 +39,7 @@ class KodikResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.isEmpty) return null;
     final netloc = uri.host;
@@ -115,7 +112,8 @@ class KodikResolver implements EmbedResolver {
       'pd': value(RegExp(r'''var\s*pd\s*=\s*['"](.*?)['"];''')) ?? '',
       'pd_sign': value(RegExp(r'''var\s*pd_sign\s*=\s*['"](.*?)['"];''')) ?? '',
       'ref': value(RegExp(r'''var\s*ref\s*=\s*['"](.*?)['"];''')) ?? '',
-      'ref_sign': value(RegExp(r'''var\s*ref_sign\s*=\s*['"](.*?)['"];''')) ?? '',
+      'ref_sign':
+          value(RegExp(r'''var\s*ref_sign\s*=\s*['"](.*?)['"];''')) ?? '',
       'type': value(RegExp(r'''vInfo\.type = ['"](.*?)['"];''')) ?? '',
       'hash': value(RegExp(r'''vInfo\.hash = ['"](.*?)['"];''')) ?? '',
       'id': value(RegExp(r'''vInfo\.id = ['"](.*?)['"];''')) ?? '',
@@ -216,9 +214,7 @@ class KodikResolver implements EmbedResolver {
   /// Decode the `links` map returned by the Kodik API.
   ///
   /// Exposed for tests; quality keys map to playable HLS/MP4 URLs.
-  static Map<String, ResolvedStream> parseLinks(
-    Map<dynamic, dynamic> links,
-  ) {
+  static Map<String, ResolvedStream> parseLinks(Map<dynamic, dynamic> links) {
     final result = <String, ResolvedStream>{};
     for (final entry in links.entries) {
       final key = entry.key.toString();
@@ -230,7 +226,9 @@ class KodikResolver implements EmbedResolver {
       final url = decodeKodikUrl(raw);
       if (url == null) continue;
       // Kodik's `720` bucket occasionally contains a 480p file.
-      final fixed = key == '720' ? url.replaceAll('/480.mp4:', '/720.mp4:') : url;
+      final fixed = key == '720'
+          ? url.replaceAll('/480.mp4:', '/720.mp4:')
+          : url;
       result[key] = ResolvedStream(
         url: fixed,
         kind: StreamKind.fromUrl(fixed),

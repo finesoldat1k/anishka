@@ -24,6 +24,7 @@ class SameBand implements SourceProvider {
         baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
+        sendTimeout: const Duration(seconds: 12),
         responseType: ResponseType.plain,
         followRedirects: true,
         validateStatus: (status) => status != null && status < 500,
@@ -71,9 +72,11 @@ class SameBand implements SourceProvider {
         final url = absoluteUrl(link?.attributes['href'], base: baseUrl);
         if (url == null) continue;
         final poster = item.querySelector('.poster[title]');
-        final title = (poster?.attributes['title'] ?? poster?.text ?? '').trim();
+        final title = (poster?.attributes['title'] ?? poster?.text ?? '')
+            .trim();
         if (title.isEmpty) continue;
-        final image = item.querySelector('img.swiper-lazy[src]') ??
+        final image =
+            item.querySelector('img.swiper-lazy[src]') ??
             item.querySelector('img[src]') ??
             item.querySelector('img[data-src]');
         results.add(
@@ -106,8 +109,10 @@ class SameBand implements SourceProvider {
     if (candidates.isEmpty) return const [];
 
     final ranked = [...candidates]
-      ..sort((a, b) => _titleScore(b.title, hint)
-          .compareTo(_titleScore(a.title, hint)));
+      ..sort(
+        (a, b) =>
+            _titleScore(b.title, hint).compareTo(_titleScore(a.title, hint)),
+      );
     for (final candidate in ranked.take(3)) {
       if (_titleScore(candidate.title, hint) <= 0) continue;
       final source = await getSource(candidate.id);
@@ -125,19 +130,22 @@ class SameBand implements SourceProvider {
       final body = response.data ?? '';
       if (body.isEmpty) return null;
       final document = html_parser.parse(body);
-      final title = document.querySelector('h1.p-0.m-0')?.text.trim() ??
+      final title =
+          document.querySelector('h1.p-0.m-0')?.text.trim() ??
           document.querySelector('h1')?.text.trim() ??
           '';
       if (title.isEmpty) return null;
       final description = document
-              .querySelectorAll('.limiter p')
-              .map((item) => item.text.trim())
-              .where((item) => item.isNotEmpty)
-              .join(' ');
-      final image = document.querySelector('.image > img[src]') ??
+          .querySelectorAll('.limiter p')
+          .map((item) => item.text.trim())
+          .where((item) => item.isNotEmpty)
+          .join(' ');
+      final image =
+          document.querySelector('.image > img[src]') ??
           document.querySelector('.image img[src]');
       final playerUrl = absoluteUrl(
-        document.querySelector('.player > .player-content > iframe[src]')
+        document
+                .querySelector('.player > .player-content > iframe[src]')
                 ?.attributes['src'] ??
             document.querySelector('.player iframe[src]')?.attributes['src'],
         base: baseUrl,
@@ -168,9 +176,8 @@ class SameBand implements SourceProvider {
       final playerBody = player.data ?? '';
       if (playerBody.isEmpty) return const [];
 
-      final match = RegExp(
-        r'''Playerjs[^>]+file:\s*["']([^>]+)["']''',
-      ).firstMatch(playerBody);
+      final match = RegExp(r'''Playerjs[^>]+file:\s*["']([^>]+)["']''')
+          .firstMatch(playerBody);
       final rawPlaylist = match?.group(1);
       if (rawPlaylist == null || rawPlaylist.isEmpty) return const [];
 
@@ -254,7 +261,11 @@ class SameBand implements SourceProvider {
     if (left.isEmpty || right.isEmpty) return 0;
     if (left == right) return 100;
     if (left.contains(right) || right.contains(left)) return 60;
-    return left.split(' ').toSet().intersection(right.split(' ').toSet()).length *
+    return left
+            .split(' ')
+            .toSet()
+            .intersection(right.split(' ').toSet())
+            .length *
         10;
   }
 }

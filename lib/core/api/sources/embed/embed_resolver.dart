@@ -55,10 +55,7 @@ class EmbedResolverRegistry {
   bool canResolve(String url) => findFor(url) != null;
 
   /// Resolve [url] with the first matching resolver.
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     final resolver = findFor(url);
     if (resolver == null) return null;
     try {
@@ -74,7 +71,8 @@ class EmbedResolverRegistry {
     String url, {
     String quality = 'auto',
   }) async {
-    final resolver = (resolverId == null ? null : byId(resolverId)) ?? findFor(url);
+    final resolver =
+        (resolverId == null ? null : byId(resolverId)) ?? findFor(url);
     if (resolver == null) return null;
     try {
       return await resolver.resolve(url, quality: quality);

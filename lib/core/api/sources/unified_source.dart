@@ -70,16 +70,16 @@ class UnifiedSource {
   // ============ JSON serialization (persistent cache) ============
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'providerId': providerId,
-        'title': title,
-        if (subtitle != null) 'subtitle': subtitle,
-        if (logoUrl != null) 'logoUrl': logoUrl,
-        'episodeCount': episodeCount,
-        'episodes': episodes.map((e) => e.toJson()).toList(),
-        'hasDirectStreams': hasDirectStreams,
-        'requiresResolution': requiresResolution,
-      };
+    'id': id,
+    'providerId': providerId,
+    'title': title,
+    if (subtitle != null) 'subtitle': subtitle,
+    if (logoUrl != null) 'logoUrl': logoUrl,
+    'episodeCount': episodeCount,
+    'episodes': episodes.map((e) => e.toJson()).toList(),
+    'hasDirectStreams': hasDirectStreams,
+    'requiresResolution': requiresResolution,
+  };
 
   factory UnifiedSource.fromJson(Map<String, dynamic> json) {
     final episodes = asMapList(json['episodes'])
@@ -172,7 +172,8 @@ class UnifiedEpisode {
   }
 
   /// Whether this episode has a direct stream
-  bool get hasDirectStream => hls480 != null || hls720 != null || hls1080 != null;
+  bool get hasDirectStream =>
+      hls480 != null || hls720 != null || hls1080 != null;
 
   /// Whether this episode can be resolved
   bool get canResolve => resolverSource != null && resolverId != null;
@@ -221,24 +222,24 @@ class UnifiedEpisode {
   // ============ JSON serialization (persistent cache) ============
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'ordinal': ordinal,
-        'title': title,
-        if (duration != null) 'duration': duration,
-        if (posterUrl != null) 'posterUrl': posterUrl,
-        if (hls480 != null) 'hls480': hls480,
-        if (hls720 != null) 'hls720': hls720,
-        if (hls1080 != null) 'hls1080': hls1080,
-        if (openingStart != null) 'openingStart': openingStart,
-        if (openingStop != null) 'openingStop': openingStop,
-        if (endingStart != null) 'endingStart': endingStart,
-        if (endingStop != null) 'endingStop': endingStop,
-        if (embedUrl != null) 'embedUrl': embedUrl,
-        if (embedLabel != null) 'embedLabel': embedLabel,
-        if (resolverSource != null) 'resolverSource': resolverSource,
-        if (resolverId != null) 'resolverId': resolverId,
-        if (streamHeaders.isNotEmpty) 'streamHeaders': streamHeaders,
-      };
+    'id': id,
+    'ordinal': ordinal,
+    'title': title,
+    if (duration != null) 'duration': duration,
+    if (posterUrl != null) 'posterUrl': posterUrl,
+    if (hls480 != null) 'hls480': hls480,
+    if (hls720 != null) 'hls720': hls720,
+    if (hls1080 != null) 'hls1080': hls1080,
+    if (openingStart != null) 'openingStart': openingStart,
+    if (openingStop != null) 'openingStop': openingStop,
+    if (endingStart != null) 'endingStart': endingStart,
+    if (endingStop != null) 'endingStop': endingStop,
+    if (embedUrl != null) 'embedUrl': embedUrl,
+    if (embedLabel != null) 'embedLabel': embedLabel,
+    if (resolverSource != null) 'resolverSource': resolverSource,
+    if (resolverId != null) 'resolverId': resolverId,
+    if (streamHeaders.isNotEmpty) 'streamHeaders': streamHeaders,
+  };
 
   factory UnifiedEpisode.fromJson(Map<String, dynamic> json) {
     return UnifiedEpisode(

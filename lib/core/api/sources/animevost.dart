@@ -22,6 +22,7 @@ class AnimeVost implements SourceProvider {
         baseUrl: apiBase,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
+        sendTimeout: const Duration(seconds: 12),
         responseType: ResponseType.plain,
         followRedirects: true,
         validateStatus: (status) => status != null && status < 500,
@@ -78,8 +79,10 @@ class AnimeVost implements SourceProvider {
     if (candidates.isEmpty) return const [];
 
     final ranked = [...candidates]
-      ..sort((a, b) => _titleScore(b.title, hint)
-          .compareTo(_titleScore(a.title, hint)));
+      ..sort(
+        (a, b) =>
+            _titleScore(b.title, hint).compareTo(_titleScore(a.title, hint)),
+      );
     for (final candidate in ranked.take(3)) {
       if (_titleScore(candidate.title, hint) <= 0) continue;
       final id = _parseSourceId(candidate.id);
@@ -99,7 +102,9 @@ class AnimeVost implements SourceProvider {
 
   Future<UnifiedSource?> _buildSource(int id, {String? title}) async {
     final data = await _post('/v1/playlist', {'id': '$id'});
-    final items = asMapList(data is List ? data : (data is Map ? data['data'] : null));
+    final items = asMapList(
+      data is List ? data : (data is Map ? data['data'] : null),
+    );
     if (items.isEmpty) return null;
 
     final episodes = <UnifiedEpisode>[];
@@ -135,10 +140,7 @@ class AnimeVost implements SourceProvider {
     );
   }
 
-  Future<dynamic> _post(
-    String path,
-    Map<String, String> data,
-  ) async {
+  Future<dynamic> _post(String path, Map<String, String> data) async {
     try {
       final response = await _dio.post<String>(
         path,
@@ -188,7 +190,11 @@ class AnimeVost implements SourceProvider {
     if (left.isEmpty || right.isEmpty) return 0;
     if (left == right) return 100;
     if (left.contains(right) || right.contains(left)) return 60;
-    return left.split(' ').toSet().intersection(right.split(' ').toSet()).length *
+    return left
+            .split(' ')
+            .toSet()
+            .intersection(right.split(' ').toSet())
+            .length *
         10;
   }
 }

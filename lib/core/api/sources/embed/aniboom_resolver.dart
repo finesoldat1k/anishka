@@ -29,18 +29,14 @@ class AniboomResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     try {
       final response = await _dio.get<String>(
         url,
         options: Options(
           responseType: ResponseType.plain,
           headers: const {
-            'Accept':
-                'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             'Referer': 'https://animego.me/',
           },
         ),
@@ -49,7 +45,9 @@ class AniboomResolver implements EmbedResolver {
       if (body.isEmpty) return null;
 
       final document = html_parser.parse(body);
-      final raw = document.querySelector('#video')?.attributes['data-parameters'];
+      final raw = document
+          .querySelector('#video')
+          ?.attributes['data-parameters'];
       if (raw == null || raw.isEmpty) return null;
 
       final params = parseParameters(raw);

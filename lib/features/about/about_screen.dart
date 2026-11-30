@@ -9,8 +9,10 @@ import '../../core/cache/cache_service.dart';
 import '../../core/config/image_proxy.dart';
 import '../../core/services/app_services.dart';
 import '../../core/storage/playback_settings_store.dart';
+import '../../core/storage/app_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/errors.dart';
 import '../../ui/widgets/brand_mark.dart';
 import '../../ui/widgets/gradient_button.dart';
 
@@ -29,7 +31,6 @@ class _AboutScreenState extends State<AboutScreen>
   bool _clearing = false;
   ServicesHealth? _health;
   bool _checkingHealth = false;
-  bool _proxyEnabled = ImageProxyConfig.enabled;
 
   @override
   void initState() {
@@ -45,7 +46,12 @@ class _AboutScreenState extends State<AboutScreen>
   }
 
   Future<void> _refreshStats() async {
-    final stats = await CacheService.stats();
+    CacheStats stats;
+    try {
+      stats = await context.read<AppServices>().cacheStats();
+    } catch (_) {
+      stats = CacheStats.empty;
+    }
     if (!mounted) return;
     setState(() {
       _stats = stats;
@@ -54,41 +60,41 @@ class _AboutScreenState extends State<AboutScreen>
   }
 
   Future<void> _checkHealth() async {
+    if (_checkingHealth) return;
     setState(() => _checkingHealth = true);
-    final health = await context.read<AppServices>().healthCheck();
-    if (!mounted) return;
-    setState(() {
-      _health = health;
-      _checkingHealth = false;
-    });
+    try {
+      final health = await context.read<AppServices>().healthCheck();
+      if (mounted) setState(() => _health = health);
+    } catch (error) {
+      if (mounted) _showSnack(userMessage(error));
+    } finally {
+      if (mounted) setState(() => _checkingHealth = false);
+    }
   }
 
   Future<void> _clearCache() async {
     if (_clearing) return;
     setState(() => _clearing = true);
-    await CacheService.clear();
-    final stats = await CacheService.stats();
-    if (!mounted) return;
-    setState(() {
-      _stats = stats;
-      _clearing = false;
-      _loadingStats = false;
-    });
-    _showSnack('кэш очищен');
+    try {
+      await context.read<AppServices>().clearCache();
+      await _refreshStats();
+      if (mounted) _showSnack('кэш очищен');
+    } catch (error) {
+      if (mounted) _showSnack(userMessage(error));
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
   }
 
   Future<void> _toggleProxy(bool value) async {
-    setState(() => _proxyEnabled = value);
-    ImageProxyConfig.enabled = value;
+    context.read<AppSettingsStore>().setProxyEnabled(value);
     _showSnack(
       value ? 'прокси изображений включён' : 'прокси изображений выключен',
     );
   }
 
   Future<void> _setPreferredProxy(String? proxyId) async {
-    ImageProxyConfig.preferredProxy = proxyId == null
-        ? null
-        : ImageProxyConfig.proxies.firstWhere((p) => p.id == proxyId);
+    context.read<AppSettingsStore>().setPreferredProxy(proxyId);
     _showSnack('прокси изменён');
   }
 
@@ -116,6 +122,8 @@ class _AboutScreenState extends State<AboutScreen>
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<AppSettingsStore>();
+    final services = context.watch<AppServices>();
     final compact = MediaQuery.sizeOf(context).width < 760;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 900;
@@ -158,8 +166,6 @@ class _AboutScreenState extends State<AboutScreen>
                     ],
                   ),
                   const SizedBox(height: 26),
-                  _BrandPanel(compact: compact, stats: _stats),
-                  const SizedBox(height: 14),
 
                   // Tab Bar
                   Container(
@@ -188,20 +194,20 @@ class _AboutScreenState extends State<AboutScreen>
                       ),
                       tabs: const [
                         Tab(
-                          icon: Icon(AppIcons.speedometer, size: 16),
-                          text: 'сервисы',
+                          icon: Icon(AppIcons.eye, size: 16),
+                          text: 'внешний вид',
                         ),
                         Tab(
                           icon: Icon(AppIcons.video, size: 16),
-                          text: 'видео',
+                          text: 'плеер',
+                        ),
+                        Tab(
+                          icon: Icon(AppIcons.plugs, size: 16),
+                          text: 'источники',
                         ),
                         Tab(
                           icon: Icon(AppIcons.images, size: 16),
-                          text: 'изображения',
-                        ),
-                        Tab(
-                          icon: Icon(AppIcons.list, size: 16),
-                          text: 'приоритеты',
+                          text: 'данные',
                         ),
                         Tab(
                           icon: Icon(AppIcons.info, size: 16),
@@ -213,40 +219,35 @@ class _AboutScreenState extends State<AboutScreen>
                   const SizedBox(height: 16),
 
                   // Tab Content
-                  SizedBox(
-                    height: 520,
-                    child: TabBarView(
-                      controller: _tabController,
-                      children: [
-                        _ServicesTab(
-                          compact: compact,
-                          services: context.watch<AppServices>(),
-                          health: _health,
-                          checking: _checkingHealth,
-                          onCheckHealth: _checkHealth,
-                        ),
-                        _VideoTab(
-                          compact: compact,
-                          settings: context.watch<PlaybackSettingsStore>(),
-                        ),
-                        _ImagesTab(
-                          compact: compact,
-                          proxyEnabled: _proxyEnabled,
-                          onProxyToggle: _toggleProxy,
-                          preferredProxy: ImageProxyConfig.preferredProxy?.id,
-                          onProxyChange: _setPreferredProxy,
-                          stats: _stats,
-                          loading: _loadingStats,
-                          clearing: _clearing,
-                          onClearCache: _clearCache,
-                        ),
-                        _PriorityTab(
-                          compact: compact,
-                          services: context.watch<AppServices>(),
-                        ),
-                        _AboutTab(compact: compact),
-                      ],
-                    ),
+                  AnimatedBuilder(
+                    animation: _tabController,
+                    builder: (context, _) => [
+                      _AppearanceTab(compact: compact, settings: settings),
+                      _VideoTab(
+                        compact: compact,
+                        settings: context.watch<PlaybackSettingsStore>(),
+                      ),
+                      _ServicesTab(
+                        compact: compact,
+                        services: services,
+                        health: _health,
+                        checking: _checkingHealth,
+                        onCheckHealth: _checkHealth,
+                      ),
+                      _ImagesTab(
+                        compact: compact,
+                        proxyEnabled: settings.proxyEnabled,
+                        onProxyToggle: _toggleProxy,
+                        preferredProxy: settings.preferredProxy,
+                        onProxyChange: _setPreferredProxy,
+                        stats: _stats,
+                        loading: _loadingStats,
+                        clearing: _clearing,
+                        onClearCache: _clearCache,
+                        apiCacheCount: services.persistentCacheCount,
+                      ),
+                      _AboutTab(compact: compact, stats: _stats),
+                    ][_tabController.index],
                   ),
 
                   const SizedBox(height: 24),
@@ -286,6 +287,56 @@ const _bodyStyle = TextStyle(
   color: AppColors.textSoft,
 );
 
+class _AppearanceTab extends StatelessWidget {
+  const _AppearanceTab({required this.compact, required this.settings});
+  final bool compact;
+  final AppSettingsStore settings;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      title: 'внешний вид',
+      icon: AppIcons.eye,
+      compact: compact,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingRow(
+            title: 'вид каталога',
+            subtitle: 'единый вид для каталога, библиотеки и поиска',
+            trailing: _SettingDropdown<AnimeViewMode>(
+              value: settings.viewMode,
+              items: const [
+                (value: AnimeViewMode.grid, label: 'сетка'),
+                (value: AnimeViewMode.list, label: 'список'),
+              ],
+              onChanged: settings.setViewMode,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SettingRow(
+            title: 'размер текста',
+            subtitle: 'дополняет системный размер шрифта',
+            trailing: _SettingDropdown<AppTextSize>(
+              value: settings.textSize,
+              items: [
+                for (final value in AppTextSize.values)
+                  (value: value, label: value.label),
+              ],
+              onChanged: settings.setTextSize,
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'изменения применяются сразу и сохраняются между запусками.',
+            style: _bodyStyle,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ===== BRAND PANEL =====
 class _BrandPanel extends StatelessWidget {
   const _BrandPanel({required this.compact, required this.stats});
@@ -320,7 +371,7 @@ class _BrandPanel extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const BrandMark(size: 52),
+          const BrandMark(size: 52, showName: false),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -387,12 +438,16 @@ class _StatPill extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: AppColors.planned),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 10.5,
-              color: AppColors.textSoft,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: AppFonts.body,
+                fontSize: 10.5,
+                color: AppColors.textSoft,
+              ),
             ),
           ),
         ],
@@ -490,9 +545,9 @@ class _Panel extends StatelessWidget {
                   ),
                 ),
               ),
-              ...action != null ? [action!] : [],
             ],
           ),
+          if (action != null) ...[const SizedBox(height: 8), action!],
           const SizedBox(height: 13),
           child,
         ],
@@ -566,6 +621,8 @@ class _ServicesTab extends StatelessWidget {
                 (health?.metadata.length ?? 0) + (health?.sources.length ?? 0),
             onCheck: onCheckHealth,
           ),
+          const SizedBox(height: 18),
+          _PriorityTab(compact: compact, services: services),
         ],
       ),
     );
@@ -605,30 +662,26 @@ class _ServiceGroup extends StatelessWidget {
       title: title,
       icon: AppIcons.plugs,
       compact: true,
-      action: Text(
-        subtitle,
-        style: const TextStyle(
-          fontFamily: AppFonts.body,
-          fontSize: 10.5,
-          color: AppColors.textMuted,
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: providers.map((p) {
-          final id = p.id;
-          final on = enabled(id);
-          final health = healthById[id];
-          return _ServiceTile(
-            name: p.displayName,
-            role: roles[id] ?? 'источник данных',
-            id: id,
-            value: on,
-            onChanged: (v) => toggle(id, v),
-            health: health,
-            latency: health?.latency,
-          );
-        }).toList(),
+        children: [
+          Text(subtitle, style: _bodyStyle),
+          const SizedBox(height: 8),
+          ...providers.map((p) {
+            final id = p.id;
+            final on = enabled(id);
+            final health = healthById[id];
+            return _ServiceTile(
+              name: p.displayName,
+              role: roles[id] ?? 'источник данных',
+              id: id,
+              value: on,
+              onChanged: (v) => toggle(id, v),
+              health: health,
+              latency: health?.latency,
+            );
+          }),
+        ],
       ),
     );
   }
@@ -688,31 +741,35 @@ class _ServiceTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            SizedBox(
-              width: 120,
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                  color: value ? AppColors.text : AppColors.textMuted,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                role,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 10.5,
-                  color: value ? AppColors.textSoft : AppColors.textMuted,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: value ? AppColors.text : AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    health?.error ?? role,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontSize: 10.5,
+                      color: ok == false
+                          ? AppColors.danger
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (latencyText != null) ...[
@@ -786,7 +843,7 @@ class _HealthBar extends StatelessWidget {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: onCheck,
+            onTap: checking ? null : onCheck,
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: checking
@@ -854,6 +911,7 @@ class _ImagesTab extends StatelessWidget {
     required this.loading,
     required this.clearing,
     required this.onClearCache,
+    required this.apiCacheCount,
   });
 
   final bool compact;
@@ -865,6 +923,7 @@ class _ImagesTab extends StatelessWidget {
   final bool loading;
   final bool clearing;
   final VoidCallback onClearCache;
+  final int apiCacheCount;
 
   @override
   Widget build(BuildContext context) {
@@ -938,7 +997,7 @@ class _ImagesTab extends StatelessWidget {
 
           // Cache Section
           _Panel(
-            title: 'кэш изображений',
+            title: 'кэш приложения',
             icon: AppIcons.images,
             compact: compact,
             child: Column(
@@ -973,7 +1032,7 @@ class _ImagesTab extends StatelessWidget {
                             ),
                           const SizedBox(height: 5),
                           Text(
-                            'постеры, кадры из серий и трейлеры',
+                            'изображения · $apiCacheCount ответов API на диске',
                             style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 11.5,
@@ -986,7 +1045,7 @@ class _ImagesTab extends StatelessWidget {
                     const SizedBox(width: 12),
                     _ClearButton(
                       busy: clearing,
-                      enabled: !loading && stats.bytes > 0,
+                      enabled: !clearing,
                       onTap: onClearCache,
                     ),
                   ],
@@ -1096,7 +1155,7 @@ class _VideoTab extends StatelessWidget {
                     'если видео подлагивает: включите «совместимость» или '
                     'программное декодирование, увеличьте буфер и выберите '
                     '720p. настройки можно менять прямо в плеере — кнопка '
-                    'со спидометром в верхней панели. на web декодером '
+                    'с шестерёнкой в верхней панели. на web декодером '
                     'управляет браузер, поэтому там эти пресеты не влияют '
                     'на воспроизведение.',
                     style: TextStyle(
@@ -1193,34 +1252,44 @@ class _SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final description = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontFamily: AppFonts.body,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+            color: AppColors.text,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            fontFamily: AppFonts.body,
+            fontSize: 10.5,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ],
+    );
+    if (MediaQuery.sizeOf(context).width < 600 ||
+        MediaQuery.textScalerOf(context).scale(14) > 17) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          description,
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerRight, child: trailing),
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 10.5,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: description),
         const SizedBox(width: 12),
         trailing,
       ],
@@ -1381,7 +1450,7 @@ class _PriorityTab extends StatelessWidget {
               providers: metadataProviders,
               isMetadata: true,
               onReorder: (oldIndex, newIndex) {
-                registry.reorderMetadata(oldIndex, newIndex);
+                services.reorderMetadata(oldIndex, newIndex);
               },
             ),
           ),
@@ -1401,7 +1470,7 @@ class _PriorityTab extends StatelessWidget {
             child: _PriorityList(
               providers: sourceProviders,
               onReorder: (oldIndex, newIndex) {
-                registry.reorderSources(oldIndex, newIndex);
+                services.reorderSources(oldIndex, newIndex);
               },
             ),
           ),
@@ -1477,15 +1546,18 @@ class _PriorityListState extends State<_PriorityList> {
   }
 
   @override
+  void didUpdateWidget(_PriorityList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _providers = List.from(widget.providers);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ReorderableListView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       onReorderItem: (oldIndex, newIndex) {
         setState(() {
-          if (newIndex > oldIndex) {
-            newIndex -= 1;
-          }
           final item = _providers.removeAt(oldIndex);
           _providers.insert(newIndex, item);
         });
@@ -1592,7 +1664,9 @@ class _PurposeRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               Text(
                 purpose,
@@ -1603,7 +1677,6 @@ class _PurposeRow extends StatelessWidget {
                   color: AppColors.text,
                 ),
               ),
-              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
@@ -1655,9 +1728,10 @@ class _PurposeRow extends StatelessWidget {
 
 // ===== ABOUT TAB =====
 class _AboutTab extends StatelessWidget {
-  const _AboutTab({required this.compact});
+  const _AboutTab({required this.compact, required this.stats});
 
   final bool compact;
+  final CacheStats stats;
 
   @override
   Widget build(BuildContext context) {
@@ -1665,6 +1739,8 @@ class _AboutTab extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       child: Column(
         children: [
+          _BrandPanel(compact: compact, stats: stats),
+          const SizedBox(height: 14),
           _Panel(
             title: 'что это',
             icon: AppIcons.sparkle,

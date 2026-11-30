@@ -28,6 +28,10 @@ import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
 import 'episode_picker_sheet.dart';
 import 'playback_recovery.dart';
+import 'frame_extractor.dart';
+import 'frame_preview_controller.dart';
+import 'player_gestures.dart';
+import 'player_seek_bar.dart';
 
 typedef _SeekFeedbackData = ({Duration delta, Duration target});
 
@@ -84,7 +88,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _hideTimer;
 
   String _quality = '1080';
-  final Map<String, ResolvedStream> _resolvedStreams = {};
+  final Map<String, ({ResolvedStream stream, DateTime expiresAt})>
+  _resolvedStreams = {};
+  FramePreviewController? _preview;
+  bool _seekBarHovered = false;
 
   /// Quality labels discovered lazily from a resolver for each episode.
   ///
@@ -110,7 +117,6 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _seekFeedbackTimer;
   Duration? _seekGestureStart;
   double _seekGestureSeconds = 0;
-  Offset? _doubleTapPosition;
 
   bool get _isMobile =>
       !kIsWeb &&
@@ -223,6 +229,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _recovery.dispose();
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
+    _preview?.dispose();
     _focusNode.dispose();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -545,6 +552,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     bool retry = false,
   }) async {
     final token = ++_playbackToken;
+    _preview?.dispose();
+    _preview = null;
+    _seekBarHovered = false;
     if (!retry) _recovery.reset();
     _recovery.watchForProgress(expected: false);
     _acceptPlayerEvents = false;
@@ -608,7 +618,12 @@ class _PlayerScreenState extends State<PlayerScreen>
           kind: StreamKind.fromUrl(direct),
         );
       } else {
-        stream = _resolvedStreams[_streamKey(episode, resolved)];
+        final cached = _resolvedStreams[_streamKey(episode, resolved)];
+        if (cached != null &&
+            cached.expiresAt.isAfter(DateTime.now()) &&
+            !cached.stream.isExpired) {
+          stream = cached.stream;
+        }
       }
 
       if (stream == null) {
@@ -633,6 +648,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
       }
 
+      if (!stream.isPlayable || stream.isExpired) {
+        _recoverPlayback('stream URL is invalid or has expired');
+        return;
+      }
       _rememberResolvedStream(episode, stream);
       actualQuality = stream.quality ?? resolved;
 
@@ -644,6 +663,18 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
       setState(() {
         _quality = actualQuality;
+        // Prefer a small direct rendition for extraction, carrying the exact
+        // headers and signed URL obtained from the selected source.
+        final previewStream =
+            stream!.variants['480'] ?? stream.variants['720'] ?? stream;
+        final previewUrl = episode.hls480 ?? episode.hls720;
+        _preview = FramePreviewController(
+          createFrameExtractor(
+            previewUrl == null
+                ? previewStream
+                : previewStream.copyWith(url: previewUrl),
+          ),
+        );
       });
 
       final player = _ensurePlayer();
@@ -702,6 +733,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     int? token,
   }) async {
     token ??= ++_playbackToken;
+    _preview?.dispose();
+    _preview = null;
     _recovery.reset();
     _acceptPlayerEvents = false;
     final player = _player;
@@ -781,7 +814,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       final label = value.quality?.trim();
       if (label == null || label.isEmpty) return;
       labels.add(label);
-      _resolvedStreams[_streamKey(episode, label)] = value;
+      _resolvedStreams[_streamKey(episode, label)] = (
+        stream: value,
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+      );
     }
 
     remember(stream);
@@ -975,23 +1011,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
   }
 
-  void _handleSurfaceTapDown(TapDownDetails details) {
-    // Reveal immediately on pointer down instead of waiting for the
-    // double-tap timeout; `onTap` itself is delayed when a double-tap
-    // recognizer is registered.
-    _revealControls();
-  }
-
-  void _handleSurfaceTap() {
-    // A simple tap is play/pause. Double taps still seek; Flutter only fires
-    // `onTap` when the double-tap recognizer did not win the gesture arena.
-    unawaited(_togglePlay());
-  }
-
-  void _handleDoubleTap() {
+  void _handleDoubleTap(Offset position) {
     if (_player == null) return;
     final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
-    final leftSide = (_doubleTapPosition?.dx ?? width) < width / 2;
+    final leftSide = position.dx < width / 2;
     final delta = leftSide ? -_seekStep : _seekStep;
     final current = _position.value;
     final target = _clampSeekTarget(current + delta);
@@ -1156,6 +1179,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _scheduleHide() {
     _hideTimer?.cancel();
     if (!_playing ||
+        _seekBarHovered ||
+        _dragPosition.value != null ||
         _completed ||
         _buffering ||
         _openingStream ||
@@ -1334,25 +1359,16 @@ class _PlayerScreenState extends State<PlayerScreen>
                 _PlayerLoading(onBack: _goBack)
               else ...[
                 Positioned.fill(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: _handleSurfaceTapDown,
-                        onTap: _handleSurfaceTap,
-                        onDoubleTapDown: (details) =>
-                            _doubleTapPosition = details.localPosition,
-                        onDoubleTap: _handleDoubleTap,
-                        onHorizontalDragStart: _handleSeekDragStart,
-                        onHorizontalDragUpdate: (details) =>
-                            _handleSeekDragUpdate(
-                              details,
-                              constraints.maxWidth,
-                            ),
-                        onHorizontalDragEnd: _handleSeekDragEnd,
-                        onHorizontalDragCancel: _handleSeekDragCancel,
-                      );
-                    },
+                  child: PlayerSurfaceGestures(
+                    mobile: _isMobile,
+                    controlsVisible: _controlsVisible,
+                    onReveal: _revealControls,
+                    onTogglePlay: () => unawaited(_togglePlay()),
+                    onDoubleTap: _handleDoubleTap,
+                    onSeekStart: _handleSeekDragStart,
+                    onSeekUpdate: _handleSeekDragUpdate,
+                    onSeekEnd: _handleSeekDragEnd,
+                    onSeekCancel: _handleSeekDragCancel,
                   ),
                 ),
                 _TopBar(
@@ -1373,6 +1389,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
                 _BottomBar(
                   visible: _controlsVisible,
+                  preview: _preview,
+                  onHoverChanged: (value) {
+                    _seekBarHovered = value;
+                    if (value) {
+                      _hideTimer?.cancel();
+                    } else {
+                      _scheduleHide();
+                    }
+                  },
                   compact: compact,
                   playing: _openingStream || _recovery.recovering
                       ? _shouldPlay
@@ -1873,120 +1898,123 @@ class _TopBar extends StatelessWidget {
         curve: Curves.easeOut,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xB3000000),
-                  Color(0x59000000),
-                  Color(0x00000000),
-                ],
-                stops: [0, 0.5, 1],
+          child: PlayerControlPanel(
+            key: const ValueKey('player-top-panel'),
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xB3000000),
+                    Color(0x59000000),
+                    Color(0x00000000),
+                  ],
+                  stops: [0, 0.5, 1],
+                ),
               ),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              compact ? 12 : 22,
-              8,
-              compact ? 12 : 22,
-              18,
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Row(
-                children: [
-                  _IconButton(
-                    icon: AppIcons.arrowLeft,
-                    tooltip: 'назад',
-                    onTap: onBack,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppFonts.display,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                            letterSpacing: -0.3,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          episodeLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontSize: 11,
-                            color: AppColors.textSoft,
-                          ),
-                        ),
-                      ],
+              padding: EdgeInsets.fromLTRB(
+                compact ? 12 : 22,
+                8,
+                compact ? 12 : 22,
+                18,
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    _IconButton(
+                      icon: AppIcons.arrowLeft,
+                      tooltip: 'назад',
+                      onTap: onBack,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  if (qualities.isNotEmpty)
-                    PopupMenuButton<String>(
-                      tooltip: 'качество',
-                      initialValue: quality,
-                      onSelected: onQuality,
-                      color: AppColors.surfaceHigh,
-                      position: PopupMenuPosition.under,
-                      itemBuilder: (context) => [
-                        for (final option in qualities)
-                          PopupMenuItem<String>(
-                            value: option,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  option == quality
-                                      ? AppIcons.check
-                                      : AppIcons.highDefinition,
-                                  size: 17,
-                                  color: option == quality
-                                      ? AppColors.accentBright
-                                      : AppColors.textMuted,
-                                ),
-                                const SizedBox(width: 9),
-                                Text(
-                                  _qualityLabel(option),
-                                  style: const TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: 12.5,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                              ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppFonts.display,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              letterSpacing: -0.3,
+                              color: Colors.white,
                             ),
                           ),
-                      ],
-                      child: _GlassPill(
-                        icon: AppIcons.highDefinition,
-                        label: _qualityLabel(quality),
+                          const SizedBox(height: 3),
+                          Text(
+                            episodeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontSize: 11,
+                              color: AppColors.textSoft,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  const SizedBox(width: 8),
-                  _IconButton(
-                    icon: AppIcons.speedometer,
-                    tooltip: 'настройки видео',
-                    onTap: onSettings,
-                  ),
-                  const SizedBox(width: 8),
-                  _IconButton(
-                    icon: AppIcons.filmStrip,
-                    tooltip: 'выбрать серию',
-                    onTap: onEpisodes,
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    if (qualities.isNotEmpty)
+                      PopupMenuButton<String>(
+                        tooltip: 'качество',
+                        initialValue: quality,
+                        onSelected: onQuality,
+                        color: AppColors.surfaceHigh,
+                        position: PopupMenuPosition.under,
+                        itemBuilder: (context) => [
+                          for (final option in qualities)
+                            PopupMenuItem<String>(
+                              value: option,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    option == quality
+                                        ? AppIcons.check
+                                        : AppIcons.highDefinition,
+                                    size: 17,
+                                    color: option == quality
+                                        ? AppColors.accentBright
+                                        : AppColors.textMuted,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Text(
+                                    _qualityLabel(option),
+                                    style: const TextStyle(
+                                      fontFamily: AppFonts.body,
+                                      fontSize: 12.5,
+                                      color: AppColors.text,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: _GlassPill(
+                          icon: AppIcons.highDefinition,
+                          label: _qualityLabel(quality),
+                        ),
+                      ),
+                    const SizedBox(width: 8),
+                    _IconButton(
+                      icon: AppIcons.gear,
+                      tooltip: 'настройки видео',
+                      onTap: onSettings,
+                    ),
+                    const SizedBox(width: 8),
+                    _IconButton(
+                      icon: AppIcons.filmStrip,
+                      tooltip: 'выбрать серию',
+                      onTap: onEpisodes,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1999,6 +2027,8 @@ class _TopBar extends StatelessWidget {
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.visible,
+    required this.preview,
+    required this.onHoverChanged,
     required this.compact,
     required this.playing,
     required this.hasPrevious,
@@ -2028,6 +2058,8 @@ class _BottomBar extends StatelessWidget {
   });
 
   final bool visible;
+  final FramePreviewController? preview;
+  final ValueChanged<bool> onHoverChanged;
   final bool compact;
   final bool playing;
   final bool hasPrevious;
@@ -2065,190 +2097,198 @@ class _BottomBar extends StatelessWidget {
         curve: Curves.easeOut,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [
-                  Color(0xCC000000),
-                  Color(0x59000000),
-                  Color(0x00000000),
-                ],
-                stops: [0, 0.5, 1],
+          child: PlayerControlPanel(
+            key: const ValueKey('player-bottom-panel'),
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    Color(0xCC000000),
+                    Color(0x59000000),
+                    Color(0x00000000),
+                  ],
+                  stops: [0, 0.5, 1],
+                ),
               ),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              compact ? 14 : 26,
-              28,
-              compact ? 14 : 26,
-              10,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _SeekRow(
-                    position: position,
-                    duration: duration,
-                    buffer: buffer,
-                    dragPosition: dragPosition,
-                    fallbackDuration: fallbackDuration,
-                    onSeekStart: onSeekStart,
-                    onSeekChanged: onSeekChanged,
-                    onSeekEnd: onSeekEnd,
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: compact ? 78 : 150,
-                        child: Row(
-                          children: [
-                            _IconButton(
-                              icon: muted
-                                  ? AppIcons.speakerSlash
-                                  : AppIcons.speakerHigh,
-                              tooltip: muted
-                                  ? 'включить звук'
-                                  : 'выключить звук',
-                              onTap: () => unawaited(onToggleMute()),
-                              subtle: true,
-                              compact: true,
-                            ),
-                            if (!compact)
-                              Expanded(
-                                child: SliderTheme(
-                                  data: SliderTheme.of(context).copyWith(
-                                    trackHeight: 2,
-                                    thumbShape: const RoundSliderThumbShape(
-                                      enabledThumbRadius: 4.5,
-                                    ),
-                                    overlayShape: const RoundSliderOverlayShape(
-                                      overlayRadius: 11,
-                                    ),
-                                  ),
-                                  child: Slider(
-                                    value: volume.clamp(0.0, 100.0).toDouble(),
-                                    max: 100,
-                                    onChanged: onVolume,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _IconButton(
-                              icon: AppIcons.skipBack,
-                              tooltip: 'предыдущая серия',
-                              onTap: hasPrevious ? onPrevious : null,
-                              compact: true,
-                            ),
-                            SizedBox(width: compact ? 2 : 8),
-                            _IconButton(
-                              icon: AppIcons.clockCounterClockwise,
-                              tooltip: 'назад 10 секунд',
-                              onTap: () => unawaited(onSeekBack()),
-                              compact: compact,
-                            ),
-                            SizedBox(width: compact ? 8 : 16),
-                            _PlayButton(
-                              playing: playing,
-                              onTap: () => unawaited(onTogglePlay()),
-                              compact: compact,
-                            ),
-                            SizedBox(width: compact ? 8 : 16),
-                            _IconButton(
-                              icon: AppIcons.clockClockwise,
-                              tooltip: 'вперёд 10 секунд',
-                              onTap: () => unawaited(onSeekForward()),
-                              compact: compact,
-                            ),
-                            SizedBox(width: compact ? 2 : 8),
-                            _IconButton(
-                              icon: AppIcons.skipForward,
-                              tooltip: 'следующая серия',
-                              onTap: hasNext ? onNext : null,
-                              compact: true,
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: compact ? 78 : 150,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            PopupMenuButton<double>(
-                              tooltip: 'скорость',
-                              initialValue: rate,
-                              onSelected: onRate,
-                              color: AppColors.surfaceHigh,
-                              position: PopupMenuPosition.under,
-                              itemBuilder: (context) => [
-                                for (final option in const [
-                                  0.75,
-                                  1.0,
-                                  1.25,
-                                  1.5,
-                                  2.0,
-                                ])
-                                  PopupMenuItem<double>(
-                                    value: option,
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          option == rate
-                                              ? AppIcons.check
-                                              : AppIcons.speedometer,
-                                          size: 16,
-                                          color: option == rate
-                                              ? AppColors.accentBright
-                                              : AppColors.textMuted,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Text(
-                                          '${_formatRate(option)}x',
-                                          style: const TextStyle(
-                                            fontFamily: AppFonts.body,
-                                            fontSize: 12.5,
-                                            color: AppColors.text,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                              child: _GlassPill(
-                                label: '${_formatRate(rate)}x',
-                                compact: true,
-                              ),
-                            ),
-                            if (showImmersive) ...[
-                              const SizedBox(width: 4),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 14 : 26,
+                28,
+                compact ? 14 : 26,
+                10,
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SeekRow(
+                      preview: preview,
+                      onHoverChanged: onHoverChanged,
+                      position: position,
+                      duration: duration,
+                      buffer: buffer,
+                      dragPosition: dragPosition,
+                      fallbackDuration: fallbackDuration,
+                      onSeekStart: onSeekStart,
+                      onSeekChanged: onSeekChanged,
+                      onSeekEnd: onSeekEnd,
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: compact ? 78 : 150,
+                          child: Row(
+                            children: [
                               _IconButton(
-                                icon: immersive
-                                    ? AppIcons.cornersIn
-                                    : AppIcons.cornersOut,
-                                tooltip: immersive
-                                    ? 'выйти из полного экрана'
-                                    : 'полный экран',
-                                onTap: () => unawaited(onImmersive()),
+                                icon: muted
+                                    ? AppIcons.speakerSlash
+                                    : AppIcons.speakerHigh,
+                                tooltip: muted
+                                    ? 'включить звук'
+                                    : 'выключить звук',
+                                onTap: () => unawaited(onToggleMute()),
                                 subtle: true,
                                 compact: true,
                               ),
+                              if (!compact)
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderTheme.of(context).copyWith(
+                                      trackHeight: 2,
+                                      thumbShape: const RoundSliderThumbShape(
+                                        enabledThumbRadius: 4.5,
+                                      ),
+                                      overlayShape:
+                                          const RoundSliderOverlayShape(
+                                            overlayRadius: 11,
+                                          ),
+                                    ),
+                                    child: Slider(
+                                      value: volume
+                                          .clamp(0.0, 100.0)
+                                          .toDouble(),
+                                      max: 100,
+                                      onChanged: onVolume,
+                                    ),
+                                  ),
+                                ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _IconButton(
+                                icon: AppIcons.skipBack,
+                                tooltip: 'предыдущая серия',
+                                onTap: hasPrevious ? onPrevious : null,
+                                compact: true,
+                              ),
+                              SizedBox(width: compact ? 2 : 8),
+                              _IconButton(
+                                icon: AppIcons.clockCounterClockwise,
+                                tooltip: 'назад 10 секунд',
+                                onTap: () => unawaited(onSeekBack()),
+                                compact: compact,
+                              ),
+                              SizedBox(width: compact ? 8 : 16),
+                              _PlayButton(
+                                playing: playing,
+                                onTap: () => unawaited(onTogglePlay()),
+                                compact: compact,
+                              ),
+                              SizedBox(width: compact ? 8 : 16),
+                              _IconButton(
+                                icon: AppIcons.clockClockwise,
+                                tooltip: 'вперёд 10 секунд',
+                                onTap: () => unawaited(onSeekForward()),
+                                compact: compact,
+                              ),
+                              SizedBox(width: compact ? 2 : 8),
+                              _IconButton(
+                                icon: AppIcons.skipForward,
+                                tooltip: 'следующая серия',
+                                onTap: hasNext ? onNext : null,
+                                compact: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(
+                          width: compact ? 78 : 150,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              PopupMenuButton<double>(
+                                tooltip: 'скорость',
+                                initialValue: rate,
+                                onSelected: onRate,
+                                color: AppColors.surfaceHigh,
+                                position: PopupMenuPosition.under,
+                                itemBuilder: (context) => [
+                                  for (final option in const [
+                                    0.75,
+                                    1.0,
+                                    1.25,
+                                    1.5,
+                                    2.0,
+                                  ])
+                                    PopupMenuItem<double>(
+                                      value: option,
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            option == rate
+                                                ? AppIcons.check
+                                                : AppIcons.speedometer,
+                                            size: 16,
+                                            color: option == rate
+                                                ? AppColors.accentBright
+                                                : AppColors.textMuted,
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Text(
+                                            '${_formatRate(option)}x',
+                                            style: const TextStyle(
+                                              fontFamily: AppFonts.body,
+                                              fontSize: 12.5,
+                                              color: AppColors.text,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                                child: _GlassPill(
+                                  label: '${_formatRate(rate)}x',
+                                  compact: true,
+                                ),
+                              ),
+                              if (showImmersive) ...[
+                                const SizedBox(width: 4),
+                                _IconButton(
+                                  icon: immersive
+                                      ? AppIcons.cornersIn
+                                      : AppIcons.cornersOut,
+                                  tooltip: immersive
+                                      ? 'выйти из полного экрана'
+                                      : 'полный экран',
+                                  onTap: () => unawaited(onImmersive()),
+                                  subtle: true,
+                                  compact: true,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2261,6 +2301,8 @@ class _BottomBar extends StatelessWidget {
 class _SeekRow extends StatelessWidget {
   const _SeekRow({
     required this.position,
+    required this.preview,
+    required this.onHoverChanged,
     required this.duration,
     required this.buffer,
     required this.dragPosition,
@@ -2271,6 +2313,8 @@ class _SeekRow extends StatelessWidget {
   });
 
   final ValueNotifier<Duration> position;
+  final FramePreviewController? preview;
+  final ValueChanged<bool> onHoverChanged;
   final ValueNotifier<Duration> duration;
   final ValueNotifier<Duration> buffer;
   final ValueNotifier<Duration?> dragPosition;
@@ -2338,28 +2382,24 @@ class _SeekRow extends StatelessWidget {
                               secondaryActiveTrackColor: Colors.white
                                   .withValues(alpha: 0.20),
                             ),
-                            child: Slider(
+                            child: PlayerSeekBar(
+                              preview: preview,
+                              onHoverChanged: onHoverChanged,
                               value: valueMs,
-                              max: totalMs <= 0 ? 1 : totalMs.toDouble(),
-                              secondaryTrackValue: bufferMs,
-                              onChangeStart: totalMs <= 0
-                                  ? null
-                                  : (value) {
-                                      onSeekStart();
-                                      onSeekChanged(
-                                        Duration(milliseconds: value.round()),
-                                      );
-                                    },
-                              onChanged: totalMs <= 0
-                                  ? null
-                                  : (value) => onSeekChanged(
-                                      Duration(milliseconds: value.round()),
-                                    ),
-                              onChangeEnd: totalMs <= 0
-                                  ? null
-                                  : (value) => onSeekEnd(
-                                      Duration(milliseconds: value.round()),
-                                    ),
+                              total: totalMs.toDouble(),
+                              buffer: bufferMs,
+                              onStart: (value) {
+                                onSeekStart();
+                                onSeekChanged(
+                                  Duration(milliseconds: value.round()),
+                                );
+                              },
+                              onChanged: (value) => onSeekChanged(
+                                Duration(milliseconds: value.round()),
+                              ),
+                              onEnd: (value) => onSeekEnd(
+                                Duration(milliseconds: value.round()),
+                              ),
                             ),
                           ),
                         ),

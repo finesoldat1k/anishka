@@ -64,6 +64,11 @@ GoRouter createAppRouter() {
       GoRoute(
         path: '/about',
         name: 'about',
+        redirect: (context, state) => '/settings',
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
         pageBuilder: (context, state) {
           return CustomTransitionPage<void>(
             key: state.pageKey,
@@ -147,7 +152,8 @@ GoRouter createAppRouter() {
           if (id == null || id <= 0) return const _RouteError().asPage(state);
           final extra = state.extra;
           final args = extra is RelatedArgs ? extra : null;
-          final items = args?.items ??
+          final items =
+              args?.items ??
               (extra is List
                   ? extra.whereType<ShikimoriAnime>().toList()
                   : null);

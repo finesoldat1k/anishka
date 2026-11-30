@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/anime_release.dart';
 import '../../core/models/shikimori_anime.dart';
 import '../../core/storage/library_store.dart';
+import '../../core/storage/app_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/layout.dart';
@@ -24,7 +25,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeTab _tab = HomeTab.airing;
-  AnimeViewMode _mode = AnimeViewMode.grid;
 
   void _selectTab(HomeTab tab) {
     if (tab == _tab) return;
@@ -45,6 +45,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final library = context.watch<LibraryStore>();
+    final settings = context.watch<AppSettingsStore>();
+    final mode = settings.viewMode;
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
     final padding = pagePadding(width);
@@ -58,48 +60,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final content = switch (_tab) {
       HomeTab.airing => OngoingView(
-          key: const ValueKey('airing'),
-          onOpen: _openAnime,
-          grid: _mode == AnimeViewMode.grid,
-        ),
+        key: const ValueKey('airing'),
+        onOpen: _openAnime,
+        grid: mode == AnimeViewMode.grid,
+      ),
       HomeTab.favorites => LibraryView(
-          key: const ValueKey('favorites'),
-          tab: HomeTab.favorites,
-          entries: library.favorites(),
-          onOpen: _openAnime,
-          onBrowse: () => _selectTab(HomeTab.airing),
-          grid: _mode == AnimeViewMode.grid,
-        ),
+        key: const ValueKey('favorites'),
+        tab: HomeTab.favorites,
+        entries: library.favorites(),
+        onOpen: _openAnime,
+        onBrowse: () => _selectTab(HomeTab.airing),
+        grid: mode == AnimeViewMode.grid,
+      ),
       HomeTab.watching => LibraryView(
-          key: const ValueKey('watching'),
-          tab: HomeTab.watching,
-          entries: library.byStatus(CollectionStatus.watching),
-          onOpen: _openAnime,
-          onBrowse: () => _selectTab(HomeTab.airing),
-          grid: _mode == AnimeViewMode.grid,
-        ),
+        key: const ValueKey('watching'),
+        tab: HomeTab.watching,
+        entries: library.byStatus(CollectionStatus.watching),
+        onOpen: _openAnime,
+        onBrowse: () => _selectTab(HomeTab.airing),
+        grid: mode == AnimeViewMode.grid,
+      ),
       HomeTab.planned => LibraryView(
-          key: const ValueKey('planned'),
-          tab: HomeTab.planned,
-          entries: library.byStatus(CollectionStatus.planned),
-          onOpen: _openAnime,
-          onBrowse: () => _selectTab(HomeTab.airing),
-          grid: _mode == AnimeViewMode.grid,
-        ),
+        key: const ValueKey('planned'),
+        tab: HomeTab.planned,
+        entries: library.byStatus(CollectionStatus.planned),
+        onOpen: _openAnime,
+        onBrowse: () => _selectTab(HomeTab.airing),
+        grid: mode == AnimeViewMode.grid,
+      ),
       HomeTab.completed => LibraryView(
-          key: const ValueKey('completed'),
-          tab: HomeTab.completed,
-          entries: library.byStatus(CollectionStatus.completed),
-          onOpen: _openAnime,
-          onBrowse: () => _selectTab(HomeTab.airing),
-          grid: _mode == AnimeViewMode.grid,
-        ),
+        key: const ValueKey('completed'),
+        tab: HomeTab.completed,
+        entries: library.byStatus(CollectionStatus.completed),
+        onOpen: _openAnime,
+        onBrowse: () => _selectTab(HomeTab.airing),
+        grid: mode == AnimeViewMode.grid,
+      ),
     };
 
-    final viewToggle = ViewToggle(
-      mode: _mode,
-      onChanged: (mode) => setState(() => _mode = mode),
-    );
+    final viewToggle = ViewToggle(mode: mode, onChanged: settings.setViewMode);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -114,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: HomeHeader(
                     compact: compact,
                     onSearchTap: () => context.push('/search'),
-                    onAboutTap: () => context.push('/about'),
+                    onAboutTap: () => context.push('/settings'),
                   ),
                 ),
                 Padding(

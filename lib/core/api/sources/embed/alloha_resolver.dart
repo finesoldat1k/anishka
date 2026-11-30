@@ -18,10 +18,7 @@ class AllohaResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     return null;
   }
 }

@@ -9,10 +9,26 @@ import 'sources/source_provider.dart';
 
 /// Unified registry for all API services (metadata + sources).
 class ApiServiceRegistry {
-  ApiServiceRegistry({required this.metadata, required this.sources});
+  ApiServiceRegistry({
+    required MetadataProviderRegistry metadata,
+    required SourceProviderRegistry sources,
+  }) {
+    reconfigure(metadata: metadata, sources: sources);
+  }
 
-  final MetadataProviderRegistry metadata;
-  final SourceProviderRegistry sources;
+  late MetadataProviderRegistry _metadata;
+  late SourceProviderRegistry _sources;
+  MetadataProviderRegistry get metadata => _metadata;
+  SourceProviderRegistry get sources => _sources;
+
+  /// Existing repositories keep this registry reference when settings change.
+  void reconfigure({
+    required MetadataProviderRegistry metadata,
+    required SourceProviderRegistry sources,
+  }) {
+    _metadata = metadata;
+    _sources = sources;
+  }
 
   /// All metadata providers (enabled + disabled).
   List<MetadataProvider> get allMetadata => metadata.all;

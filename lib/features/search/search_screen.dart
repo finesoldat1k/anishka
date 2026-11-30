@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/models/shikimori_anime.dart';
 import '../../core/services/app_services.dart';
 import '../../core/storage/search_store.dart';
+import '../../core/storage/app_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
@@ -45,7 +46,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loading = false;
   String? _error;
   List<ShikimoriAnime> _results = const [];
-  AnimeViewMode _mode = AnimeViewMode.grid;
+  AnimeViewMode get _mode => context.read<AppSettingsStore>().viewMode;
 
   @override
   void initState() {
@@ -184,6 +185,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<AppSettingsStore>();
     final width = MediaQuery.sizeOf(context).width;
     final padding = pagePadding(width);
 
@@ -228,7 +230,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(width: 10),
                       ViewToggle(
                         mode: _mode,
-                        onChanged: (mode) => setState(() => _mode = mode),
+                        onChanged: context.read<AppSettingsStore>().setViewMode,
                       ),
                     ],
                   ),
@@ -329,7 +331,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 onPressed: _clear,
                 splashRadius: 18,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
+                ),
                 icon: const Icon(
                   AppIcons.x,
                   size: 17,
@@ -355,10 +360,12 @@ class _SearchScreenState extends State<SearchScreen> {
         onHistoryTap: _useSuggestion,
         onHistoryRemove: _removeHistoryItem,
         onVisitedTap: _openVisited,
-        onClearHistory:
-            searchStore.history.isNotEmpty ? searchStore.clearHistory : null,
-        onClearVisited:
-            searchStore.visited.isNotEmpty ? searchStore.clearVisited : null,
+        onClearHistory: searchStore.history.isNotEmpty
+            ? searchStore.clearHistory
+            : null,
+        onClearVisited: searchStore.visited.isNotEmpty
+            ? searchStore.clearVisited
+            : null,
       );
     }
     if (_error != null) {

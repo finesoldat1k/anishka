@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import '../api/metadata/anilist_posters.dart';
+import '../api/exceptions.dart';
 import '../api/metadata/shikimori.dart';
 import '../api/service_registry.dart';
 import '../api/sources/resolved_stream.dart';
@@ -70,6 +71,16 @@ class UnifiedRepository {
       try {
         return await action().timeout(timeout);
       } catch (e) {
+        // Retrying an authorization/not-found/rate-limit response immediately
+        // cannot fix it and amplifies pressure on the provider.
+        if (e is ApiException &&
+            e.statusCode != null &&
+            e.statusCode! >= 400 &&
+            e.statusCode! < 500 &&
+            e.statusCode != 408) {
+          rethrow;
+        }
+        if (e is FormatException) rethrow;
         last = e is Exception ? e : Exception(e.toString());
       }
     }
@@ -133,10 +144,7 @@ class UnifiedRepository {
     }
     final poster = await fallback
         .posterFor(value.shikimoriId)
-        .timeout(
-          const Duration(seconds: 4),
-          onTimeout: () => null,
-        );
+        .timeout(const Duration(seconds: 4), onTimeout: () => null);
     if (poster == null || poster.isEmpty) return value;
     return value.copyWith(posterUrl: poster);
   }
@@ -180,6 +188,7 @@ class UnifiedRepository {
     String? status,
     String? kind,
   }) async {
+    if (limit <= 0 || page <= 0) return const [];
     final cacheKey = CacheKeys.shikimoriPopular(
       order,
       status,
@@ -189,13 +198,15 @@ class UnifiedRepository {
     );
     if (!refresh && _cache.hasFresh(cacheKey)) {
       final cached = _cache.get<List<ShikimoriAnime>>(cacheKey);
-      if (cached != null && cached.isNotEmpty) {
+      if (cached != null) {
         return cached.take(limit).toList();
       }
     }
 
     final providers = _registry.enabledMetadata;
     if (providers.isEmpty) return const [];
+    Object? lastError;
+    var receivedResponse = false;
 
     // Try providers in priority order (sequential, not parallel)
     for (final provider in providers) {
@@ -208,6 +219,7 @@ class UnifiedRepository {
           kind,
           page: page,
         );
+        receivedResponse = true;
         if (list.isNotEmpty) {
           _registry.reportMetadataSuccess(provider.id);
           final enriched = await _withCardPosters(list.take(limit).toList());
@@ -215,9 +227,14 @@ class UnifiedRepository {
           return enriched;
         }
       } catch (e) {
+        lastError = e;
         _registry.reportMetadataFailure(provider.id);
         continue;
       }
+    }
+    if (!receivedResponse && lastError != null) throw lastError;
+    if (receivedResponse) {
+      _cache.set(cacheKey, <ShikimoriAnime>[], ttl: const Duration(minutes: 1));
     }
     return const [];
   }
@@ -250,10 +267,15 @@ class UnifiedRepository {
     } else {
       // Other providers: search for popular anime
       final list = await _safe<List<UnifiedMetadata>>(
-        () => provider.search(query: 'popular', limit: limit),
-        onError: const <UnifiedMetadata>[],
+        () => provider
+            .search(query: 'popular', limit: limit)
+            .timeout(const Duration(seconds: 8)),
+        onError: null,
       );
-      return (list ?? const []).map(_convertToShikimoriAnime).toList();
+      if (list == null) {
+        throw const ApiException('не удалось загрузить каталог.');
+      }
+      return list.map(_convertToShikimoriAnime).toList();
     }
   }
 
@@ -265,16 +287,19 @@ class UnifiedRepository {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const [];
 
-    final cacheKey = CacheKeys.shikimoriSearch(trimmed);
+    if (limit <= 0) return const [];
+    final cacheKey = CacheKeys.shikimoriSearch(trimmed, limit);
     if (!refresh && _cache.hasFresh(cacheKey)) {
       final cached = _cache.get<List<UnifiedMetadata>>(cacheKey);
-      if (cached != null && cached.isNotEmpty) {
+      if (cached != null) {
         return cached.take(limit).toList();
       }
     }
 
     final providers = _registry.enabledMetadata;
     if (providers.isEmpty) return const [];
+    Object? lastError;
+    var receivedResponse = false;
 
     // Try providers in priority order. First successful provider wins.
     for (final provider in providers) {
@@ -284,22 +309,28 @@ class UnifiedRepository {
           attempts: 2,
           timeout: const Duration(seconds: 8),
         );
+        receivedResponse = true;
         if (list.isNotEmpty) {
           _registry.reportMetadataSuccess(provider.id);
           final enriched = await _withMetadataPosters(
             list.take(limit).toList(),
           );
-          _cache.set(
-            cacheKey,
-            enriched,
-            ttl: const Duration(minutes: 5),
-          );
+          _cache.set(cacheKey, enriched, ttl: const Duration(minutes: 5));
           return enriched;
         }
       } catch (e) {
+        lastError = e;
         _registry.reportMetadataFailure(provider.id);
         continue;
       }
+    }
+    if (!receivedResponse && lastError != null) throw lastError;
+    if (receivedResponse) {
+      _cache.set(
+        cacheKey,
+        <UnifiedMetadata>[],
+        ttl: const Duration(minutes: 1),
+      );
     }
     return const [];
   }
@@ -674,9 +705,12 @@ class UnifiedRepository {
       if (cached != null) return cached;
     }
 
-    final sources = await _loadAllSources(shikimoriId, nameHint: nameHint);
-    _cache.set(cacheKey, sources, ttl: _sourcesTtl);
-    return sources;
+    return _cache.getOrLoad(
+      cacheKey,
+      () => _loadAllSources(shikimoriId, nameHint: nameHint),
+      ttl: _sourcesTtl,
+      forceRefresh: refresh,
+    );
   }
 
   Future<List<UnifiedSource>> _loadAllSources(
@@ -740,6 +774,7 @@ class UnifiedRepository {
     UnifiedMetadata? base,
     List<String> queries,
   ) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
     // Yani keeps a dedicated lookup: its API indexes Shikimori ids and groups
     // videos by studio, which the generic provider contract cannot express.
     if (provider is yani_src.Yani) {
@@ -753,10 +788,11 @@ class UnifiedRepository {
 
     // 1. Preferred path: provider knows how to map a Shikimori id.
     try {
-      final found = await provider
-          .findByShikimoriId(shikimoriId, nameHint: hint)
-          .timeout(const Duration(seconds: 20));
-      final usable = await _expandSources(provider, found);
+      final found = await _withinDeadline(
+        () => provider.findByShikimoriId(shikimoriId, nameHint: hint),
+        deadline,
+      );
+      final usable = await _expandSources(provider, found, deadline);
       if (usable.isNotEmpty) return usable;
     } catch (_) {
       // Fall back to title search.
@@ -764,13 +800,15 @@ class UnifiedRepository {
 
     // 2. Title search fallback for providers without Shikimori mapping.
     for (final query in queries.take(3)) {
+      if (!deadline.isAfter(DateTime.now())) break;
       try {
-        final results = await provider
-            .search(query)
-            .timeout(const Duration(seconds: 15));
+        final results = await _withinDeadline(
+          () => provider.search(query),
+          deadline,
+        );
         final best = _bestTitleMatch(results, query, base);
         if (best == null) continue;
-        final expanded = await _expandSource(provider, best);
+        final expanded = await _expandSource(provider, best, deadline);
         if (expanded != null && expanded.episodes.isNotEmpty) {
           return [expanded];
         }
@@ -784,10 +822,11 @@ class UnifiedRepository {
   Future<List<UnifiedSource>> _expandSources(
     SourceProvider provider,
     List<UnifiedSource> sources,
+    DateTime deadline,
   ) async {
     final result = <UnifiedSource>[];
     for (final source in sources) {
-      final expanded = await _expandSource(provider, source);
+      final expanded = await _expandSource(provider, source, deadline);
       if (expanded != null && expanded.episodes.isNotEmpty) {
         result.add(expanded);
       }
@@ -798,17 +837,27 @@ class UnifiedRepository {
   Future<UnifiedSource?> _expandSource(
     SourceProvider provider,
     UnifiedSource source,
+    DateTime deadline,
   ) async {
     if (source.episodes.isNotEmpty) return source;
     try {
-      final full = await provider
-          .getSource(source.id)
-          .timeout(const Duration(seconds: 20));
+      final full = await _withinDeadline(
+        () => provider.getSource(source.id),
+        deadline,
+      );
       if (full != null) return full;
     } catch (_) {
       // Keep the lightweight search result.
     }
     return source;
+  }
+
+  Future<T> _withinDeadline<T>(Future<T> Function() action, DateTime deadline) {
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      throw TimeoutException('source lookup timed out');
+    }
+    return action().timeout(remaining);
   }
 
   UnifiedSource? _bestTitleMatch(
@@ -1162,21 +1211,25 @@ class UnifiedRepository {
   }) async {
     final direct = episode.hlsForQuality(quality) ?? episode.streamUrl;
     if (direct != null && direct.isNotEmpty) {
-      return ResolvedStream(
+      final stream = ResolvedStream(
         url: direct,
         headers: episode.streamHeaders,
         kind: StreamKind.fromUrl(direct),
       );
+      return stream.isPlayable && !stream.isExpired ? stream : null;
     }
     if (!episode.canResolve) return null;
 
     final detailed = _streamResolverDetailed;
     if (detailed != null) {
       try {
-        return await detailed(
+        final stream = await detailed(
           episode,
           quality: quality,
         ).timeout(const Duration(seconds: 30));
+        return stream != null && stream.isPlayable && !stream.isExpired
+            ? stream
+            : null;
       } catch (_) {
         return null;
       }
@@ -1190,11 +1243,12 @@ class UnifiedRepository {
           quality: quality,
         ).timeout(const Duration(seconds: 30));
         if (url != null && url.isNotEmpty) {
-          return ResolvedStream(
+          final stream = ResolvedStream(
             url: url,
             headers: episode.streamHeaders,
             kind: StreamKind.fromUrl(url),
           );
+          return stream.isPlayable && !stream.isExpired ? stream : null;
         }
       } catch (_) {
         return null;

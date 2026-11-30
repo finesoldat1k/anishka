@@ -13,6 +13,8 @@ class ServiceSettingsStore extends ChangeNotifier {
   static const _metadataKey = 'enabled_metadata_providers';
   static const _sourcesKey = 'enabled_source_providers';
   static const _sourcesVersionKey = 'enabled_source_providers_version';
+  static const _metadataOrderKey = 'anishka.sources.metadata.order.v1';
+  static const _sourceOrderKey = 'anishka.sources.video.order.v1';
 
   /// Bump when the set of source providers changes.
   static const _sourcesVersion = 2;
@@ -24,9 +26,7 @@ class ServiceSettingsStore extends ChangeNotifier {
   static const _addedSources = <String>{'kodik', 'hdrezka'};
 
   /// Default enabled providers (all by default).
-  static const defaultMetadata = <String>{
-    'shikimori',
-  };
+  static const defaultMetadata = <String>{'shikimori'};
   static const defaultSources = <String>{
     'anilibria',
     'yani',
@@ -40,7 +40,7 @@ class ServiceSettingsStore extends ChangeNotifier {
   /// Get enabled metadata provider IDs.
   Set<String> getEnabledMetadata() {
     final list = _prefs.getStringList(_metadataKey);
-    if (list == null) return defaultMetadata;
+    if (list == null) return Set.of(defaultMetadata);
     return list.toSet();
   }
 
@@ -50,7 +50,7 @@ class ServiceSettingsStore extends ChangeNotifier {
   /// removed providers are dropped and new ones are enabled.
   Set<String> getEnabledSources() {
     final list = _prefs.getStringList(_sourcesKey);
-    if (list == null) return defaultSources;
+    if (list == null) return Set.of(defaultSources);
 
     final current = list.toSet();
     final version = _prefs.getInt(_sourcesVersionKey) ?? 1;
@@ -75,6 +75,21 @@ class ServiceSettingsStore extends ChangeNotifier {
   Future<void> setEnabledSources(Set<String> ids) async {
     await _prefs.setStringList(_sourcesKey, ids.toList());
     await _prefs.setInt(_sourcesVersionKey, _sourcesVersion);
+    notifyListeners();
+  }
+
+  List<String> get metadataOrder =>
+      _prefs.getStringList(_metadataOrderKey) ?? const [];
+  List<String> get sourceOrder =>
+      _prefs.getStringList(_sourceOrderKey) ?? const [];
+
+  Future<void> setMetadataOrder(List<String> ids) async {
+    await _prefs.setStringList(_metadataOrderKey, ids);
+    notifyListeners();
+  }
+
+  Future<void> setSourceOrder(List<String> ids) async {
+    await _prefs.setStringList(_sourceOrderKey, ids);
     notifyListeners();
   }
 
@@ -105,6 +120,8 @@ class ServiceSettingsStore extends ChangeNotifier {
     await _prefs.remove(_metadataKey);
     await _prefs.remove(_sourcesKey);
     await _prefs.remove(_sourcesVersionKey);
+    await _prefs.remove(_metadataOrderKey);
+    await _prefs.remove(_sourceOrderKey);
     notifyListeners();
   }
 }

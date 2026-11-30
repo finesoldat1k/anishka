@@ -13,10 +13,7 @@ abstract interface class MetadataProvider implements ServiceInfo {
   String get id;
 
   /// Search anime by query. Returns unified metadata.
-  Future<List<UnifiedMetadata>> search({
-    required String query,
-    int limit = 50,
-  });
+  Future<List<UnifiedMetadata>> search({required String query, int limit = 50});
 
   /// Get full anime details by Shikimori ID.
   Future<UnifiedMetadata?> getDetails(int shikimoriId);
@@ -49,8 +46,9 @@ class MetadataProviderRegistry {
 
   /// Currently enabled providers in priority order.
   List<MetadataProvider> get enabled {
-    final enabledProviders =
-        _all.where((p) => _enabled.contains(p.id)).toList();
+    final enabledProviders = _all
+        .where((p) => _enabled.contains(p.id))
+        .toList();
     enabledProviders.sort((a, b) {
       final aIndex = _priorityIndex(a.id);
       final bIndex = _priorityIndex(b.id);
@@ -87,6 +85,14 @@ class MetadataProviderRegistry {
 
   /// Priority index of a provider (lower is better).
   int priorityOf(String id) => _priorityIndex(id);
+
+  void setPriorityOrder(List<String> ids) {
+    final known = _all.map((provider) => provider.id).toSet();
+    final order = {...ids.where(known.contains), ..._priorityOrder, ...known};
+    _priorityOrder
+      ..clear()
+      ..addAll(order);
+  }
 
   /// Report successful provider usage - moves it to front.
   void reportSuccess(String providerId) {

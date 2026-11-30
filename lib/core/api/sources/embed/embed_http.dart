@@ -21,8 +21,7 @@ Dio createEmbedDio({String? baseUrl, Map<String, String>? headers}) {
       validateStatus: (status) => status != null && status < 500,
       headers: {
         'User-Agent': embedUserAgent,
-        'Accept':
-            'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
         'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
         ...?headers,
       },
@@ -83,8 +82,10 @@ String rot18(String value) {
 String? decodeKodikUrl(String encoded) {
   final value = encoded.trim();
   if (value.isEmpty) return null;
-  if (value.endsWith('.m3u8')) {
-    return value.startsWith('https') ? value : 'https:$value';
+  final direct = absoluteUrl(value);
+  if (direct != null &&
+      (Uri.tryParse(direct)?.path.toLowerCase().endsWith('.m3u8') ?? false)) {
+    return direct;
   }
   var base64Url = rot18(value);
   while (base64Url.length % 4 != 0) {
@@ -92,8 +93,14 @@ String? decodeKodikUrl(String encoded) {
   }
   try {
     final decoded = utf8.decode(base64.decode(base64Url));
-    if (decoded.isEmpty) return null;
-    return decoded.startsWith('https') ? decoded : 'https:$decoded';
+    if (decoded.startsWith('//')) return 'https:$decoded';
+    final uri = Uri.tryParse(decoded);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      return null;
+    }
+    return decoded;
   } catch (_) {
     return null;
   }
@@ -110,10 +117,7 @@ int qualityRank(String? value) {
 ///
 /// `auto` prefers the highest quality, otherwise the closest rank is used
 /// (preferring a higher quality on ties).
-String? pickQuality(
-  Iterable<String> available, {
-  String requested = 'auto',
-}) {
+String? pickQuality(Iterable<String> available, {String requested = 'auto'}) {
   final keys = available.where((key) => key.trim().isNotEmpty).toList();
   if (keys.isEmpty) return null;
   if (requested == 'auto') {
@@ -124,8 +128,8 @@ String? pickQuality(
   if (wanted <= 0) return keys.first;
   keys.sort((a, b) {
     final delta = (qualityRank(a) - wanted).abs().compareTo(
-          (qualityRank(b) - wanted).abs(),
-        );
+      (qualityRank(b) - wanted).abs(),
+    );
     if (delta != 0) return delta;
     return qualityRank(b).compareTo(qualityRank(a));
   });

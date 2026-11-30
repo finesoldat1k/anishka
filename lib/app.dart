@@ -6,6 +6,7 @@ import 'core/services/app_services.dart';
 import 'core/repository/unified_repository.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/library_store.dart';
+import 'core/storage/app_settings_store.dart';
 import 'core/storage/playback_settings_store.dart';
 import 'core/storage/search_store.dart';
 import 'core/theme/app_scroll_behavior.dart';
@@ -19,12 +20,14 @@ class AnishkaApp extends StatefulWidget {
     required this.library,
     required this.search,
     required this.playback,
+    required this.settings,
   });
 
   final AppServices services;
   final LibraryStore library;
   final SearchStore search;
   final PlaybackSettingsStore playback;
+  final AppSettingsStore settings;
 
   @override
   State<AnishkaApp> createState() => _AnishkaAppState();
@@ -50,19 +53,45 @@ class _AnishkaAppState extends State<AnishkaApp> {
         ChangeNotifierProvider<PlaybackSettingsStore>.value(
           value: widget.playback,
         ),
+        ChangeNotifierProvider<AppSettingsStore>.value(value: widget.settings),
       ],
-      child: MaterialApp.router(
-        title: 'анишка',
-        debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(),
-        darkTheme: buildAppTheme(),
-        themeMode: ThemeMode.dark,
-        scrollBehavior: const AppScrollBehavior(),
-        routerConfig: _router,
-        builder: (context, child) {
-          return AppBackground(child: child ?? const SizedBox.shrink());
-        },
+      child: ListenableBuilder(
+        listenable: widget.settings,
+        builder: (context, _) => MaterialApp.router(
+          title: 'анишка',
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          darkTheme: buildAppTheme(),
+          themeMode: ThemeMode.dark,
+          scrollBehavior: const AppScrollBehavior(),
+          routerConfig: _router,
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+              data: media.copyWith(
+                textScaler: _AppTextScaler(
+                  media.textScaler,
+                  widget.settings.textSize.scale,
+                ),
+              ),
+              child: AppBackground(child: child ?? const SizedBox.shrink()),
+            );
+          },
+        ),
       ),
     );
   }
+}
+
+/// Compose the app preference with the operating system's accessibility scale.
+class _AppTextScaler extends TextScaler {
+  const _AppTextScaler(this.system, this.factor);
+  final TextScaler system;
+  final double factor;
+
+  @override
+  double scale(double fontSize) => system.scale(fontSize) * factor;
+
+  @override
+  double get textScaleFactor => system.scale(14) / 14 * factor;
 }

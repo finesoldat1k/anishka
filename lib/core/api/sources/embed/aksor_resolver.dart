@@ -31,10 +31,7 @@ class AksorResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     final videoId = parseVideoId(url);
     if (videoId == null) return null;
     try {

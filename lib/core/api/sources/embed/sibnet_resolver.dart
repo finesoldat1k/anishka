@@ -20,10 +20,7 @@ class SibnetResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     try {
       final response = await _dio.get<String>(
         url,

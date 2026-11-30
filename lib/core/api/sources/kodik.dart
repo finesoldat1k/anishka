@@ -17,8 +17,8 @@ import 'unified_source.dart';
 /// season/episode lists. Playback is resolved through [KodikResolver].
 class Kodik implements SourceProvider, StreamResolvableSourceProvider {
   Kodik({Dio? dio, KodikResolver? resolver})
-      : _dio = dio ?? _createDio(),
-        _resolver = resolver ?? KodikResolver();
+    : _dio = dio ?? _createDio(),
+      _resolver = resolver ?? KodikResolver();
 
   final Dio _dio;
   final KodikResolver _resolver;
@@ -48,6 +48,7 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
         baseUrl: _apiBase,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
+        sendTimeout: const Duration(seconds: 12),
         responseType: ResponseType.plain,
         followRedirects: true,
         validateStatus: (status) => status != null && status < 500,
@@ -167,7 +168,10 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
     for (final url in _tokenUrls) {
       try {
         final response = await _dio
-            .get<String>(url, options: Options(responseType: ResponseType.plain))
+            .get<String>(
+              url,
+              options: Options(responseType: ResponseType.plain),
+            )
             .timeout(const Duration(seconds: 6));
         final body = response.data ?? '';
         if (!body.trimLeft().startsWith('{')) continue;
@@ -236,7 +240,8 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
       if (groupId.isEmpty) continue;
       final link = _absoluteLink(first['link']?.toString());
       final title = first['title']?.toString() ?? '';
-      final screenshots = (first['screenshots'] as List?)
+      final screenshots =
+          (first['screenshots'] as List?)
               ?.map((item) => item.toString())
               .toList() ??
           const <String>[];
@@ -265,7 +270,8 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
             translation: translation,
             mediaId: groupId,
             fallbackLink: link,
-            apiResult: apiByTranslation['${translation.id}::${translation.name}'],
+            apiResult:
+                apiByTranslation['${translation.id}::${translation.name}'],
           );
           if (episodes.isEmpty) continue;
           sources.add(
@@ -577,8 +583,7 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
     if (parts.length < 3) return null;
     return (
       mediaId: parts[1],
-      translationTitle:
-          parts.length > 3 ? Uri.decodeComponent(parts[3]) : '',
+      translationTitle: parts.length > 3 ? Uri.decodeComponent(parts[3]) : '',
     );
   }
 }
@@ -606,10 +611,8 @@ class _KodikEmbed {
       final isSerial = path.contains('/serial/') || path.contains('/season/');
 
       final document = html_parser.parse(body);
-      final translationBox = document.querySelector(
-            '.serial-translations-box option',
-          ) !=
-          null
+      final translationBox =
+          document.querySelector('.serial-translations-box option') != null
           ? '.serial-translations-box option'
           : '.movie-translations-box option';
       final translations = <_KodikTranslation>[];
@@ -642,7 +645,8 @@ class _KodikEmbed {
       for (var index = 0; index < optionGroups.length; index++) {
         final group = optionGroups[index];
         final className = group.attributes['class'] ?? '';
-        final match = RegExp(r'(?:season|series)[-_]?(\d+)').firstMatch(className);
+        final match = RegExp(r'(?:season|series)[-_]?(\d+)')
+            .firstMatch(className);
         final season = int.tryParse(match?.group(1) ?? '') ?? index + 1;
         final ordinals = <int>[];
         for (final option in group.querySelectorAll('option')) {

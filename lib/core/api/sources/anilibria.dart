@@ -14,20 +14,20 @@ import 'unified_source.dart';
 
 class AniLibria implements SourceProvider {
   AniLibria({Dio? dio})
-      : _dio =
-            dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: ApiConfig.apiBase,
-                connectTimeout: const Duration(seconds: 18),
-                receiveTimeout: const Duration(seconds: 24),
-                sendTimeout: const Duration(seconds: 12),
-                headers: const {
-                  'Accept': 'application/json',
-                  'Accept-Language': 'ru',
-                },
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: ApiConfig.apiBase,
+              connectTimeout: const Duration(seconds: 18),
+              receiveTimeout: const Duration(seconds: 24),
+              sendTimeout: const Duration(seconds: 12),
+              headers: const {
+                'Accept': 'application/json',
+                'Accept-Language': 'ru',
+              },
+            ),
+          );
 
   final Dio _dio;
 

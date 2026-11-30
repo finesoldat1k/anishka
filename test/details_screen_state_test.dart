@@ -15,6 +15,7 @@ import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/storage/search_store.dart';
+import 'package:anishka/core/storage/app_settings_store.dart';
 import 'package:anishka/app.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/features/details/details_screen.dart';
@@ -40,6 +41,7 @@ void main() {
         library: library,
         search: search,
         playback: playback,
+        settings: AppSettingsStore(prefs),
       ),
     );
     await tester.pumpAndSettle();

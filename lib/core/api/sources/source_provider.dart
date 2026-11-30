@@ -52,8 +52,9 @@ class SourceProviderRegistry {
 
   /// Currently enabled providers in priority order.
   List<SourceProvider> get enabled {
-    final enabledProviders =
-        _all.where((p) => _enabled.contains(p.id)).toList();
+    final enabledProviders = _all
+        .where((p) => _enabled.contains(p.id))
+        .toList();
     enabledProviders.sort((a, b) {
       final aIndex = _priorityIndex(a.id);
       final bIndex = _priorityIndex(b.id);
@@ -91,6 +92,14 @@ class SourceProviderRegistry {
   /// Priority index of a provider (lower is better).
   int priorityOf(String id) => _priorityIndex(id);
 
+  void setPriorityOrder(List<String> ids) {
+    final known = _all.map((provider) => provider.id).toSet();
+    final order = {...ids.where(known.contains), ..._priorityOrder, ...known};
+    _priorityOrder
+      ..clear()
+      ..addAll(order);
+  }
+
   /// Reorder providers in priority list.
   void reorder(int oldIndex, int newIndex) {
     if (oldIndex < 0 || oldIndex >= _priorityOrder.length) return;
@@ -115,6 +124,10 @@ class SourceProviderRegistry {
       priorityOrder.remove('anilibria');
       priorityOrder.insert(0, 'anilibria');
     }
-    return SourceProviderRegistry._(providers, Set<String>.from(enabledIds), priorityOrder);
+    return SourceProviderRegistry._(
+      providers,
+      Set<String>.from(enabledIds),
+      priorityOrder,
+    );
   }
 }

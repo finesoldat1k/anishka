@@ -18,6 +18,7 @@ class Shikimori implements MetadataProvider {
               baseUrl: ShikimoriConfig.apiBase,
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 8),
               headers: {
                 'User-Agent': 'anishka/1.0',
                 'Accept': 'application/json',

@@ -27,6 +27,7 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
         baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
+        sendTimeout: const Duration(seconds: 12),
         responseType: ResponseType.plain,
         followRedirects: true,
         validateStatus: (status) => status != null && status < 500,
@@ -55,11 +56,7 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
     try {
       final response = await _dio.get<String>(
         '/search/',
-        queryParameters: {
-          'do': 'search',
-          'subaction': 'search',
-          'q': value,
-        },
+        queryParameters: {'do': 'search', 'subaction': 'search', 'q': value},
       );
       final body = response.data ?? '';
       if (body.isEmpty) return const [];
@@ -67,9 +64,8 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
       final results = <UnifiedSource>[];
       for (final item in document.querySelectorAll('.b-content__inline_item')) {
         final link = item.querySelector('.b-content__inline_item-link a');
-        final rawUrl = item.attributes['data-url'] ??
-            link?.attributes['href'] ??
-            '';
+        final rawUrl =
+            item.attributes['data-url'] ?? link?.attributes['href'] ?? '';
         final url = absoluteUrl(rawUrl, base: baseUrl);
         if (url == null) continue;
         final title = (link?.text ?? item.text).trim();
@@ -106,8 +102,10 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
     if (candidates.isEmpty) return const [];
 
     final ranked = [...candidates]
-      ..sort((a, b) => _titleScore(b.title, hint)
-          .compareTo(_titleScore(a.title, hint)));
+      ..sort(
+        (a, b) =>
+            _titleScore(b.title, hint).compareTo(_titleScore(a.title, hint)),
+      );
     for (final candidate in ranked.take(3)) {
       if (_titleScore(candidate.title, hint) <= 0) continue;
       final url = _parseSourceId(candidate.id)?.url;
@@ -208,12 +206,7 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
   List<UnifiedSource> _buildSources(_RezkaPage page, String pageUrl) {
     final translations = page.translations.isNotEmpty
         ? page.translations
-        : [
-            _RezkaTranslation(
-              title: 'hdrezka',
-              id: page.defaultTranslatorId,
-            ),
-          ];
+        : [_RezkaTranslation(title: 'hdrezka', id: page.defaultTranslatorId)];
 
     final sources = <UnifiedSource>[];
     for (final translation in translations) {
@@ -221,9 +214,7 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
       if (page.isSerial && page.episodes.isNotEmpty) {
         for (var index = 0; index < page.episodes.length; index++) {
           final episode = page.episodes[index];
-          final ordinal = episode.episodeId > 0
-              ? episode.episodeId
-              : index + 1;
+          final ordinal = episode.episodeId > 0 ? episode.episodeId : index + 1;
           final resolverId = _encodeResolverId(
             _RezkaResolverPayload(
               pageUrl: pageUrl,
@@ -293,9 +284,7 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
     return 'hdrezka::${Uri.encodeComponent(url)}::$translatorId';
   }
 
-  static ({String url, String translatorId})? _parseSourceId(
-    String sourceId,
-  ) {
+  static ({String url, String translatorId})? _parseSourceId(String sourceId) {
     final parts = sourceId.split('::');
     if (parts.length < 3) return null;
     final url = Uri.decodeComponent(parts[1]);
@@ -411,14 +400,16 @@ class _RezkaPage {
 
   static _RezkaPage parse(String body) {
     final document = html_parser.parse(body);
-    final title = document.querySelector('.b-post__title h1')?.text.trim() ?? '';
+    final title =
+        document.querySelector('.b-post__title h1')?.text.trim() ?? '';
     final description =
         document.querySelector('.b-post__description_text')?.text.trim() ?? '';
-    final thumbnail =
-        document.querySelector('img[data-caption-title][src]')?.attributes['src'];
+    final thumbnail = document
+        .querySelector('img[data-caption-title][src]')
+        ?.attributes['src'];
     final favs =
         document.querySelector('input#ctrl_favs[value]')?.attributes['value'] ??
-            '';
+        '';
 
     final translations = <_RezkaTranslation>[];
     for (final item in document.querySelectorAll(
@@ -455,8 +446,8 @@ class _RezkaPage {
           !text.contains('initCDNMoviesEvents')) {
         continue;
       }
-      final idMatch =
-          RegExp(r'initCDN(?:Series|Movies)Events\(\s*(\d+)').firstMatch(text);
+      final idMatch = RegExp(r'initCDN(?:Series|Movies)Events\(\s*(\d+)')
+          .firstMatch(text);
       if (idMatch != null) mediaId = int.tryParse(idMatch.group(1)!) ?? 0;
       final translatorMatch = RegExp(
         r'initCDN(?:Series|Movies)Events\(\s*\d+\s*,\s*(\d+)',

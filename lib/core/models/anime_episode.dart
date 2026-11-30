@@ -77,14 +77,7 @@ class AnimeEpisode {
       resolverId: asString(json['resolver_id']),
       embedUrl: asString(json['embed_url']),
       embedLabel: asString(json['embed_label']),
-      streamHeaders: _stringMap(json['stream_headers']),
-    );
-  }
-
-  static Map<String, String> _stringMap(Object? value) {
-    if (value is! Map) return const {};
-    return value.map(
-      (key, item) => MapEntry(key.toString(), item.toString()),
+      streamHeaders: asStringMap(json['stream_headers']),
     );
   }
 

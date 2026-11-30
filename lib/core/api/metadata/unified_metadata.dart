@@ -99,11 +99,8 @@ class UnifiedMetadata {
   final String? franchise;
 
   /// Create empty metadata for missing entries
-  factory UnifiedMetadata.empty({required int shikimoriId}) => UnifiedMetadata(
-    id: 0,
-    shikimoriId: shikimoriId,
-    title: '',
-  );
+  factory UnifiedMetadata.empty({required int shikimoriId}) =>
+      UnifiedMetadata(id: 0, shikimoriId: shikimoriId, title: '');
 
   /// Copy with modified fields
   UnifiedMetadata copyWith({
@@ -161,30 +158,30 @@ class UnifiedMetadata {
   // ============ JSON serialization (persistent cache) ============
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'shikimoriId': shikimoriId,
-        'title': title,
-        if (englishTitle != null) 'englishTitle': englishTitle,
-        if (japaneseTitle != null) 'japaneseTitle': japaneseTitle,
-        if (synopsis != null) 'synopsis': synopsis,
-        if (description != null) 'description': description,
-        if (score != null) 'score': score,
-        if (year != null) 'year': year,
-        if (episodes != null) 'episodes': episodes,
-        if (duration != null) 'duration': duration,
-        if (status != null) 'status': status,
-        if (kind != null) 'kind': kind,
-        'genres': genres,
-        'studios': studios,
-        if (posterUrl != null) 'posterUrl': posterUrl,
-        if (backgroundUrl != null) 'backgroundUrl': backgroundUrl,
-        if (trailerUrl != null) 'trailerUrl': trailerUrl,
-        if (trailerThumbnail != null) 'trailerThumbnail': trailerThumbnail,
-        if (trailerSite != null) 'trailerSite': trailerSite,
-        'screenshots': screenshots,
-        if (ageRating != null) 'ageRating': ageRating,
-        if (franchise != null) 'franchise': franchise,
-      };
+    'id': id,
+    'shikimoriId': shikimoriId,
+    'title': title,
+    if (englishTitle != null) 'englishTitle': englishTitle,
+    if (japaneseTitle != null) 'japaneseTitle': japaneseTitle,
+    if (synopsis != null) 'synopsis': synopsis,
+    if (description != null) 'description': description,
+    if (score != null) 'score': score,
+    if (year != null) 'year': year,
+    if (episodes != null) 'episodes': episodes,
+    if (duration != null) 'duration': duration,
+    if (status != null) 'status': status,
+    if (kind != null) 'kind': kind,
+    'genres': genres,
+    'studios': studios,
+    if (posterUrl != null) 'posterUrl': posterUrl,
+    if (backgroundUrl != null) 'backgroundUrl': backgroundUrl,
+    if (trailerUrl != null) 'trailerUrl': trailerUrl,
+    if (trailerThumbnail != null) 'trailerThumbnail': trailerThumbnail,
+    if (trailerSite != null) 'trailerSite': trailerSite,
+    'screenshots': screenshots,
+    if (ageRating != null) 'ageRating': ageRating,
+    if (franchise != null) 'franchise': franchise,
+  };
 
   factory UnifiedMetadata.fromJson(Map<String, dynamic> json) {
     return UnifiedMetadata(

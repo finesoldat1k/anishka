@@ -9,19 +9,20 @@ import 'unified_source.dart';
 /// Yani source provider (YummyAnime API) — provides studio tracks, episodes, Aksor resolution for video playback.
 class Yani implements SourceProvider {
   Yani({Dio? dio})
-      : _dio =
-            dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: 'https://api.yani.tv',
-                connectTimeout: const Duration(seconds: 8),
-                receiveTimeout: const Duration(seconds: 12),
-                headers: const {
-                  'Accept': 'application/json',
-                  'User-Agent': 'anishka/1.0',
-                },
-              ),
-            );
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: 'https://api.yani.tv',
+              connectTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 12),
+              sendTimeout: const Duration(seconds: 8),
+              headers: const {
+                'Accept': 'application/json',
+                'User-Agent': 'anishka/1.0',
+              },
+            ),
+          );
 
   final Dio _dio;
 
@@ -30,6 +31,15 @@ class Yani implements SourceProvider {
 
   @override
   String get id => 'yani';
+
+  /// Search is intentionally unused for catalog lookup, so probe the real API.
+  Future<bool> checkHealth() async {
+    final response = await _dio.get<dynamic>(
+      '/anime',
+      queryParameters: {'q': 'Naruto', 'limit': 1},
+    );
+    return _responseList(response.data).isNotEmpty;
+  }
 
   @override
   Future<List<UnifiedSource>> search(String query) async {
@@ -314,7 +324,9 @@ class Yani implements SourceProvider {
     final value = url?.trim() ?? '';
     if (value.isEmpty) return null;
     final host = Uri.tryParse(value)?.host.toLowerCase() ?? '';
-    if (host.contains('kodik') || host.contains('anivod') || host.contains('aniqit')) {
+    if (host.contains('kodik') ||
+        host.contains('anivod') ||
+        host.contains('aniqit')) {
       return 'kodik';
     }
     if (host.contains('aniboom')) return 'aniboom';

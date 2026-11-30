@@ -17,6 +17,7 @@ class AniListPosterService {
               baseUrl: 'https://graphql.anilist.co',
               connectTimeout: const Duration(seconds: 6),
               receiveTimeout: const Duration(seconds: 8),
+              sendTimeout: const Duration(seconds: 6),
               headers: const {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',

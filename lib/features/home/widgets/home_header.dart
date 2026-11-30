@@ -4,8 +4,7 @@ import 'package:anishka/ui/icons/app_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 
-/// Compact home header: a search preview and an entry point to "о приложении".
-/// No brand mark here — it lives on the about page.
+/// Compact home header: search and application settings.
 class HomeHeader extends StatelessWidget {
   const HomeHeader({
     super.key,
@@ -74,7 +73,7 @@ class HomeHeader extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Tooltip(
-          message: 'о приложении',
+          message: 'настройки',
           child: Material(
             color: AppColors.surface.withValues(alpha: 0.74),
             shape: RoundedRectangleBorder(
@@ -87,7 +86,7 @@ class HomeHeader extends StatelessWidget {
               child: const SizedBox(
                 width: 48,
                 height: 48,
-                child: Icon(AppIcons.info, size: 20, color: AppColors.textSoft),
+                child: Icon(AppIcons.gear, size: 20, color: AppColors.textSoft),
               ),
             ),
           ),

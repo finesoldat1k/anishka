@@ -41,10 +41,7 @@ class CdnVideoHubResolver implements EmbedResolver {
   }
 
   @override
-  Future<ResolvedStream?> resolve(
-    String url, {
-    String quality = 'auto',
-  }) async {
+  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
     try {
       final uri = Uri.tryParse(url);
       if (uri == null) return null;
@@ -132,11 +129,7 @@ class CdnVideoHubResolver implements EmbedResolver {
     };
 
     if (quality == 'auto' && hls != null && hls.isNotEmpty) {
-      return ResolvedStream(
-        url: hls,
-        kind: StreamKind.hls,
-        headers: headers,
-      );
+      return ResolvedStream(url: hls, kind: StreamKind.hls, headers: headers);
     }
     if (mp4.isNotEmpty) {
       final key = pickQuality(mp4.keys, requested: quality);
@@ -151,18 +144,10 @@ class CdnVideoHubResolver implements EmbedResolver {
       }
     }
     if (hls != null && hls.isNotEmpty) {
-      return ResolvedStream(
-        url: hls,
-        kind: StreamKind.hls,
-        headers: headers,
-      );
+      return ResolvedStream(url: hls, kind: StreamKind.hls, headers: headers);
     }
     if (dash != null && dash.isNotEmpty) {
-      return ResolvedStream(
-        url: dash,
-        kind: StreamKind.dash,
-        headers: headers,
-      );
+      return ResolvedStream(url: dash, kind: StreamKind.dash, headers: headers);
     }
     return null;
   }
@@ -194,7 +179,7 @@ class CdnVideoHubResolver implements EmbedResolver {
 
   /// Split `.../cdn-iframe/{id}/{dubber}/{season}/{episode}`.
   static ({String id, String dubber, String season, String episode})?
-      parsePathParts(String url) {
+  parsePathParts(String url) {
     final index = url.indexOf('cdn-iframe/');
     if (index < 0) return null;
     final tail = url.substring(index + 'cdn-iframe/'.length);
@@ -213,7 +198,7 @@ class CdnVideoHubResolver implements EmbedResolver {
   ///
   /// Exposed for tests.
   static ({String titleId, String publisherId, String aggregator})?
-      parsePlayerParams(String html) {
+  parsePlayerParams(String html) {
     String? attr(String name) {
       final pattern = RegExp(
         '<video-player[^>]*\\s$name=["\\\']([^"\\\']*)["\\\']',
@@ -232,7 +217,8 @@ class CdnVideoHubResolver implements EmbedResolver {
         if (element != null) {
           titleId ??= element.attributes['data-title-id'];
           publisherId ??= element.attributes['data-publisher-id'];
-          aggregator ??= element.attributes['data-aggregator'] ??
+          aggregator ??=
+              element.attributes['data-aggregator'] ??
               element.attributes['ident'];
         }
       } catch (_) {

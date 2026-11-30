@@ -26,6 +26,7 @@ abstract final class AppIcons {
   static const cornersOut = IconData(0xe1d0, fontFamily: _family);
   static const cornersIn = IconData(0xe1ce, fontFamily: _family);
   static const speedometer = IconData(0xee74, fontFamily: _family);
+  static const gear = IconData(0xe270, fontFamily: _family);
 
   static const heart = IconData(0xe2a8, fontFamily: _family);
   static const star = IconData(0xe46a, fontFamily: _family);

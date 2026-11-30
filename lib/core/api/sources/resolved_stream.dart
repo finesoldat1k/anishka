@@ -5,6 +5,8 @@
 // headers next to the URL lets the player feed them to media_kit instead of
 // silently failing with a 403.
 
+import '../json_utils.dart';
+
 /// Container/transport kind of a resolved stream.
 enum StreamKind {
   /// Unknown or auto-detected by the player.
@@ -68,7 +70,33 @@ class ResolvedStream {
   /// show the real quality menu and switch without another network request.
   final Map<String, ResolvedStream> variants;
 
-  bool get isPlayable => url.trim().isNotEmpty;
+  bool get isPlayable {
+    final uri = Uri.tryParse(url.trim());
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
+
+  /// Common CDN expiration parameters are epoch seconds or milliseconds.
+  /// Unknown signature formats still use the repository's short cache TTL.
+  DateTime? get expiresAt {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    DateTime? earliest;
+    for (final key in const ['expires', 'expire', 'expires_at', 'exp', 'e']) {
+      final raw = int.tryParse(uri.queryParameters[key] ?? '');
+      if (raw == null || raw < 1000000000 || raw > 8640000000000000) continue;
+      final value = DateTime.fromMillisecondsSinceEpoch(
+        raw < 100000000000 ? raw * 1000 : raw,
+      );
+      if (earliest == null || value.isBefore(earliest)) earliest = value;
+    }
+    return earliest;
+  }
+
+  bool get isExpired =>
+      expiresAt?.isBefore(DateTime.now().add(const Duration(seconds: 10))) ??
+      false;
 
   ResolvedStream copyWith({
     String? url,
@@ -99,29 +127,28 @@ class ResolvedStream {
   };
 
   factory ResolvedStream.fromJson(Map<String, dynamic> json) {
-    final rawHeaders = json['headers'];
+    return _decode(json, includeVariants: true);
+  }
+
+  static ResolvedStream _decode(
+    Map<String, dynamic> json, {
+    required bool includeVariants,
+  }) {
     final rawVariants = json['variants'];
     return ResolvedStream(
-      url: json['url'] as String? ?? '',
-      headers: rawHeaders is Map
-          ? rawHeaders.map(
-              (key, value) => MapEntry(key.toString(), value.toString()),
-            )
-          : const {},
-      kind: StreamKind.fromWire(json['kind'] as String?),
-      quality: json['quality']?.toString(),
-      variants: rawVariants is Map
-          ? rawVariants.map(
-              (key, value) => MapEntry(
-                key.toString(),
-                ResolvedStream.fromJson(
-                  (value as Map).map(
-                    (itemKey, itemValue) =>
-                        MapEntry(itemKey.toString(), itemValue),
+      url: asString(json['url']) ?? '',
+      headers: asStringMap(json['headers']),
+      kind: StreamKind.fromWire(asString(json['kind'])),
+      quality: asString(json['quality']),
+      variants: includeVariants && rawVariants is Map
+          ? {
+              for (final entry in rawVariants.entries)
+                if (entry.value is Map)
+                  entry.key.toString(): _decode(
+                    asMap(entry.value),
+                    includeVariants: false,
                   ),
-                ),
-              ),
-            )
+            }
           : const {},
     );
   }

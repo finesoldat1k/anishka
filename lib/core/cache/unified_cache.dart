@@ -84,6 +84,11 @@ class UnifiedCache {
     _recordMiss(key);
 
     final completer = Completer<Object?>();
+    // The initiating caller awaits `loader`, not this shared future. Handle
+    // its error even when there are no concurrent callers to subscribe to it.
+    unawaited(
+      completer.future.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+    );
     _pending[key] = completer;
 
     try {
@@ -213,7 +218,10 @@ class UnifiedCache {
 
   /// Invalidate keys matching a predicate.
   void invalidateWhere(bool Function(String key) predicate) {
-    final keysToRemove = _cache.keys.where(predicate).toList();
+    final keysToRemove = {
+      ..._cache.keys,
+      ..._pending.keys,
+    }.where(predicate).toList();
     for (final key in keysToRemove) {
       _cache.remove(key);
       _pending.remove(key);
@@ -286,8 +294,8 @@ class CacheKeys {
     int page = 1,
   ]) => 'shikimori:popular:$order|${status ?? ''}|${kind ?? ''}|$limit|p$page';
 
-  static String shikimoriSearch(String query) =>
-      'shikimori:search:${query.toLowerCase().trim()}';
+  static String shikimoriSearch(String query, [int limit = 50]) =>
+      'shikimori:search:${query.toLowerCase().trim()}:$limit';
 
   static String shikimoriDetails(int id) => 'shikimori:details:$id';
 

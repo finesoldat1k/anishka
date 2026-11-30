@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/storage/app_settings_store.dart';
 
-enum AnimeViewMode { grid, list }
+export '../../core/storage/app_settings_store.dart' show AnimeViewMode;
 
 class ViewToggle extends StatelessWidget {
   const ViewToggle({super.key, required this.mode, required this.onChanged});

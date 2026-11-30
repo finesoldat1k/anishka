@@ -15,8 +15,7 @@ class AnilibMe implements SourceProvider {
   AnilibMe({Dio? dio}) : _dio = dio ?? _createDio();
 
   static const apiBase = 'https://api.cdnlibs.org/api';
-  static const _animelibVideoBase =
-      'https://video1.cdnlibs.org/.%D0%B0s/';
+  static const _animelibVideoBase = 'https://video1.cdnlibs.org/.%D0%B0s/';
 
   final Dio _dio;
 
@@ -26,6 +25,7 @@ class AnilibMe implements SourceProvider {
         baseUrl: apiBase,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
+        sendTimeout: const Duration(seconds: 12),
         responseType: ResponseType.plain,
         followRedirects: true,
         validateStatus: (status) => status != null && status < 500,
@@ -91,8 +91,10 @@ class AnilibMe implements SourceProvider {
     if (candidates.isEmpty) return const [];
 
     final ranked = [...candidates]
-      ..sort((a, b) => _titleScore(b.title, hint)
-          .compareTo(_titleScore(a.title, hint)));
+      ..sort(
+        (a, b) =>
+            _titleScore(b.title, hint).compareTo(_titleScore(a.title, hint)),
+      );
     for (final candidate in ranked.take(3)) {
       if (_titleScore(candidate.title, hint) <= 0) continue;
       final slug = _parseSourceId(candidate.id)?.slug;
@@ -147,17 +149,11 @@ class AnilibMe implements SourceProvider {
   }
 
   Future<List<UnifiedSource>> _buildFromSlug(String slug) async {
-    final episodesData = await _getJson(
-      '/episodes',
-      query: {'anime_id': slug},
-    );
+    final episodesData = await _getJson('/episodes', query: {'anime_id': slug});
     final episodeItems = asMapList(episodesData?['data']);
     if (episodeItems.isEmpty) return const [];
 
-    final details = await _mapPool(
-      episodeItems,
-      (item) => _fetchEpisode(item),
-    );
+    final details = await _mapPool(episodeItems, (item) => _fetchEpisode(item));
 
     // key -> (title, subtitle, player, team, episodes)
     final groups = <String, _AnilibGroup>{};
@@ -175,10 +171,7 @@ class AnilibMe implements SourceProvider {
         final key = '$playerName::$teamName';
         final group = groups.putIfAbsent(
           key,
-          () => _AnilibGroup(
-            player: playerName,
-            team: teamName,
-          ),
+          () => _AnilibGroup(player: playerName, team: teamName),
         );
 
         if (playerName == 'kodik') {
@@ -291,9 +284,7 @@ class AnilibMe implements SourceProvider {
       final end = start + concurrency > items.length
           ? items.length
           : start + concurrency;
-      final chunk = await Future.wait(
-        items.sublist(start, end).map(action),
-      );
+      final chunk = await Future.wait(items.sublist(start, end).map(action));
       results.addAll(chunk);
     }
     return results;
@@ -341,7 +332,11 @@ class AnilibMe implements SourceProvider {
     if (left.isEmpty || right.isEmpty) return 0;
     if (left == right) return 100;
     if (left.contains(right) || right.contains(left)) return 60;
-    return left.split(' ').toSet().intersection(right.split(' ').toSet()).length *
+    return left
+            .split(' ')
+            .toSet()
+            .intersection(right.split(' ').toSet())
+            .length *
         10;
   }
 }

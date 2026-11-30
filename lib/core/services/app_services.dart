@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/metadata/anilist_posters.dart';
+import '../api/exceptions.dart';
 import '../api/metadata/shikimori.dart';
 import '../api/service_registry.dart';
 import '../api/sources/anilibme.dart';
@@ -48,33 +49,37 @@ class ServiceHealth {
 
 /// Aggregated health of all services.
 class ServicesHealth {
-  const ServicesHealth({
-    required this.metadata,
-    required this.sources,
-  });
+  const ServicesHealth({required this.metadata, required this.sources});
 
   final List<ServiceHealth> metadata;
   final List<ServiceHealth> sources;
 
-  bool get allOk =>
-      metadata.every((h) => h.ok) && sources.every((h) => h.ok);
+  bool get allOk => metadata.every((h) => h.ok) && sources.every((h) => h.ok);
 }
 
 /// Single services interface (ChangeNotifier).
 class AppServices extends ChangeNotifier {
   AppServices({
     required SharedPreferences prefs,
-  })  : _settings = ServiceSettingsStore(prefs),
-        _cache = UnifiedCache(),
-        _persistent = PersistentCache(prefs),
-        _embedResolvers = EmbedResolverRegistry([
-          KodikResolver(),
-          AniboomResolver(),
-          SibnetResolver(),
-          CdnVideoHubResolver(),
-          AksorResolver(),
-          AllohaResolver(),
-        ]) {
+    List<MetadataProvider>? metadataProviders,
+    List<SourceProvider>? sourceProviders,
+    EmbedResolverRegistry? embedResolvers,
+    this.streamResolutionTimeout = const Duration(seconds: 20),
+  }) : _settings = ServiceSettingsStore(prefs),
+       _metadataProvidersOverride = metadataProviders,
+       _sourceProvidersOverride = sourceProviders,
+       _cache = UnifiedCache(),
+       _persistent = PersistentCache(prefs),
+       _embedResolvers =
+           embedResolvers ??
+           EmbedResolverRegistry([
+             KodikResolver(),
+             AniboomResolver(),
+             SibnetResolver(),
+             CdnVideoHubResolver(),
+             AksorResolver(),
+             AllohaResolver(),
+           ]) {
     _cache.usePersistent(_persistent);
     _rebuildRegistry();
     _settings.addListener(_onSettingsChanged);
@@ -84,21 +89,24 @@ class AppServices extends ChangeNotifier {
   final UnifiedCache _cache;
   final PersistentCache _persistent;
   final EmbedResolverRegistry _embedResolvers;
+  final List<MetadataProvider>? _metadataProvidersOverride;
+  final List<SourceProvider>? _sourceProvidersOverride;
+  final Duration streamResolutionTimeout;
   final AniListPosterService _posterFallback = AniListPosterService();
 
-  ApiServiceRegistry _registry = _emptyRegistry();
+  final ApiServiceRegistry _registry = _emptyRegistry();
   late UnifiedRepository _repository;
 
   static ApiServiceRegistry _emptyRegistry() => ApiServiceRegistry(
-        metadata: MetadataProviderRegistry.create(
-          providers: const [],
-          enabledIds: const {},
-        ),
-        sources: SourceProviderRegistry.create(
-          providers: const [],
-          enabledIds: const {},
-        ),
-      );
+    metadata: MetadataProviderRegistry.create(
+      providers: const [],
+      enabledIds: const {},
+    ),
+    sources: SourceProviderRegistry.create(
+      providers: const [],
+      enabledIds: const {},
+    ),
+  );
 
   // ============ public interface ============
 
@@ -134,45 +142,80 @@ class AppServices extends ChangeNotifier {
   /// Enable/disable a metadata provider. Persisted and reflected in the
   /// registry immediately; listeners are notified.
   Future<void> toggleMetadata(String id, bool enabled) async {
+    await _invalidateProviderCache();
     await _settings.toggleMetadata(id, enabled);
-    _rebuildRegistry();
-    notifyListeners();
   }
 
   /// Enable/disable a source provider. Persisted and reflected in the
   /// registry immediately; listeners are notified.
   Future<void> toggleSource(String id, bool enabled) async {
+    await _invalidateProviderCache();
     await _settings.toggleSource(id, enabled);
-    _rebuildRegistry();
-    notifyListeners();
   }
 
-  /// Reset all service settings to defaults (all providers enabled).
+  /// Reset enabled providers and their priority to the shipped defaults.
   Future<void> resetSettings() async {
+    await _invalidateProviderCache();
     await _settings.reset();
-    _rebuildRegistry();
-    notifyListeners();
+  }
+
+  Future<void> _invalidateProviderCache() async {
+    _cache.clear();
+    await _persistent.clear();
+  }
+
+  Future<void> reorderMetadata(int oldIndex, int newIndex) async {
+    final ids = enabledMetadata.map((provider) => provider.id).toList();
+    if (oldIndex < 0 ||
+        newIndex < 0 ||
+        oldIndex >= ids.length ||
+        newIndex >= ids.length) {
+      return;
+    }
+    ids.insert(newIndex, ids.removeAt(oldIndex));
+    await _invalidateProviderCache();
+    await _settings.setMetadataOrder([
+      ...ids,
+      ..._settings.metadataOrder.where((id) => !ids.contains(id)),
+    ]);
+  }
+
+  Future<void> reorderSources(int oldIndex, int newIndex) async {
+    final ids = enabledSources.map((provider) => provider.id).toList();
+    if (oldIndex < 0 ||
+        newIndex < 0 ||
+        oldIndex >= ids.length ||
+        newIndex >= ids.length) {
+      return;
+    }
+    ids.insert(newIndex, ids.removeAt(oldIndex));
+    await _invalidateProviderCache();
+    await _settings.setSourceOrder([
+      ...ids,
+      ..._settings.sourceOrder.where((id) => !ids.contains(id)),
+    ]);
   }
 
   // ============ health ============
 
   /// Check the health of every registered provider with short timeouts.
   Future<ServicesHealth> healthCheck() async {
-    final meta = <ServiceHealth>[];
-    for (final p in _registry.allMetadata) {
-      meta.add(await _checkMetadata(p));
-    }
-    final src = <ServiceHealth>[];
-    for (final p in _registry.allSources) {
-      src.add(await _checkSource(p));
-    }
-    return ServicesHealth(metadata: meta, sources: src);
+    final results = await Future.wait([
+      Future.wait(_registry.allMetadata.map(_checkMetadata)),
+      Future.wait(_registry.allSources.map(_checkSource)),
+    ]);
+    return ServicesHealth(metadata: results[0], sources: results[1]);
   }
 
   Future<ServiceHealth> _checkMetadata(MetadataProvider p) async {
     final stopwatch = Stopwatch()..start();
     try {
-      await p.search(query: 'test', limit: 1).timeout(const Duration(seconds: 8));
+      final results = await p
+          .search(query: 'Naruto', limit: 1)
+          .timeout(const Duration(seconds: 8));
+      if (results.isEmpty) {
+        throw const ApiException('сервис не вернул проверочные данные.');
+      }
       return ServiceHealth(id: p.id, ok: true, latency: stopwatch.elapsed);
     } catch (e) {
       return ServiceHealth(
@@ -187,7 +230,11 @@ class AppServices extends ChangeNotifier {
   Future<ServiceHealth> _checkSource(SourceProvider p) async {
     final stopwatch = Stopwatch()..start();
     try {
-      await p.search('test').timeout(const Duration(seconds: 8));
+      final ok = p is yani_src.Yani
+          ? await p.checkHealth().timeout(const Duration(seconds: 8))
+          : (await p.search('Naruto').timeout(const Duration(seconds: 8)))
+                .isNotEmpty;
+      if (!ok) throw const ApiException('сервис не вернул проверочные данные.');
       return ServiceHealth(id: p.id, ok: true, latency: stopwatch.elapsed);
     } catch (e) {
       return ServiceHealth(
@@ -240,36 +287,69 @@ class AppServices extends ChangeNotifier {
   }) async {
     final direct = episode.hlsForQuality(quality) ?? episode.streamUrl;
     if (direct != null && direct.isNotEmpty) {
-      return ResolvedStream(
+      final stream = ResolvedStream(
         url: direct,
         headers: episode.streamHeaders,
         kind: StreamKind.fromUrl(direct),
       );
+      return stream.isPlayable && !stream.isExpired ? stream : null;
     }
     if (!episode.canResolve) return null;
 
     final resolverSource = episode.resolverSource!;
     final resolverId = episode.resolverId!;
-    final embedUrl = episode.embedUrl?.trim() ?? '';
-
     final cacheKey = CacheKeys.resolvedStreamDetail(
       resolverSource,
       resolverId,
       quality,
     );
     final cached = _cache.get<ResolvedStream>(cacheKey);
-    if (cached != null) return cached;
+    if (cached != null && cached.isPlayable && !cached.isExpired) return cached;
+    if (cached != null) _cache.invalidate(cacheKey);
+
+    try {
+      final stream = await _cache.getOrLoad<ResolvedStream>(cacheKey, () async {
+        final value = await _resolveUncached(
+          episode,
+          quality: quality,
+        ).timeout(streamResolutionTimeout);
+        if (value == null || !value.isPlayable || value.isExpired) {
+          throw const _UnplayableStream();
+        }
+        return value;
+      }, ttl: const Duration(minutes: 10));
+      // Invalidation during resolution must also prevent variant cache writes.
+      if (identical(_cache.get<ResolvedStream>(cacheKey), stream)) {
+        _cacheResolvedStream(resolverSource, resolverId, quality, stream);
+      }
+      return stream;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ResolvedStream?> _resolveUncached(
+    AnimeEpisode episode, {
+    required String quality,
+  }) async {
+    final resolverSource = episode.resolverSource!;
+    final resolverId = episode.resolverId!;
+    final embedUrl = episode.embedUrl?.trim() ?? '';
+    final deadline = DateTime.now().add(streamResolutionTimeout);
+    Future<ResolvedStream?> resolve(
+      Future<ResolvedStream?> Function() action,
+    ) => _safeResolve(action, timeout: deadline.difference(DateTime.now()));
 
     ResolvedStream? stream;
 
     // 1. Dedicated embed resolver (Kodik, Aniboom, Sibnet, CVH, Aksor).
     final embedResolver = _embedResolvers.byId(resolverSource);
     if (embedResolver != null) {
-      stream = await _safeResolve(
+      stream = await resolve(
         () => embedResolver.resolve(resolverId, quality: quality),
       );
-      if (stream == null && embedUrl.isNotEmpty) {
-        stream = await _safeResolve(
+      if (stream == null && embedUrl.isNotEmpty && embedUrl != resolverId) {
+        stream = await resolve(
           () => embedResolver.resolve(embedUrl, quality: quality),
         );
       }
@@ -279,7 +359,7 @@ class AppServices extends ChangeNotifier {
     if (stream == null) {
       final provider = _registry.getSourceProvider(resolverSource);
       if (provider is StreamResolvableSourceProvider) {
-        stream = await _safeResolve(
+        stream = await resolve(
           () => (provider as StreamResolvableSourceProvider).resolveStream(
             resolverId,
             ordinal: episode.ordinal,
@@ -290,18 +370,21 @@ class AppServices extends ChangeNotifier {
     }
 
     // 3. Match a resolver by the URL itself.
-    stream ??= await _safeResolve(
-      () => _embedResolvers.resolve(resolverId, quality: quality),
-    );
-    if (stream == null && embedUrl.isNotEmpty) {
-      stream = await _safeResolve(
+    if (stream == null &&
+        _embedResolvers.findFor(resolverId)?.id != embedResolver?.id) {
+      stream = await resolve(
+        () => _embedResolvers.resolve(resolverId, quality: quality),
+      );
+    }
+    if (stream == null &&
+        embedUrl.isNotEmpty &&
+        embedUrl != resolverId &&
+        _embedResolvers.findFor(embedUrl)?.id != embedResolver?.id) {
+      stream = await resolve(
         () => _embedResolvers.resolve(embedUrl, quality: quality),
       );
     }
 
-    if (stream != null && stream.isPlayable) {
-      _cacheResolvedStream(resolverSource, resolverId, quality, stream);
-    }
     return stream;
   }
 
@@ -316,7 +399,7 @@ class AppServices extends ChangeNotifier {
     String requestedQuality,
     ResolvedStream stream,
   ) {
-    const ttl = Duration(hours: 1);
+    const ttl = Duration(minutes: 10);
     final keys = <String>{
       requestedQuality,
       if (stream.quality != null) stream.quality!,
@@ -329,6 +412,7 @@ class AppServices extends ChangeNotifier {
       );
     }
     for (final entry in stream.variants.entries) {
+      if (!entry.value.isPlayable || entry.value.isExpired) continue;
       _cache.set(
         CacheKeys.resolvedStreamDetail(resolverSource, resolverId, entry.key),
         entry.value,
@@ -338,10 +422,15 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<ResolvedStream?> _safeResolve(
-    Future<ResolvedStream?> Function() action,
-  ) async {
+    Future<ResolvedStream?> Function() action, {
+    required Duration timeout,
+  }) async {
+    if (timeout <= Duration.zero) return null;
     try {
-      return await action().timeout(const Duration(seconds: 20));
+      final stream = await action().timeout(timeout);
+      return stream != null && stream.isPlayable && !stream.isExpired
+          ? stream
+          : null;
     } catch (_) {
       return null;
     }
@@ -356,7 +445,7 @@ class AppServices extends ChangeNotifier {
     final enabledMetadata = _settings.getEnabledMetadata().toSet();
     final enabledSources = _settings.getEnabledSources().toSet();
 
-    _registry = ApiServiceRegistry(
+    _registry.reconfigure(
       metadata: MetadataProviderRegistry.create(
         providers: metadataProviders,
         enabledIds: enabledMetadata,
@@ -366,6 +455,8 @@ class AppServices extends ChangeNotifier {
         enabledIds: enabledSources,
       ),
     );
+    _registry.metadata.setPriorityOrder(_settings.metadataOrder);
+    _registry.sources.setPriorityOrder(_settings.sourceOrder);
     _repository = UnifiedRepository(
       registry: _registry,
       cache: _cache,
@@ -380,21 +471,20 @@ class AppServices extends ChangeNotifier {
   }
 
   List<MetadataProvider> _buildMetadataProviders() {
-    return [
-      Shikimori(),
-    ];
+    return _metadataProvidersOverride ?? [Shikimori()];
   }
 
   List<SourceProvider> _buildSourceProviders() {
-    return [
-      AniLibria(),
-      yani_src.Yani(),
-      Kodik(),
-      HDRezka(),
-      AnimeVost(),
-      SameBand(),
-      AnilibMe(),
-    ];
+    return _sourceProvidersOverride ??
+        [
+          AniLibria(),
+          yani_src.Yani(),
+          Kodik(),
+          HDRezka(),
+          AnimeVost(),
+          SameBand(),
+          AnilibMe(),
+        ];
   }
 
   Future<ResolvedStream?> _resolveStreamDetailed(
@@ -409,4 +499,8 @@ class AppServices extends ChangeNotifier {
     _settings.removeListener(_onSettingsChanged);
     super.dispose();
   }
+}
+
+class _UnplayableStream implements Exception {
+  const _UnplayableStream();
 }
