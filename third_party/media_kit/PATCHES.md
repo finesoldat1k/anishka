@@ -1,8 +1,8 @@
 # media_kit (vendored)
 
 это копия [`media_kit` 1.2.6](https://pub.dev/packages/media_kit) (MIT).
-пакет добавлен в репозиторий, потому что для linux нужен один патч,
-который нельзя передать через публичный `PlayerConfiguration`.
+пакет добавлен в репозиторий для исправлений linux и web,
+которые нельзя передать через публичный `PlayerConfiguration`.
 
 ## изменения
 
@@ -33,7 +33,20 @@ ytdl=no
 `ytdl` выключен, потому что приложение открывает прямые hls-ссылки
 anilibria и не использует youtube-dl.
 
+## восстановление hls на web
+
+`lib/src/player/web/player/real.dart` и `lib/src/player/web/utils/hls.dart`:
+
+- `Media.start` передаётся в `HlsOptions.startPosition` с точностью до
+  миллисекунд. раньше он учитывался только для обычного `<video src>`,
+  а hls.js при retry и смене качества начинал видео с начала.
+- активный экземпляр hls.js уничтожается при смене источника, `stop()` и
+  `dispose()`. бесконечные retry больше не оставляют старые загрузчики
+  со своими сетевыми запросами и обработчиками событий.
+
+проверка: `flutter test --platform chrome test/web_hls_playback_test.dart`.
+
 ## обновление
 
 при обновлении `media_kit` нужно скопировать новую версию пакета,
-повторить патч в `_create()` и обновить версию в `pubspec.yaml`.
+повторить патч в `_create()`, патчи web hls и обновить версию в `pubspec.yaml`.

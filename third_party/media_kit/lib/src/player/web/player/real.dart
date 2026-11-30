@@ -332,6 +332,7 @@ class WebPlayer extends PlatformPlayer {
 
       disposed = true;
 
+      _destroyHls();
       element
         ..src = ''
         ..load()
@@ -450,6 +451,7 @@ class WebPlayer extends PlatformPlayer {
       await waitForPlayerInitialization;
       await waitForVideoControllerInitializationIfAttached;
 
+      _destroyHls();
       element.innerHTML = ''.toJS;
       state = state.copyWith(track: Track());
       if (!trackController.isClosed) {
@@ -1488,8 +1490,16 @@ class WebPlayer extends PlatformPlayer {
     }
   }
 
+  Hls? _hls;
+
+  void _destroyHls() {
+    _hls?.destroy();
+    _hls = null;
+  }
+
   void _loadSource(Media media) {
     try {
+      _destroyHls();
       if (_isHLS(media.uri)) {
         void setHlsHTTPHeaders(web.XMLHttpRequest xhr, String url) {
           for (final header in media.httpHeaders!.entries) {
@@ -1497,8 +1507,11 @@ class WebPlayer extends PlatformPlayer {
           }
         }
 
-        final hls = Hls(
+        final hls = _hls = Hls(
           HlsOptions(
+            startPosition: media.start == null
+                ? -1.0
+                : media.start!.inMilliseconds / 1000.0,
             xhrSetup: media.httpHeaders != null
                 ? setHlsHTTPHeaders.toJS as XHRSetupCallback
                 : null,

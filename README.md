@@ -30,7 +30,11 @@ Targets **Windows, Linux, Android, and Web**.
 - **Player**: full-screen, HLS via `media_kit`, custom controls,
   seek/volume/speed/quality, episode picker, skip opening/ending,
   progress save, keyboard shortcuts, immersive mobile mode,
-  error/loading/completed states. A single tap toggles play/pause;
+  automatic recovery with unlimited retries and loading/completed states.
+  Direct-stream connection failures refresh expired links and resume from the last
+  playback position, with a visible loading indicator instead of error cards.
+  Retries back off from 1 to 15 seconds; stalled streams are reopened after
+  30 seconds without playback progress. A single tap toggles play/pause;
   double-tap the left or right half seeks −10/+10 seconds, and hold-drag
   horizontally for a live ±seconds preview while the progress bar follows
   the gesture. Kodik and HDRezka publish all quality buckets in one
@@ -244,7 +248,8 @@ lib/
 
 1. Fork & create a feature branch.
 2. `flutter analyze` must pass (excludes `third_party/**`).
-3. `flutter test` must pass (27 unit/widget tests).
+3. `flutter test` must pass. Web HLS recovery is additionally covered by
+   `flutter test --platform chrome test/web_hls_playback_test.dart`.
 4. Keep UI strings lowercase; use `.lc` on API titles/descriptions.
 5. PRs welcome: bug fixes, platform polish, new features.
 

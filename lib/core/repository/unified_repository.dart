@@ -1091,6 +1091,57 @@ class UnifiedRepository {
 
   // ============ stream resolution ============
 
+  /// Drop every cached quality, including the cache shared with AppServices.
+  /// Retrying an expired signed URL must run the resolver again.
+  void invalidateResolvedStreams(AnimeEpisode episode) {
+    if (!episode.canResolve) return;
+    final prefix = CacheKeys.resolvedStreamDetail(
+      episode.resolverSource!,
+      episode.resolverId!,
+      '',
+    );
+    _cache.invalidateWhere((key) => key.startsWith(prefix));
+  }
+
+  Future<AnimeSource?> refreshPlaybackSource(AnimeSource source) async {
+    final provider = _registry.getSourceProvider(source.sourceType);
+    final fresh = await provider
+        ?.getSource(source.id)
+        .timeout(const Duration(seconds: 8));
+    if (fresh == null || fresh.episodes.isEmpty) return null;
+    final sources = _buildAnimeSources(source.shikimoriAnime, [fresh]);
+    return sources.isEmpty ? null : sources.first;
+  }
+
+  /// Refresh direct CDN links without searching unrelated video providers.
+  Future<AnimeEpisode> refreshPlaybackEpisode(
+    AnimeEpisode episode, {
+    AnimeSource? source,
+    required int releaseId,
+  }) async {
+    invalidateResolvedStreams(episode);
+    if (episode.canResolve) return episode;
+    try {
+      if (source != null) {
+        final provider = _registry.getSourceProvider(source.sourceType);
+        final fresh = await provider
+            ?.getSource(source.id)
+            .timeout(const Duration(seconds: 8));
+        if (fresh != null) {
+          for (final item in fresh.episodes) {
+            if (item.ordinal == episode.ordinal) return _convertEpisode(item);
+          }
+        }
+      } else {
+        final fresh = await release(releaseId, refresh: true);
+        return fresh.episodeByOrdinal(episode.ordinal) ?? episode;
+      }
+    } catch (_) {
+      // A metadata outage must not prevent another attempt at the known URL.
+    }
+    return episode;
+  }
+
   /// Resolve an episode stream URL via the injected resolver.
   Future<String?> resolveStream(
     AnimeEpisode episode, {

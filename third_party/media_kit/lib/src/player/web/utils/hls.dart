@@ -94,6 +94,7 @@ extension on XHRSetupCallback {
 class HlsOptions {
   external factory HlsOptions({
     XHRSetupCallback? xhrSetup,
+    double? startPosition,
   });
 }
 
@@ -106,6 +107,7 @@ class Hls {
 extension ExtensionHls on Hls {
   external void loadSource(String src);
   external void attachMedia(web.HTMLVideoElement video);
+  external void destroy();
 }
 
 // --------------------------------------------------

@@ -22,12 +22,12 @@ import '../../core/storage/library_store.dart';
 import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/errors.dart';
 import '../../core/utils/format.dart';
 import '../../ui/widgets/embed_frame.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
 import 'episode_picker_sheet.dart';
+import 'playback_recovery.dart';
 
 typedef _SeekFeedbackData = ({Duration delta, Duration target});
 
@@ -50,7 +50,8 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen>
+    with WidgetsBindingObserver {
   static const _hideDelay = Duration(seconds: 3);
   static const _seekStep = Duration(seconds: 10);
 
@@ -68,8 +69,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   VoiceoverInfo? _voice;
 
   bool _loadingRelease = true;
-  String? _loadError;
-  String? _playerError;
+  late final PlaybackRecovery _recovery;
+  final _checkpoint = PlaybackCheckpoint();
+  bool _acceptPlayerEvents = false;
+  bool _shouldPlay = true;
+  bool _openingStream = false;
+  bool _backgrounded = false;
 
   bool _playing = false;
   bool _buffering = true;
@@ -91,7 +96,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   double _volume = 100;
   double _lastVolume = 80;
   double _rate = 1;
-  String? _errorDetails;
 
   /// Incremented whenever a new playback request starts. Async completions
   /// from older requests are ignored, so quickly switching episodes or
@@ -183,9 +187,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _repository = context.read<AppServices>().repository;
     _library = context.read<LibraryStore>();
     _playbackSettings = context.read<PlaybackSettingsStore>();
+    _recovery = PlaybackRecovery(
+      onRetry: () =>
+          _episode == null ? _bootstrap(refresh: true) : _retryPlayback(),
+      onChanged: () {
+        if (mounted) setState(() => _controlsVisible = true);
+      },
+    );
     if (_isMobile) {
       unawaited(
         SystemChrome.setPreferredOrientations(const [
@@ -206,6 +218,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _playbackToken++;
+    _recovery.dispose();
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
     _focusNode.dispose();
@@ -228,17 +243,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _backgrounded = true;
+      // Native Video pauses on background entry and does not auto-resume.
+      // Preserve that deliberate pause instead of treating it as a stall.
+      if (!kIsWeb && !_openingStream && !_recovery.recovering) {
+        _shouldPlay = false;
+      }
+      _recovery.suspend();
+    } else if (state == AppLifecycleState.resumed && _backgrounded) {
+      _backgrounded = false;
+      _recovery.resume();
+      _recovery.watchForProgress(
+        expected:
+            _shouldPlay && !_completed && !_isEmbedPlayback && !_loadingRelease,
+      );
+    }
+  }
+
+  Future<void> _bootstrap({bool refresh = false}) async {
+    final token = ++_playbackToken;
     setState(() {
       _loadingRelease = true;
-      _loadError = null;
     });
 
     try {
-      final provided = widget.source;
+      var provided = widget.source;
+      if (provided != null && refresh) {
+        provided =
+            await _repository.refreshPlaybackSource(provided) ?? provided;
+        if (!_isCurrentPlayback(token)) return;
+      }
       if (provided != null) {
         final release = provided.release;
-        if (!mounted) return;
+        final voice = provided.voiceover;
+        if (!_isCurrentPlayback(token)) return;
         _library.syncSnapshot(release);
 
         AnimeEpisode? episode;
@@ -252,11 +294,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (episode == null) {
           setState(() {
             _release = release;
-            _loadingRelease = false;
-            _loadError = release.episodes.isEmpty
-                ? 'у этого источника пока нет серий.'
-                : 'у этого источника пока нет доступных видео.';
           });
+          _recovery.schedule();
           return;
         }
 
@@ -265,17 +304,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() {
           _release = release;
           _episode = episode;
-          _voice = provided.voiceover;
+          _voice = voice;
           _quality = quality.isEmpty ? 'auto' : quality;
           _loadingRelease = false;
-          _loadError = null;
         });
-        await _startPlayback(episode, provided.voiceover, quality: quality);
+        await _startPlayback(episode, voice, quality: quality, retry: refresh);
         return;
       }
 
-      final release = await _repository.release(widget.releaseId);
-      if (!mounted) return;
+      final release = await _repository.release(
+        widget.releaseId,
+        refresh: refresh,
+      );
+      if (!_isCurrentPlayback(token)) return;
       _library.syncSnapshot(release);
 
       AnimeEpisode? episode;
@@ -297,11 +338,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (episode == null) {
         setState(() {
           _release = release;
-          _loadingRelease = false;
-          _loadError = release.episodes.isEmpty
-              ? 'у этого релиза пока нет серий.'
-              : 'у этого релиза пока нет доступных источников видео.';
         });
+        _recovery.schedule();
         return;
       }
 
@@ -318,16 +356,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _voice = voice;
         _quality = quality.isEmpty ? 'auto' : quality;
         _loadingRelease = false;
-        _loadError = null;
       });
 
-      await _startPlayback(episode, voice, quality: quality);
+      await _startPlayback(episode, voice, quality: quality, retry: refresh);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loadingRelease = false;
-        _loadError = userMessage(error);
-      });
+      if (!_isCurrentPlayback(token)) return;
+      _recoverPlayback(error);
     }
   }
 
@@ -392,28 +426,51 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     _subscriptions.add(
       stream.position.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
+        final previous = _checkpoint.position;
+        if (!_checkpoint.update(value)) return;
         if (_dragPosition.value == null) _position.value = value;
+        if (value > previous && _shouldPlay) {
+          final wasRecovering = _recovery.recovering;
+          _recovery.progressed();
+          _recovery.watchForProgress(expected: true);
+          if (_openingStream || _buffering) {
+            setState(() {
+              _openingStream = false;
+              _buffering = false;
+            });
+            _scheduleHide();
+          } else if (wasRecovering) {
+            _scheduleHide();
+          }
+        }
       }),
     );
 
     _subscriptions.add(
       stream.duration.listen((value) {
-        if (!mounted || value <= Duration.zero) return;
+        if (!mounted || !_acceptPlayerEvents || value <= Duration.zero) return;
         _duration.value = value;
+        if (!_shouldPlay) {
+          _recovery.progressed();
+          setState(() {
+            _openingStream = false;
+            _buffering = false;
+          });
+        }
       }),
     );
 
     _subscriptions.add(
       stream.buffer.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         _buffer.value = value;
       }),
     );
 
     _subscriptions.add(
       stream.playing.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         setState(() {
           _playing = value;
           if (!value) _controlsVisible = true;
@@ -428,19 +485,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     _subscriptions.add(
       stream.buffering.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         setState(() => _buffering = value);
       }),
     );
 
     _subscriptions.add(
       stream.completed.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
+        if (value &&
+            _totalDuration > Duration.zero &&
+            _checkpoint.position + const Duration(seconds: 3) <
+                _totalDuration) {
+          _recoverPlayback('stream ended before the episode finished');
+          return;
+        }
         setState(() {
           _completed = value;
           if (value) _controlsVisible = true;
         });
-        if (value) _hideTimer?.cancel();
+        if (value) {
+          _shouldPlay = false;
+          _recovery.reset();
+          _hideTimer?.cancel();
+        }
       }),
     );
 
@@ -460,14 +528,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     _subscriptions.add(
       stream.error.listen((value) {
-        if (!mounted) return;
+        if (!mounted || !_acceptPlayerEvents) return;
         final message = value.trim();
         if (message.isEmpty) return;
-        setState(() {
-          _playerError = 'не удалось воспроизвести серию.';
-          _errorDetails = message;
-          _buffering = false;
-        });
+        _recoverPlayback(message);
       }),
     );
   }
@@ -477,8 +541,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
     VoiceoverInfo voice, {
     String? quality,
     bool autoplay = true,
+    Duration position = Duration.zero,
+    bool retry = false,
   }) async {
     final token = ++_playbackToken;
+    if (!retry) _recovery.reset();
+    _recovery.watchForProgress(expected: false);
+    _acceptPlayerEvents = false;
+    _shouldPlay = autoplay;
+    final knownDuration = _episode?.id == episode.id
+        ? _totalDuration
+        : Duration.zero;
+    _checkpoint.restore(position);
+    _position.value = _checkpoint.position;
+    _buffer.value = Duration.zero;
+    _dragPosition.value = null;
+    _duration.value = knownDuration > Duration.zero
+        ? knownDuration
+        : episode.duration ?? Duration.zero;
+    setState(() {
+      _episode = episode;
+      _voice = voice;
+      _embedFallback = false;
+      _completed = false;
+      _playing = false;
+      _buffering = true;
+      _openingStream = true;
+    });
 
     if (_preferEmbed(episode)) {
       await _startEmbed(episode, voice, token: token);
@@ -487,11 +576,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final qualities = _qualityOptions(episode);
     if (qualities.isEmpty) {
-      setState(() {
-        _playerError = 'у этой серии нет доступного источника видео.';
-        _errorDetails = null;
-        _buffering = false;
-      });
+      _recoverPlayback('no playable stream yet');
       return;
     }
 
@@ -507,91 +592,80 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final resolved = qualities.contains(desired)
         ? desired
         : (desired != 'auto' && episode.canResolve ? desired : qualities.first);
-
-    ResolvedStream? stream;
-    String actualQuality = resolved;
-    final direct = episode.hlsForQuality(resolved);
-    if (direct != null && direct.isNotEmpty) {
-      stream = ResolvedStream(
-        url: direct,
-        headers: episode.streamHeaders,
-        kind: StreamKind.fromUrl(direct),
-      );
-    } else {
-      stream = _resolvedStreams[_streamKey(episode, resolved)];
-    }
-
-    if (stream == null) {
-      setState(() {
-        _episode = episode;
-        _voice = voice;
-        _quality = resolved;
-        _embedFallback = false;
-        _completed = false;
-        _playerError = null;
-        _errorDetails = null;
-        _buffering = true;
-      });
-      if (!episode.canResolve) {
-        if (_canEmbed(episode)) {
-          await _startEmbed(episode, voice, token: token);
-          return;
-        }
-        setState(() {
-          _playerError = 'у этой серии нет доступного источника видео.';
-          _errorDetails = null;
-          _buffering = false;
-        });
-        return;
-      }
-      stream = await _repository.resolveStreamDetailed(
-        episode,
-        quality: resolved,
-      );
-      if (!_isCurrentPlayback(token)) return;
-      if (stream == null || !stream.isPlayable) {
-        // Resolution failed: keep playback in-app via the embed player when
-        // the platform supports it.
-        if (_canEmbed(episode)) {
-          await _startEmbed(episode, voice, token: token);
-          return;
-        }
-        setState(() {
-          _playerError = 'не удалось получить ссылку на видео.';
-          _errorDetails = 'источник ${episode.resolverSource} не ответил.';
-          _buffering = false;
-        });
-        return;
-      }
-    }
-
-    _rememberResolvedStream(episode, stream);
-    actualQuality = stream.quality ?? resolved;
-
-    if (!_isCurrentPlayback(token)) return;
-
-    setState(() {
-      _episode = episode;
-      _voice = voice;
-      _quality = actualQuality;
-      _embedFallback = false;
-      _completed = false;
-      _playerError = null;
-      _errorDetails = null;
-      _buffering = true;
-    });
-    _position.value = Duration.zero;
-    _buffer.value = Duration.zero;
-    _dragPosition.value = null;
-    _duration.value = episode.duration ?? Duration.zero;
+    setState(() => _quality = resolved);
 
     try {
-      final player = _ensurePlayer();
-      await player.open(
-        Media(stream.url, httpHeaders: stream.headers),
-        play: autoplay,
-      );
+      // Stop the previous episode while a new URL is being resolved.
+      await _player?.pause();
       if (!_isCurrentPlayback(token)) return;
+      ResolvedStream? stream;
+      String actualQuality = resolved;
+      final direct = episode.hlsForQuality(resolved);
+      if (direct != null && direct.isNotEmpty) {
+        stream = ResolvedStream(
+          url: direct,
+          headers: episode.streamHeaders,
+          kind: StreamKind.fromUrl(direct),
+        );
+      } else {
+        stream = _resolvedStreams[_streamKey(episode, resolved)];
+      }
+
+      if (stream == null) {
+        if (!episode.canResolve) {
+          if (_canEmbed(episode)) {
+            await _startEmbed(episode, voice, token: token);
+            return;
+          }
+          _recoverPlayback('no playable stream yet');
+          return;
+        }
+        stream = await _repository.resolveStreamDetailed(
+          episode,
+          quality: resolved,
+        );
+        if (!_isCurrentPlayback(token)) return;
+        if (stream == null || !stream.isPlayable) {
+          // Keep the direct path so a temporary outage does not switch to a
+          // provider iframe which cannot restore our playback timestamp.
+          _recoverPlayback('stream resolver did not return a playable URL');
+          return;
+        }
+      }
+
+      _rememberResolvedStream(episode, stream);
+      actualQuality = stream.quality ?? resolved;
+
+      if (!_isCurrentPlayback(token)) return;
+
+      if (_backgrounded) {
+        _recovery.schedule();
+        return;
+      }
+      setState(() {
+        _quality = actualQuality;
+      });
+
+      final player = _ensurePlayer();
+      final resumePosition = _checkpoint.position;
+      _acceptPlayerEvents = true;
+      await player
+          .open(
+            Media(
+              stream.url,
+              httpHeaders: stream.headers,
+              start: resumePosition > Duration.zero ? resumePosition : null,
+            ),
+            play: _shouldPlay,
+          )
+          .timeout(const Duration(seconds: 30));
+      if (!_isCurrentPlayback(token)) return;
+      if (_backgrounded) {
+        await player.pause();
+        _recovery.schedule();
+        return;
+      }
+      _recovery.watchForProgress(expected: _shouldPlay);
       _library.saveProgress(
         releaseId: widget.releaseId,
         episode: episode.ordinal,
@@ -601,12 +675,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _focusNode.requestFocus();
     } catch (error) {
       if (!_isCurrentPlayback(token)) return;
-      setState(() {
-        _playerError = 'не удалось включить серию.';
-        _errorDetails = error.toString();
-        _buffering = false;
-      });
+      _recoverPlayback(error);
     }
+  }
+
+  void _recoverPlayback(Object error) {
+    if (!mounted || _isEmbedPlayback || _completed) return;
+    assert(() {
+      debugPrint('Playback interrupted: $error');
+      return true;
+    }());
+    _acceptPlayerEvents = false;
+    _hideTimer?.cancel();
+    setState(() {
+      _buffering = true;
+      _playing = false;
+      _controlsVisible = true;
+    });
+    _recovery.schedule();
   }
 
   /// Keep playback in-app using the provider's embedded player.
@@ -616,6 +702,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     int? token,
   }) async {
     token ??= ++_playbackToken;
+    _recovery.reset();
+    _acceptPlayerEvents = false;
     final player = _player;
     if (player != null) {
       try {
@@ -629,9 +717,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _episode = episode;
       _voice = voice;
       _embedFallback = true;
-      _playerError = null;
-      _errorDetails = null;
       _buffering = false;
+      _openingStream = false;
       _completed = false;
       _playing = false;
       _controlsVisible = true;
@@ -743,76 +830,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _switchQuality(String quality) async {
     if (_isEmbedPlayback) return;
     final episode = _episode;
-    if (episode == null || quality == _quality) return;
-    final token = ++_playbackToken;
+    final voice = _voice;
+    if (episode == null || voice == null || quality == _quality) return;
     final position = _dragPosition.value ?? _position.value;
-    final wasPlaying = _playing;
-
-    ResolvedStream? stream;
-    final direct = episode.hlsForQuality(quality);
-    if (direct != null && direct.isNotEmpty) {
-      stream = ResolvedStream(
-        url: direct,
-        headers: episode.streamHeaders,
-        kind: StreamKind.fromUrl(direct),
-      );
-    } else {
-      stream = _resolvedStreams[_streamKey(episode, quality)];
-    }
-
-    if (stream == null) {
-      if (!episode.canResolve) return;
-      stream = await _repository.resolveStreamDetailed(
-        episode,
-        quality: quality,
-      );
-      if (!_isCurrentPlayback(token)) return;
-      if (stream == null || !stream.isPlayable) {
-        setState(() {
-          _playerError = 'не удалось переключить качество.';
-          _errorDetails = 'источник ${episode.resolverSource} не ответил.';
-        });
-        return;
-      }
-    }
-
-    _rememberResolvedStream(episode, stream);
-    final actualQuality = stream.quality ?? quality;
-
-    if (!_isCurrentPlayback(token)) return;
-    setState(() {
-      _quality = actualQuality;
-      _playerError = null;
-      _errorDetails = null;
-    });
-
-    try {
-      final player = _ensurePlayer();
-      await player.open(
-        Media(
-          stream.url,
-          httpHeaders: stream.headers,
-          start: position > Duration.zero ? position : null,
-        ),
-        play: wasPlaying,
-      );
-      if (!_isCurrentPlayback(token)) return;
-      // `open` resets the position stream while the new quality is loading.
-      // Keep the displayed time at the old position until mpv reports the
-      // resumed playback position; `Media.start` makes playback itself resume
-      // there even before the file is fully loaded.
-      if (position > Duration.zero) {
-        _position.value = position;
-        _dragPosition.value = null;
-      }
-      _focusNode.requestFocus();
-    } catch (error) {
-      if (!_isCurrentPlayback(token)) return;
-      setState(() {
-        _playerError = 'не удалось переключить качество.';
-        _errorDetails = error.toString();
-      });
-    }
+    await _startPlayback(
+      episode,
+      voice,
+      quality: quality,
+      position: position,
+      autoplay: _shouldPlay,
+    );
   }
 
   Future<void> _retryPlayback() async {
@@ -820,45 +847,89 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final episode = _episode;
     final voice = _voice;
     if (episode == null || voice == null) return;
+    final token = ++_playbackToken;
+    _acceptPlayerEvents = false;
     _resolvedStreams.removeWhere((key, _) => key.startsWith('${episode.id}::'));
+    final fresh = await _repository.refreshPlaybackEpisode(
+      episode,
+      source: widget.source,
+      releaseId: widget.releaseId,
+    );
+    if (!_isCurrentPlayback(token)) return;
+    final position = _dragPosition.value ?? _checkpoint.position;
     _embedFallback = false;
-    await _startPlayback(episode, voice, quality: _quality);
+    if (_release != null) {
+      _release = _release!.copyWith(
+        episodes: [
+          for (final item in _release!.episodes)
+            if (item.ordinal == episode.ordinal) fresh else item,
+        ],
+      );
+    }
+    await _startPlayback(
+      fresh,
+      voice,
+      quality: _quality,
+      position: position,
+      autoplay: _shouldPlay,
+      retry: true,
+    );
   }
 
   Future<void> _togglePlay() async {
     if (_isEmbedPlayback) return;
-    final player = _player;
-    if (player == null) {
-      await _retryPlayback();
-      return;
+    try {
+      if (_recovery.recovering || _openingStream) {
+        _shouldPlay = !_shouldPlay;
+        _recovery.watchForProgress(expected: _shouldPlay);
+        if (_acceptPlayerEvents) {
+          if (_shouldPlay) {
+            await _player?.play();
+          } else {
+            await _player?.pause();
+          }
+        }
+        if (mounted) setState(() {});
+        _revealControls();
+        return;
+      }
+      final player = _player;
+      if (player == null) {
+        await _retryPlayback();
+        return;
+      }
+      if (_completed) {
+        await _replay();
+        return;
+      }
+      if (_playing) {
+        _shouldPlay = false;
+        _recovery.watchForProgress(expected: false);
+        await player.pause();
+      } else {
+        _shouldPlay = true;
+        _recovery.watchForProgress(expected: true);
+        await player.play();
+      }
+      _revealControls();
+    } catch (error) {
+      _recoverPlayback(error);
     }
-    if (_playerError != null) {
-      await _retryPlayback();
-      return;
-    }
-    if (_completed) {
-      await _replay();
-      return;
-    }
-    if (_playing) {
-      await player.pause();
-    } else {
-      await player.play();
-    }
-    _revealControls();
   }
 
   Future<void> _replay() async {
     final player = _player;
     if (player == null) return;
-    await player.seek(Duration.zero);
-    await player.play();
-    if (!mounted) return;
-    setState(() {
-      _completed = false;
-      _playerError = null;
-    });
-    _revealControls();
+    _shouldPlay = true;
+    _recovery.reset();
+    setState(() => _completed = false);
+    try {
+      await _seekTo(Duration.zero);
+      await player.play();
+      _revealControls();
+    } catch (error) {
+      _recoverPlayback(error);
+    }
   }
 
   Duration _clampSeekTarget(Duration target) {
@@ -875,8 +946,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final player = _player;
     if (player == null) return;
     final resolved = _clampSeekTarget(target);
+    _checkpoint.restore(resolved);
     _position.value = resolved;
-    await player.seek(resolved);
+    if (!_acceptPlayerEvents) return;
+    try {
+      await player.seek(resolved);
+      _recovery.watchForProgress(expected: _shouldPlay);
+    } catch (error) {
+      _recoverPlayback(error);
+    }
   }
 
   Future<void> _seekRelative(Duration delta) async {
@@ -911,7 +989,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _handleDoubleTap() {
-    if (_player == null || _playerError != null) return;
+    if (_player == null) return;
     final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
     final leftSide = (_doubleTapPosition?.dx ?? width) < width / 2;
     final delta = leftSide ? -_seekStep : _seekStep;
@@ -923,7 +1001,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _handleSeekDragStart(DragStartDetails details) {
-    if (_player == null || _playerError != null) return;
+    if (_player == null) return;
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
     _seekGestureStart = _position.value;
@@ -1001,7 +1079,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _focusNode.requestFocus();
     if (selected == null) return;
     if (selected.ordinal == _episode?.ordinal) {
-      if (_playerError != null) await _retryPlayback();
       return;
     }
     await _startPlayback(selected, voice);
@@ -1078,7 +1155,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _scheduleHide() {
     _hideTimer?.cancel();
-    if (!_playing || _completed || _playerError != null) return;
+    if (!_playing ||
+        _completed ||
+        _buffering ||
+        _openingStream ||
+        _recovery.recovering) {
+      return;
+    }
     _hideTimer = Timer(_hideDelay, () {
       if (!mounted) return;
       if (!_playing) return;
@@ -1086,22 +1169,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
-  Future<void> _openExternal() async {
-    final url = _episode?.embedUrl;
-    if (url == null || url.isEmpty) return;
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('не удалось открыть внешний плеер')),
-      );
-    }
-  }
-
   void _goBack() {
+    _playbackToken++;
+    _acceptPlayerEvents = false;
+    _recovery.reset();
     final episode = _episode;
     if (episode != null) {
       _library.saveProgress(
@@ -1116,6 +1187,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else {
       final shikimoriId = widget.source?.shikimoriAnime.id ?? 0;
       context.go(shikimoriId > 0 ? '/anime/shikimori/$shikimoriId' : '/');
+    }
+  }
+
+  Future<void> _openExternal() async {
+    final url = _episode?.embedUrl;
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (error) {
+      // Keep the in-app retry running if no external browser is available.
+      assert(() {
+        debugPrint('External player unavailable: $error');
+        return true;
+      }());
     }
   }
 
@@ -1213,7 +1300,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 640;
 
-    if (_isEmbedPlayback && !_loadingRelease && _loadError == null) {
+    if (_isEmbedPlayback && !_loadingRelease) {
       final embedEpisode = episode!;
       return _EmbedPlayerScaffold(
         title: release?.displayTitle ?? '',
@@ -1241,51 +1328,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
             fit: StackFit.expand,
             children: [
               const ColoredBox(color: Colors.black),
-              // On web the video is an HTML element that paints above the
-              // Flutter canvas. Removing it while an error/loading overlay is
-              // visible keeps the card clickable instead of hiding it behind
-              // the video surface.
-              if (controller != null &&
-                  !_loadingRelease &&
-                  _loadError == null &&
-                  _playerError == null)
+              if (controller != null && !_loadingRelease)
                 Center(child: VideoSurface(controller: controller)),
-              // Overlays are placed after the video surface and the error card
-              // is the last child, so it wins hit-testing above the controls.
-              // The video element itself is removed while an error is visible:
-              // HTML platform views paint above Flutter widgets on web.
               if (_loadingRelease)
                 _PlayerLoading(onBack: _goBack)
-              else if (_loadError != null)
-                _PlayerLoadError(
-                  message: _loadError!,
-                  onRetry: () => unawaited(_bootstrap()),
-                  onBack: _goBack,
-                )
               else ...[
-                if (_playerError == null)
-                  Positioned.fill(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapDown: _handleSurfaceTapDown,
-                          onTap: _handleSurfaceTap,
-                          onDoubleTapDown: (details) =>
-                              _doubleTapPosition = details.localPosition,
-                          onDoubleTap: _handleDoubleTap,
-                          onHorizontalDragStart: _handleSeekDragStart,
-                          onHorizontalDragUpdate: (details) =>
-                              _handleSeekDragUpdate(
-                                details,
-                                constraints.maxWidth,
-                              ),
-                          onHorizontalDragEnd: _handleSeekDragEnd,
-                          onHorizontalDragCancel: _handleSeekDragCancel,
-                        );
-                      },
-                    ),
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: _handleSurfaceTapDown,
+                        onTap: _handleSurfaceTap,
+                        onDoubleTapDown: (details) =>
+                            _doubleTapPosition = details.localPosition,
+                        onDoubleTap: _handleDoubleTap,
+                        onHorizontalDragStart: _handleSeekDragStart,
+                        onHorizontalDragUpdate: (details) =>
+                            _handleSeekDragUpdate(
+                              details,
+                              constraints.maxWidth,
+                            ),
+                        onHorizontalDragEnd: _handleSeekDragEnd,
+                        onHorizontalDragCancel: _handleSeekDragCancel,
+                      );
+                    },
                   ),
+                ),
                 _TopBar(
                   visible: _controlsVisible,
                   compact: compact,
@@ -1305,7 +1374,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _BottomBar(
                   visible: _controlsVisible,
                   compact: compact,
-                  playing: _playing,
+                  playing: _openingStream || _recovery.recovering
+                      ? _shouldPlay
+                      : _playing,
                   hasPrevious: _previousEpisode != null,
                   hasNext: _nextEpisode != null,
                   muted: _muted,
@@ -1351,34 +1422,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
                 _CenterOverlay(
                   playing: _playing,
-                  buffering: _buffering,
+                  buffering:
+                      _buffering || _openingStream || _recovery.recovering,
+                  recovering: _recovery.recovering,
                   completed: _completed,
-                  error: _playerError,
-                  errorDetails: _errorDetails,
                   controlsVisible: _controlsVisible,
                   onPlay: _togglePlay,
                   onReplay: _replay,
-                  onRetry: _retryPlayback,
-                  onExternal:
-                      !EmbedFrame.isEmbedSupported &&
-                          episode?.embedUrl?.isNotEmpty == true
-                      ? () => unawaited(_openExternal())
-                      : null,
                   onNext: _nextEpisode == null
                       ? null
                       : () => unawaited(_playEpisode(_nextEpisode!)),
-                  onPickEpisode: _openEpisodePicker,
                   nextLabel: _nextEpisode == null
                       ? null
                       : 'серия ${_nextEpisode!.ordinal}',
-                  onSettings: () => unawaited(_openPlaybackSettings()),
-                  onEmbed:
-                      !_isEmbedPlayback &&
-                          episode != null &&
-                          _voice != null &&
-                          _canEmbed(episode)
-                      ? () => unawaited(_startEmbed(episode, _voice!))
+                  onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
+                      ? () {
+                          if (_canEmbed(episode!) && _voice != null) {
+                            unawaited(_startEmbed(episode, _voice!));
+                          } else {
+                            unawaited(_openExternal());
+                          }
+                        }
                       : null,
+                  alternativePlayerLabel: EmbedFrame.isEmbedSupported
+                      ? 'встроенный плеер'
+                      : 'открыть в браузере',
                 ),
                 _SeekFeedback(feedback: _seekFeedback),
               ],
@@ -2550,87 +2618,31 @@ class _CenterOverlay extends StatelessWidget {
   const _CenterOverlay({
     required this.playing,
     required this.buffering,
+    required this.recovering,
     required this.completed,
-    required this.error,
-    required this.errorDetails,
     required this.controlsVisible,
     required this.onPlay,
     required this.onReplay,
-    required this.onRetry,
     required this.onNext,
-    required this.onPickEpisode,
     required this.nextLabel,
-    required this.onSettings,
-    required this.onEmbed,
-    this.onExternal,
+    required this.onAlternativePlayer,
+    required this.alternativePlayerLabel,
   });
 
   final bool playing;
   final bool buffering;
+  final bool recovering;
   final bool completed;
-  final String? error;
-  final String? errorDetails;
   final bool controlsVisible;
   final Future<void> Function() onPlay;
   final Future<void> Function() onReplay;
-  final Future<void> Function() onRetry;
   final VoidCallback? onNext;
-  final VoidCallback onPickEpisode;
   final String? nextLabel;
-  final VoidCallback onSettings;
-  final VoidCallback? onEmbed;
-  final VoidCallback? onExternal;
+  final VoidCallback? onAlternativePlayer;
+  final String alternativePlayerLabel;
 
   @override
   Widget build(BuildContext context) {
-    if (error != null) {
-      return _CenterCard(
-        icon: AppIcons.warningCircle,
-        title: error!,
-        message: errorDetails == null
-            ? 'проверьте соединение и попробуйте ещё раз.'
-            : lc(errorDetails).split('\n').first,
-        actions: [
-          GradientButton(
-            label: 'попробовать снова',
-            icon: AppIcons.arrowClockwise,
-            onTap: () => unawaited(onRetry()),
-            height: 44,
-          ),
-          GradientButton(
-            label: 'выбрать серию',
-            icon: AppIcons.filmStrip,
-            ghost: true,
-            onTap: onPickEpisode,
-            height: 44,
-          ),
-          GradientButton(
-            label: 'настройки видео',
-            icon: AppIcons.speedometer,
-            ghost: true,
-            onTap: onSettings,
-            height: 44,
-          ),
-          if (onEmbed != null)
-            GradientButton(
-              label: 'встроенный плеер',
-              icon: AppIcons.playCircle,
-              ghost: true,
-              onTap: onEmbed!,
-              height: 44,
-            ),
-          if (onExternal != null)
-            GradientButton(
-              label: 'открыть в браузере',
-              icon: AppIcons.arrowSquareOut,
-              ghost: true,
-              onTap: onExternal!,
-              height: 44,
-            ),
-        ],
-      );
-    }
-
     if (completed) {
       return _CenterCard(
         icon: AppIcons.checkCircle,
@@ -2655,8 +2667,29 @@ class _CenterOverlay extends StatelessWidget {
       );
     }
 
-    if (buffering && !playing) {
-      return const Center(child: _BufferingBadge());
+    if (buffering) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IgnorePointer(
+              child: _BufferingBadge(
+                label: recovering ? 'восстанавливаем видео' : 'загружаем видео',
+              ),
+            ),
+            if (recovering && onAlternativePlayer != null) ...[
+              const SizedBox(height: 12),
+              GradientButton(
+                label: alternativePlayerLabel,
+                icon: AppIcons.playCircle,
+                ghost: true,
+                onTap: onAlternativePlayer,
+                height: 40,
+              ),
+            ],
+          ],
+        ),
+      );
     }
 
     if (!playing) {
@@ -2679,7 +2712,9 @@ class _CenterOverlay extends StatelessWidget {
 }
 
 class _BufferingBadge extends StatelessWidget {
-  const _BufferingBadge();
+  const _BufferingBadge({required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -2690,10 +2725,10 @@ class _BufferingBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
+          const SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(
@@ -2701,10 +2736,10 @@ class _BufferingBadge extends StatelessWidget {
               color: AppColors.accentBright,
             ),
           ),
-          SizedBox(width: 11),
+          const SizedBox(width: 11),
           Text(
-            'буферизация',
-            style: TextStyle(
+            label,
+            style: const TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 12,
               color: AppColors.textSoft,
@@ -2839,66 +2874,6 @@ class _PlayerLoading extends StatelessWidget {
                     letterSpacing: -0.2,
                     color: AppColors.textSoft.withValues(alpha: 0.9),
                   ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 16,
-            top: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _IconButton(
-                  icon: AppIcons.arrowLeft,
-                  tooltip: 'назад',
-                  onTap: onBack,
-                  subtle: true,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlayerLoadError extends StatelessWidget {
-  const _PlayerLoadError({
-    required this.message,
-    required this.onRetry,
-    required this.onBack,
-  });
-
-  final String message;
-  final VoidCallback onRetry;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.background,
-      child: Stack(
-        children: [
-          Center(
-            child: _CenterCard(
-              icon: AppIcons.cloudSlash,
-              title: 'не удалось открыть серию',
-              message: message,
-              actions: [
-                GradientButton(
-                  label: 'попробовать снова',
-                  icon: AppIcons.arrowClockwise,
-                  onTap: onRetry,
-                  height: 44,
-                ),
-                GradientButton(
-                  label: 'назад',
-                  icon: AppIcons.arrowLeft,
-                  ghost: true,
-                  onTap: onBack,
-                  height: 44,
                 ),
               ],
             ),
