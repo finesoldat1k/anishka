@@ -1,7 +1,7 @@
 # Maintainer: finesoldat1k <https://github.com/finesoldat1k>
 pkgname=anishka-git
 pkgver=1.0.0.r24.gc8b8cbd
-pkgrel=1
+pkgrel=2
 pkgdesc='Anime client with multiple streaming sources and a built-in player'
 arch=('x86_64')
 url='https://github.com/finesoldat1k/anishka'
@@ -13,7 +13,7 @@ conflicts=('anishka')
 options=('!strip' '!debug')
 source=(
   'anishka::git+https://github.com/finesoldat1k/anishka.git#branch=main'
-  'flutter-sdk::git+https://github.com/flutter/flutter.git#tag=3.50.0'
+  'flutter-sdk::git+https://github.com/flutter/flutter.git#tag=3.50.1'
 )
 sha256sums=('SKIP' 'SKIP')
 

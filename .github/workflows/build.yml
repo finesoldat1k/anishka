@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: 3.50.0
+  # 3.50.1 fixes shifted Linux shader compositing (flutter/flutter#195885).
+  FLUTTER_VERSION: 3.50.1
   FLUTTER_CHANNEL: stable
 
 jobs:
@@ -118,6 +119,9 @@ jobs:
 
       - name: Check the packaged application starts
         run: xvfb-run -a python3 tool/check_linux_bundle.py build/dist/anishka-linux-x86_64.AppImage
+
+      - name: Check shader compositing without framebuffer blit
+        run: xvfb-run -a python3 tool/check_linux_bundle.py --force-shader build/dist/anishka-linux-x86_64.AppImage
 
       - uses: actions/upload-artifact@v4
         with:

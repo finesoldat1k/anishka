@@ -10,7 +10,7 @@
 Без регистрации, с локальной библиотекой и спокойным тёмным интерфейсом.
 
 [![build](https://github.com/finesoldat1k/anishka/actions/workflows/build.yml/badge.svg)](https://github.com/finesoldat1k/anishka/actions/workflows/build.yml)
-[![Flutter](https://img.shields.io/badge/Flutter-3.50+-a78bfa?style=flat-square&logo=flutter&logoColor=white&labelColor=17131f)](https://flutter.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-3.50.1+-a78bfa?style=flat-square&logo=flutter&logoColor=white&labelColor=17131f)](https://flutter.dev)
 [![Platforms](https://img.shields.io/badge/Android_·_Linux_·_Windows_·_Web-17131f?style=flat-square)](#платформы)
 [![License: MIT](https://img.shields.io/badge/license-MIT-a78bfa?style=flat-square&labelColor=17131f)](LICENSE)
 
@@ -109,7 +109,10 @@ makepkg -si
 
 ## Запуск
 
-Нужны **Flutter 3.50+** и **Dart 3.14+**. В CI закреплён Flutter 3.50.0.
+Нужны **Flutter 3.50.1+** и **Dart 3.14+**. В CI закреплён Flutter 3.50.1.
+Версия 3.50.0 содержит [ошибку Linux-отрисовки](https://github.com/flutter/flutter/issues/195885):
+на NVIDIA и других GPU без доступного framebuffer blit содержимое смещается
+и видно только в четверти окна. Для исправления нужна пересборка на 3.50.1+.
 Для Android установите Android SDK/NDK, для Linux — инструменты сборки GTK и `libmpv`.
 
 ```bash

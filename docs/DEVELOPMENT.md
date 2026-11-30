@@ -2,8 +2,14 @@
 
 ## Окружение
 
-Проект использует Flutter 3.50+ и Dart 3.14+. Версия Flutter в CI — 3.50.0;
-ограничение Dart находится в `pubspec.yaml`. Поддерживаются Android, Linux, Windows и Web.
+Проект использует Flutter 3.50.1+ и Dart 3.14+. Версия Flutter в CI — 3.50.1;
+ограничения SDK находятся в `pubspec.yaml`. Поддерживаются Android, Linux, Windows и Web.
+Flutter 3.50.1 включает исправление [flutter/flutter#195885](https://github.com/flutter/flutter/issues/195885):
+шейдерный композитор Linux в 3.50.0 смещал слой на половину окна, когда
+`glBlitFramebuffer` недоступен (в том числе NVIDIA). Это зависит от GPU и пути
+отрисовки, поэтому может проявляться в Hyprland при нормальной работе в niri.
+Обновление Flutter на машине пользователя не меняет уже собранный бинарник:
+необходимо пересобрать приложение с исправленной библиотекой движка.
 
 ```bash
 flutter pub get
@@ -168,8 +174,12 @@ Web загружается отдельным артефактом как кат
 file, desktop-file-utils, librsvg2 и gobject-introspection development files.
 GTK plugin рассчитан на классические загрузчики gdk-pixbuf из этого окружения;
 для сборки пакета на Arch с новым glycin используйте PKGBUILD. После упаковки
-CI запускает AppImage под Xvfb и проверяет появление окна через
-`tool/check_linux_bundle.py`.
+CI запускает AppImage под Xvfb и проверяет появление окна и заполнение всех
+четырёх четвертей через `tool/check_linux_bundle.py`. Второй запуск с
+`--force-shader` подменяет только строку GL vendor в libepoxy для выбора
+шейдерного композитора, который был сломан в Flutter 3.50.0. Вызовы GL выполняет
+Mesa; физическую видеокарту NVIDIA этот тест не эмулирует. Тестовая библиотека
+не включается в AppImage.
 
 На Windows после `flutter build windows --release` выполните
 `./tool/package_windows.ps1` в PowerShell с установленным Inno Setup 6.
@@ -183,7 +193,7 @@ Flutter и media_kit требуют динамические библиотек�
 ### Arch Linux / AUR
 
 Корневые `PKGBUILD` и `.SRCINFO` описывают `anishka-git`. `makepkg -si` получает
-актуальную ветку `main` приложения и Flutter из тега 3.50.0. SDK, pub-cache и
+актуальную ветку `main` приложения и Flutter из тега 3.50.1. SDK, pub-cache и
 зависимости Dart загружаются в `src/`; установленный системный Flutter не нужен.
 В `prepare()` загружаются зависимости, в `build()` выполняется release-сборка,
 в `package()` файлы устанавливаются в `/usr/lib/anishka`, команда — в `/usr/bin`,
