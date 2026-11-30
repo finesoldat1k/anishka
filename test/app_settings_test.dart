@@ -59,6 +59,38 @@ void main() {
   );
 
   test(
+    'adding Sibnet preserves disabled providers and saved ordering',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'enabled_source_providers': ['anilibria', 'yani'],
+        'enabled_source_providers_version': 2,
+        'anishka.sources.video.order.v1': ['yani', 'anilibria'],
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final services = AppServices(prefs: prefs);
+      addTearDown(services.dispose);
+      expect(services.enabledSources.map((provider) => provider.id), [
+        'yani',
+        'anilibria',
+        'sibnet',
+      ]);
+      expect(services.isSourceEnabled('kodik'), isFalse);
+      expect(services.isSourceEnabled('hdrezka'), isFalse);
+      expect(prefs.getInt('enabled_source_providers_version'), 3);
+    },
+  );
+
+  test('adding Sibnet respects a fully disabled source list', () async {
+    SharedPreferences.setMockInitialValues({
+      'enabled_source_providers': <String>[],
+      'enabled_source_providers_version': 2,
+    });
+    final services = AppServices(prefs: await SharedPreferences.getInstance());
+    addTearDown(services.dispose);
+    expect(services.enabledSources, isEmpty);
+  });
+
+  test(
     'provider priority survives toggles and a new app services instance',
     () async {
       final prefs = await SharedPreferences.getInstance();

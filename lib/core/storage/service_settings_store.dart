@@ -17,13 +17,10 @@ class ServiceSettingsStore extends ChangeNotifier {
   static const _sourceOrderKey = 'anishka.sources.video.order.v1';
 
   /// Bump when the set of source providers changes.
-  static const _sourcesVersion = 2;
+  static const _sourcesVersion = 3;
 
   /// Providers that no longer exist; dropped from saved settings on upgrade.
   static const _removedSources = <String>{'anidub', 'yummyanime'};
-
-  /// Providers added after v1; enabled for existing users on upgrade.
-  static const _addedSources = <String>{'kodik', 'hdrezka'};
 
   /// Default enabled providers (all by default).
   static const defaultMetadata = <String>{'shikimori'};
@@ -35,6 +32,7 @@ class ServiceSettingsStore extends ChangeNotifier {
     'animevost',
     'sameband',
     'anilibme',
+    'sibnet',
   };
 
   /// Get enabled metadata provider IDs.
@@ -58,7 +56,10 @@ class ServiceSettingsStore extends ChangeNotifier {
 
     current.removeAll(_removedSources);
     // Do not resurrect providers for users who disabled everything.
-    if (current.isNotEmpty) current.addAll(_addedSources);
+    if (current.isNotEmpty) {
+      if (version < 2) current.addAll({'kodik', 'hdrezka'});
+      if (version < 3) current.add('sibnet');
+    }
 
     _prefs.setStringList(_sourcesKey, current.toList());
     _prefs.setInt(_sourcesVersionKey, _sourcesVersion);

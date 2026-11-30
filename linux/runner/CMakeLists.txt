@@ -1,5 +1,21 @@
 cmake_minimum_required(VERSION 3.13)
-project(runner LANGUAGES CXX)
+project(runner LANGUAGES C CXX)
+
+find_program(GLIB_COMPILE_RESOURCES glib-compile-resources)
+if(NOT GLIB_COMPILE_RESOURCES)
+  message(FATAL_ERROR "glib-compile-resources is required to embed the app icon")
+endif()
+set(APP_RESOURCES "${CMAKE_CURRENT_BINARY_DIR}/app_resources.c")
+add_custom_command(
+  OUTPUT "${APP_RESOURCES}"
+  COMMAND "${GLIB_COMPILE_RESOURCES}"
+    --generate-source
+    --target=${APP_RESOURCES}
+    --sourcedir=${CMAKE_CURRENT_SOURCE_DIR}/resources
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/resources.gresource.xml"
+  DEPENDS "resources/resources.gresource.xml" "resources/app_icon.png"
+  VERBATIM
+)
 
 # Define the application target. To change its name, change BINARY_NAME in the
 # top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
@@ -9,6 +25,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "${APP_RESOURCES}"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 

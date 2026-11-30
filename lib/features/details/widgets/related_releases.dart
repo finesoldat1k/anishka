@@ -78,21 +78,12 @@ class RelatedReleases extends StatelessWidget {
             ],
           ),
           SizedBox(height: compact ? 14 : 20),
-          SizedBox(
+          SkeletonRail(
             height: railHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: 6,
-              separatorBuilder: (context, index) =>
-                  SizedBox(width: compact ? 10 : 14),
-              itemBuilder: (context, index) {
-                return SizedBox(
-                  width: cardWidth,
-                  child: const AnimeCardSkeleton(),
-                );
-              },
-            ),
+            itemWidth: cardWidth,
+            spacing: compact ? 10 : 14,
+            itemBuilder: (context, index) =>
+                const AnimeCardSkeleton(dense: true),
           ),
         ],
       );

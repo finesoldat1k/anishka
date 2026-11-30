@@ -114,14 +114,19 @@ class _RelatedScreenState extends State<RelatedScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1180),
-                      child: SubpageHeader(
-                        eyebrow: 'франшиза',
-                        title: _animeTitle ?? 'связанные релизы',
-                        subtitle: hasItems
-                            ? '${releasesLabel(_items.length)} · вся история по порядку'
-                            : 'связанные релизы',
-                        compact: compact,
-                      ),
+                      child: _loading && _animeTitle == null
+                          ? SubpageHeaderSkeleton(
+                              compact: compact,
+                              leading: false,
+                            )
+                          : SubpageHeader(
+                              eyebrow: 'франшиза',
+                              title: _animeTitle ?? 'связанные релизы',
+                              subtitle: hasItems
+                                  ? '${releasesLabel(_items.length)} · вся история по порядку'
+                                  : 'связанные релизы',
+                              compact: compact,
+                            ),
                     ),
                   ),
                 ),
@@ -141,17 +146,15 @@ class _RelatedScreenState extends State<RelatedScreen> {
                       pageGutter(width, maxWidth: 1180),
                       0,
                     ),
-                    sliver: SliverGrid(
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 186,
-                            mainAxisExtent: 282,
-                            crossAxisSpacing: 14,
-                            mainAxisSpacing: 18,
-                          ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => const AnimeCardSkeleton(),
-                        childCount: 8,
+                    sliver: SliverSkeletonList(
+                      itemExtent:
+                          (compact ? 176 : 206) *
+                          (MediaQuery.textScalerOf(context).scale(14) / 14)
+                              .clamp(1.0, double.infinity),
+                      spacing: 16,
+                      itemBuilder: (context, index) => SkeletonRow(
+                        posterWidth: compact ? 100 : 120,
+                        description: true,
                       ),
                     ),
                   )
@@ -218,6 +221,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
   bool _hovered = false;
   bool _pressed = false;
   String? _descriptionSnippet;
+  bool _descriptionLoading = true;
   late final AnimationController _pressController;
   late final Animation<double> _pressAnimation;
 
@@ -243,11 +247,14 @@ class _RelatedListTileState extends State<_RelatedListTile>
         .then((details) {
           if (!mounted) return;
           final cleaned = _cleanDescription(details.descriptionText);
-          if (cleaned != null) {
-            setState(() => _descriptionSnippet = cleaned);
-          }
+          setState(() {
+            _descriptionSnippet = cleaned;
+            _descriptionLoading = false;
+          });
         })
-        .catchError((_) {});
+        .catchError((_) {
+          if (mounted) setState(() => _descriptionLoading = false);
+        });
   }
 
   static String? _cleanDescription(String? description) {
@@ -403,7 +410,21 @@ class _RelatedListTileState extends State<_RelatedListTile>
                             ),
                           ],
                         ),
-                        if (descriptionSnippet != null) ...[
+                        if (_descriptionLoading) ...[
+                          const SizedBox(height: 8),
+                          const SkeletonRegion(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SkeletonLine(height: 9),
+                                SizedBox(height: 6),
+                                SkeletonLine(fraction: 0.88, height: 9),
+                                SizedBox(height: 6),
+                                SkeletonLine(fraction: 0.6, height: 9),
+                              ],
+                            ),
+                          ),
+                        ] else if (descriptionSnippet != null) ...[
                           const SizedBox(height: 8),
                           Text(
                             descriptionSnippet,

@@ -11,32 +11,16 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: AppColors.accentGradient,
-        borderRadius: BorderRadius.circular(size * 0.32),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.accent.withValues(alpha: 0.35),
-            blurRadius: 22,
-            spreadRadius: 2,
-            offset: const Offset(0, 6),
-          ),
-        ],
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        'a',
-        style: TextStyle(
-          fontFamily: AppFonts.display,
-          fontWeight: FontWeight.w800,
-          fontSize: size * 0.55,
-          height: 1,
-          color: Colors.white,
-        ),
+    final mark = ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.24),
+      child: Image.asset(
+        'assets/branding/logo.png',
+        width: size,
+        height: size,
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        filterQuality: FilterQuality.medium,
+        semanticLabel: showName ? null : 'анишка',
+        excludeFromSemantics: showName,
       ),
     );
 

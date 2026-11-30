@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../ui/widgets/skeleton.dart';
 
 /// Calm Cupertino-like header for details subpages
 /// (voiceovers, episodes, related releases).
@@ -91,7 +92,12 @@ class SubpageHeader extends StatelessWidget {
                   ),
                   if (trailing != null && !stacked) ...[
                     const SizedBox(width: 12),
-                    Flexible(child: trailing!),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * 0.5,
+                      ),
+                      child: trailing!,
+                    ),
                   ],
                 ],
               ),
@@ -105,4 +111,55 @@ class SubpageHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+class SubpageHeaderSkeleton extends StatelessWidget {
+  const SubpageHeaderSkeleton({
+    super.key,
+    this.compact = false,
+    this.leading = true,
+    this.summary = false,
+  });
+  final bool compact;
+  final bool leading;
+  final bool summary;
+
+  @override
+  Widget build(BuildContext context) => SkeletonRegion(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
+      child: Row(
+        children: [
+          if (leading) ...[
+            SkeletonBox(
+              width: compact ? 42 : 50,
+              height: compact ? 50 : 64,
+              borderRadius: 12,
+            ),
+            SizedBox(width: compact ? 12 : 16),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SkeletonLine(fraction: 0.4, height: 8),
+                const SizedBox(height: 7),
+                SkeletonLine(
+                  fraction: 0.72,
+                  height: MediaQuery.textScalerOf(context)
+                      .scale(compact ? 19 : 24),
+                ),
+                const SizedBox(height: 8),
+                const SkeletonLine(fraction: 0.56, height: 10),
+              ],
+            ),
+          ),
+          if (summary && !compact) ...[
+            const SizedBox(width: 18),
+            const SkeletonBox(width: 160, height: 30, borderRadius: 9),
+          ],
+        ],
+      ),
+    ),
+  );
 }

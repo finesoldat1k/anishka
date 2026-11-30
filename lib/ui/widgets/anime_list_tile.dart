@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:provider/provider.dart';
@@ -235,48 +237,17 @@ class _StatusPill extends StatelessWidget {
 }
 
 class SliverAnimeListSkeleton extends StatelessWidget {
-  const SliverAnimeListSkeleton({super.key, this.count = 8});
+  const SliverAnimeListSkeleton({super.key, this.count});
 
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverList.separated(
-      itemCount: count,
-      separatorBuilder: (context, index) => const SizedBox(height: 10),
-      itemBuilder: (context, index) => const _ListTileSkeleton(),
-    );
-  }
-}
-
-class _ListTileSkeleton extends StatelessWidget {
-  const _ListTileSkeleton();
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Row(
-        children: [
-          SkeletonBox(width: 58, height: 87, borderRadius: 10),
-          SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SkeletonBox(height: 13, borderRadius: 5),
-                SizedBox(height: 10),
-                SkeletonBox(width: 160, height: 10, borderRadius: 5),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return SliverSkeletonList(
+      count: count,
+      itemExtent: math.max(87, 66 * scale) + 26,
+      itemBuilder: (context, index) => const SkeletonRow(),
     );
   }
 }

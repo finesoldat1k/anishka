@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="100%" height="100%">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@800&amp;display=swap');
+      .letter {
+        font-family: 'Unbounded', sans-serif;
+        font-size: 420px;
+        font-weight: 800;
+        text-anchor: middle;
+        dominant-baseline: central;
+      }
+      .screen { mix-blend-mode: screen; }
+      .plus   { mix-blend-mode: plus-lighter; }
+      .grain  { mix-blend-mode: overlay; }
+    </style>
+
+    <!-- Богатый переливающийся белый -->
+    <linearGradient id="letterFill" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%"   stop-color="#ffffff"/>
+      <stop offset="10%"  stop-color="#fcf8ff"/>
+      <stop offset="20%"  stop-color="#f3e2ff"/>
+      <stop offset="30%"  stop-color="#fbe0f4"/>
+      <stop offset="40%"  stop-color="#f0e4ff"/>
+      <stop offset="50%"  stop-color="#e6d3ff"/>
+      <stop offset="60%"  stop-color="#f6e6ff"/>
+      <stop offset="70%"  stop-color="#ffe1f6"/>
+      <stop offset="80%"  stop-color="#ecdcff"/>
+      <stop offset="90%"  stop-color="#fbf0ff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <linearGradient id="topHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"  stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="22%" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="42%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bottomShadow" x1="100%" y1="100%" x2="20%" y2="20%">
+      <stop offset="0%"  stop-color="#2e1065" stop-opacity="0.8"/>
+      <stop offset="25%" stop-color="#5b21b6" stop-opacity="0.3"/>
+      <stop offset="50%" stop-color="#7c3aed" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="strokeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#ffffff"/>
+      <stop offset="40%"  stop-color="#fce4f7"/>
+      <stop offset="70%"  stop-color="#f0abfc"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+
+    <!-- Фоновые градиенты -->
+    <radialGradient id="bg-cool" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#6d28d9" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#111111" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bg-warm" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e879f9" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#111111" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bg-indigo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.28"/>
+      <stop offset="70%" stop-color="#4c1d95" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#111111" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="centerHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f0abfc" stop-opacity="0.62"/>
+      <stop offset="30%" stop-color="#c084fc" stop-opacity="0.3"/>
+      <stop offset="65%" stop-color="#7c3aed" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#111111" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Цветная виньетка (индиго вместо чёрного) -->
+    <radialGradient id="vignetteColor" cx="50%" cy="50%" r="72%">
+      <stop offset="45%" stop-color="#1e1b4b" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#0b0620" stop-opacity="0.9"/>
+    </radialGradient>
+
+    <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="35%" stop-color="#f0abfc" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="starGlowPink" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="35%" stop-color="#e879f9" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="blur-xl" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="32"/></filter>
+    <filter id="blur-lg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="blur-md" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+    <filter id="blur-sm" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5"/></filter>
+    <filter id="blur-bokeh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="blur-bokeh-sm" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <symbol id="spark4-slim" viewBox="-10 -10 20 20">
+      <path d="M 0 -10 Q 1 -1 10 0 Q 1 1 0 10 Q -1 1 -10 0 Q -1 -1 0 -10 Z"/>
+    </symbol>
+  </defs>
+
+  <!-- Фон -->
+  <rect width="600" height="600" fill="#111111"/>
+
+  <!-- АВРОРА: мягкие цветовые вихри -->
+  <g filter="url(#blur-xl)">
+    <ellipse cx="230" cy="170" rx="300" ry="90" fill="#7c3aed" opacity="0.14" transform="rotate(-18 230 170)"/>
+    <ellipse cx="390" cy="230" rx="260" ry="70" fill="#e879f9" opacity="0.1"  transform="rotate(22 390 230)"/>
+    <ellipse cx="300" cy="420" rx="280" ry="80" fill="#6366f1" opacity="0.12" transform="rotate(8 300 420)"/>
+  </g>
+
+  <!-- Цветокоррекция фона -->
+  <ellipse cx="180" cy="200" rx="300" ry="260" fill="url(#bg-cool)"/>
+  <ellipse cx="420" cy="400" rx="280" ry="250" fill="url(#bg-cool)"/>
+  <ellipse cx="400" cy="200" rx="200" ry="180" fill="url(#bg-indigo)"/>
+  <ellipse cx="280" cy="320" rx="220" ry="200" fill="url(#bg-warm)"/>
+  <ellipse cx="200" cy="440" rx="180" ry="160" fill="url(#bg-warm)" opacity="0.5"/>
+
+  <!-- Боке за буквой -->
+  <g filter="url(#blur-bokeh)" fill="#a855f7">
+    <circle cx="110" cy="130" r="42" opacity="0.22"/>
+    <circle cx="490" cy="150" r="34" opacity="0.2"/>
+    <circle cx="90"  cy="430" r="38" opacity="0.18"/>
+    <circle cx="510" cy="450" r="44" opacity="0.2"/>
+  </g>
+  <g filter="url(#blur-bokeh)" fill="#e879f9">
+    <circle cx="200" cy="510" r="26" opacity="0.22"/>
+    <circle cx="410" cy="90"  r="30" opacity="0.2"/>
+    <circle cx="510" cy="310" r="22" opacity="0.18"/>
+  </g>
+
+  <!-- Центральный ореол -->
+  <circle cx="300" cy="300" r="240" fill="url(#centerHalo)" filter="url(#blur-lg)"/>
+
+  <!-- GOD RAYS: лучи из центра -->
+  <g class="screen">
+    <ellipse cx="300" cy="300" rx="2.5" ry="240" fill="#c084fc" opacity="0.10" filter="url(#blur-md)" transform="rotate(28 300 300)"/>
+    <ellipse cx="300" cy="300" rx="2"   ry="250" fill="#e879f9" opacity="0.09" filter="url(#blur-md)" transform="rotate(-38 300 300)"/>
+    <ellipse cx="300" cy="300" rx="2"   ry="260" fill="#818cf8" opacity="0.08" filter="url(#blur-md)" transform="rotate(72 300 300)"/>
+    <ellipse cx="300" cy="300" rx="1.8" ry="230" fill="#f0abfc" opacity="0.08" filter="url(#blur-md)" transform="rotate(-110 300 300)"/>
+    <ellipse cx="300" cy="300" rx="2.2" ry="220" fill="#a855f7" opacity="0.09" filter="url(#blur-md)" transform="rotate(155 300 300)"/>
+    <ellipse cx="300" cy="300" rx="1.5" ry="240" fill="#ffffff" opacity="0.06" filter="url(#blur-md)" transform="rotate(-160 300 300)"/>
+  </g>
+
+  <!-- АНАМОРФНЫЙ БЛИК (3 слоя) -->
+  <ellipse cx="300" cy="300" rx="285" ry="6"   fill="#a855f7" opacity="0.3"  filter="url(#blur-md)"/>
+  <ellipse cx="300" cy="300" rx="220" ry="2.4" fill="#e879f9" opacity="0.35" filter="url(#blur-sm)"/>
+  <ellipse cx="300" cy="300" rx="160" ry="0.8" fill="#ffffff" opacity="0.45" filter="url(#blur-sm)"/>
+
+  <!-- Свечение буквы (тёплое → холодное) -->
+  <text x="300" y="300" class="letter" fill="#3b0764" opacity="0.65" filter="url(#blur-xl)">a</text>
+  <text x="300" y="300" class="letter" fill="#7c3aed" opacity="0.6"  filter="url(#blur-lg)">a</text>
+  <text x="300" y="300" class="letter" fill="#c084fc" opacity="0.72" filter="url(#blur-md)">a</text>
+  <text x="300" y="300" class="letter" fill="#f0abfc" opacity="0.82" filter="url(#blur-sm)">a</text>
+
+  <!-- Хроматическая аберрация (screen blend) -->
+  <text x="305" y="303" class="letter screen" fill="#e879f9" opacity="0.75">a</text>
+  <text x="295" y="297" class="letter screen" fill="#818cf8" opacity="0.7">a</text>
+
+  <!-- Тень буквы -->
+  <text x="304" y="306" class="letter" fill="#2e1065" opacity="0.65" filter="url(#blur-sm)">a</text>
+
+  <!-- RIM LIGHT: тонкий холодный свет на верх-лево -->
+  <text x="296" y="296" class="letter screen" fill="#e0f2ff" opacity="0.75">a</text>
+
+  <!-- Основная буква -->
+  <text x="300" y="300" class="letter" fill="url(#letterFill)">a</text>
+
+  <!-- Объёмная тень -->
+  <text x="300" y="300" class="letter" fill="url(#bottomShadow)">a</text>
+
+  <!-- Верхний блик -->
+  <text x="300" y="300" class="letter" fill="url(#topHighlight)">a</text>
+
+  <!-- Переливающийся контур -->
+  <text x="300" y="300" class="letter" fill="none" stroke="url(#strokeGrad)" stroke-width="0.8" opacity="0.9">a</text>
+
+  <!-- Внутренний холодный отсвет снизу-справа (отражённый свет) -->
+  <text x="301" y="301" class="letter screen" fill="#818cf8" opacity="0.3" filter="url(#blur-sm)">a</text>
+
+  <!-- ===== ЗВЁЗДЫ ===== -->
+
+  <!-- HERO-звезда 1 (верх-лево) -->
+  <circle cx="152" cy="126" r="42" fill="url(#starGlow)"/>
+  <ellipse cx="152" cy="126" rx="54" ry="1.5" fill="#ffffff" opacity="0.85" filter="url(#blur-sm)"/>
+  <ellipse cx="152" cy="126" rx="1.5" ry="54" fill="#ffffff" opacity="0.85" filter="url(#blur-sm)"/>
+  <path d="M 152 106 Q 152 126 172 126 Q 152 126 152 146 Q 152 126 132 126 Q 152 126 152 106 Z" fill="#ffffff"/>
+  <circle cx="152" cy="126" r="2.5" fill="#ffffff"/>
+
+  <!-- HERO-звезда 2 (низ-право) -->
+  <circle cx="482" cy="418" r="34" fill="url(#starGlowPink)"/>
+  <ellipse cx="482" cy="418" rx="42" ry="1.3" fill="#ffffff" opacity="0.8" filter="url(#blur-sm)"/>
+  <ellipse cx="482" cy="418" rx="1.3" ry="42" fill="#ffffff" opacity="0.8" filter="url(#blur-sm)"/>
+  <path d="M 482 402 Q 482 418 498 418 Q 482 418 482 434 Q 482 418 466 418 Q 482 418 482 402 Z" fill="#ffffff" opacity="0.95"/>
+  <circle cx="482" cy="418" r="2" fill="#ffffff"/>
+
+  <!-- Обычные 4-луч звёзды -->
+  <circle cx="122" cy="382" r="28" fill="url(#starGlow)"/>
+  <path d="M 122 362 Q 122 382 142 382 Q 122 382 122 402 Q 122 382 102 382 Q 122 382 122 362 Z" fill="#ffffff" opacity="0.95"/>
+
+  <circle cx="472" cy="176" r="26" fill="url(#starGlowPink)"/>
+  <path d="M 472 158 Q 472 176 490 176 Q 472 176 472 194 Q 472 176 454 176 Q 472 176 472 158 Z" fill="#ffffff" opacity="0.92"/>
+
+  <!-- Розовые акценты -->
+  <g fill="#f0abfc">
+    <use href="#spark4-slim" x="372" y="118" width="14" height="14" opacity="0.8"/>
+    <use href="#spark4-slim" x="84"  y="352" width="12" height="12" opacity="0.7"/>
+    <use href="#spark4-slim" x="240" y="486" width="11" height="11" opacity="0.65"/>
+    <use href="#spark4-slim" x="456" y="298" width="10" height="10" opacity="0.6"/>
+  </g>
+
+  <!-- Лавандовые искры -->
+  <g fill="#e9d5ff">
+    <use href="#spark4-slim" x="256" y="98"  width="9" height="9" opacity="0.7"/>
+    <use href="#spark4-slim" x="358" y="84"  width="8" height="8" opacity="0.55"/>
+    <use href="#spark4-slim" x="446" y="278" width="8" height="8" opacity="0.6"/>
+    <use href="#spark4-slim" x="146" y="272" width="7" height="7" opacity="0.55"/>
+    <use href="#spark4-slim" x="200" y="112" width="7" height="7" opacity="0.5"/>
+    <use href="#spark4-slim" x="388" y="488" width="9" height="9" opacity="0.55"/>
+    <use href="#spark4-slim" x="130" y="212" width="7" height="7" opacity="0.45"/>
+    <use href="#spark4-slim" x="504" y="346" width="8" height="8" opacity="0.5"/>
+    <use href="#spark4-slim" x="60"  y="232" width="9" height="9" opacity="0.5"/>
+    <use href="#spark4-slim" x="530" y="122" width="7" height="7" opacity="0.45"/>
+    <use href="#spark4-slim" x="286" y="540" width="8" height="8" opacity="0.5"/>
+  </g>
+
+  <!-- Мелкие точки -->
+  <g fill="#ffffff">
+    <circle cx="230" cy="104" r="1.5" opacity="0.55"/>
+    <circle cx="380" cy="96"  r="1.3" opacity="0.5"/>
+    <circle cx="448" cy="266" r="1.5" opacity="0.55"/>
+    <circle cx="148" cy="272" r="1.3" opacity="0.5"/>
+    <circle cx="218" cy="496" r="1.5" opacity="0.55"/>
+    <circle cx="396" cy="492" r="1.4" opacity="0.5"/>
+    <circle cx="76"  cy="228" r="1.2" opacity="0.45"/>
+    <circle cx="524" cy="238" r="1.3" opacity="0.45"/>
+    <circle cx="520" cy="332" r="1.3" opacity="0.5"/>
+    <circle cx="80"  cy="326" r="1.1" opacity="0.4"/>
+    <circle cx="300" cy="78"  r="1.3" opacity="0.4"/>
+    <circle cx="296" cy="522" r="1.4" opacity="0.45"/>
+    <circle cx="192" cy="172" r="1.2" opacity="0.4"/>
+    <circle cx="408" cy="428" r="1.2" opacity="0.4"/>
+  </g>
+
+  <!-- Боке перед буквой (глубина) -->
+  <g filter="url(#blur-bokeh-sm)" fill="#ffffff">
+    <circle cx="106" cy="196" r="6" opacity="0.18"/>
+    <circle cx="486" cy="374" r="7" opacity="0.15"/>
+    <circle cx="216" cy="424" r="5" opacity="0.14"/>
+  </g>
+
+  <!-- Тёплый ground glow под буквой -->
+  <ellipse cx="300" cy="500" rx="200" ry="28" fill="#e879f9" opacity="0.12" filter="url(#blur-lg)"/>
+
+  <!-- Цветная виньетка -->
+  <rect width="600" height="600" fill="url(#vignetteColor)"/>
+
+  <!-- Зерно -->
+  <rect width="600" height="600" filter="url(#grain)" opacity="0.07" class="grain"/>
+</svg>

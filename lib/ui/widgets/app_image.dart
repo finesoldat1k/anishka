@@ -97,22 +97,18 @@ class _WebImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        const _ImagePlaceholder(),
-        Image.network(
-          url,
-          fit: fit,
-          alignment: alignment,
-          width: width,
-          height: height,
-          // Use canvas strategy since proxy adds CORS headers
-          webHtmlElementStrategy: WebHtmlElementStrategy.never,
-          errorBuilder: (context, error, stackTrace) =>
-              _ImageFallback(label: fallbackLabel),
-        ),
-      ],
+    return Image.network(
+      url,
+      fit: fit,
+      alignment: alignment,
+      width: width,
+      height: height,
+      frameBuilder: (context, child, frame, synchronous) =>
+          frame != null || synchronous ? child : const _ImagePlaceholder(),
+      // Use canvas strategy since proxy adds CORS headers
+      webHtmlElementStrategy: WebHtmlElementStrategy.never,
+      errorBuilder: (context, error, stackTrace) =>
+          _ImageFallback(label: fallbackLabel),
     );
   }
 }
@@ -122,19 +118,19 @@ class _ImagePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
+    return const DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
             AppColors.surfaceHigh,
-            AppColors.surfaceSoft.withValues(alpha: 0.8),
+            AppColors.surfaceSoft,
             AppColors.surfaceHigh,
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
       ),
-      child: const SizedBox.expand(),
+      child: SizedBox.expand(),
     );
   }
 }

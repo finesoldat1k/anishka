@@ -1,11 +1,11 @@
 {
-    "name": "anishka",
-    "short_name": "anishka",
+    "name": "анишка",
+    "short_name": "анишка",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#060409",
-    "theme_color": "#A855F7",
-    "description": "anishka — аниме без лишнего. каталог, избранное и просмотр на anilibria.",
+    "background_color": "#0B0A09",
+    "theme_color": "#0B0A09",
+    "description": "анишка — аниме без лишнего. каталог, библиотека и удобный плеер.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

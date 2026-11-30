@@ -13,11 +13,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/layout.dart';
-import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/app_back_button.dart';
 import 'widgets/details_hero.dart';
+import 'widgets/details_skeleton.dart';
 import 'widgets/details_body.dart';
 import 'widgets/related_releases.dart';
 import 'widgets/trailer_section.dart';
@@ -212,7 +212,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
           child: Stack(
             children: [
               if (_loading && _anime == null)
-                const _DetailsSkeleton()
+                const DetailsSkeleton()
               else if (_error != null && _anime == null)
                 Center(
                   child: ErrorState(
@@ -392,58 +392,6 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DetailsSkeleton extends StatelessWidget {
-  const _DetailsSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final compact = width < 760;
-    return ColoredBox(
-      color: AppColors.background,
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SkeletonBox(height: compact ? 460 : 490, borderRadius: 0),
-            Padding(
-              padding: EdgeInsets.all(compact ? 18 : 44),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SkeletonBox(
-                    width: compact ? 112 : 218,
-                    height: compact ? 168 : 327,
-                    borderRadius: 18,
-                  ),
-                  const SizedBox(width: 28),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SkeletonBox(width: 120, height: 20),
-                        SizedBox(height: 14),
-                        SkeletonBox(height: 12, borderRadius: 5),
-                        SizedBox(height: 8),
-                        SkeletonBox(height: 12, borderRadius: 5),
-                        SizedBox(height: 8),
-                        SkeletonBox(width: 320, height: 12, borderRadius: 5),
-                        SizedBox(height: 24),
-                        SkeletonBox(width: 200, height: 32, borderRadius: 999),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

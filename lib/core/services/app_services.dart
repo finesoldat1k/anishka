@@ -23,6 +23,7 @@ import '../api/sources/hdrezka.dart';
 import '../api/sources/kodik.dart';
 import '../api/sources/resolved_stream.dart';
 import '../api/sources/sameband.dart';
+import '../api/sources/sibnet.dart';
 import '../api/sources/yani.dart' as yani_src;
 import '../cache/cache_service.dart';
 import '../cache/persistent_cache.dart';
@@ -484,6 +485,7 @@ class AppServices extends ChangeNotifier {
           AnimeVost(),
           SameBand(),
           AnilibMe(),
+          Sibnet(),
         ];
   }
 

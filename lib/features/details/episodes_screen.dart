@@ -171,7 +171,6 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
-    final padding = pagePadding(width);
     final anime = _anime;
     final voice = anime == null ? null : _voiceFor(anime);
     final source = anime == null || voice == null
@@ -202,29 +201,31 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 980),
-                    child: SubpageHeader(
-                      eyebrow: 'воспроизведение · шаг 2',
-                      title: voice?.title ?? 'серии',
-                      subtitle: anime == null
-                          ? null
-                          : '${anime.displayTitle} · '
-                                '${episodes.isEmpty ? 'серии не найдены' : '${episodes.length} ${_episodesLabel(episodes.length)}'}',
-                      compact: compact,
-                      leading: voice == null
-                          ? null
-                          : VoiceAvatar(
-                              title: voice.title,
-                              logoUrl: voice.logoUrl,
-                              size: compact ? 42 : 50,
-                            ),
-                      trailing: voice == null
-                          ? null
-                          : _VoiceBadge(
-                              voice: voice,
-                              episodes: episodes.length,
-                              duration: totalDuration,
-                            ),
-                    ),
+                    child: _loading && anime == null
+                        ? SubpageHeaderSkeleton(compact: compact, summary: true)
+                        : SubpageHeader(
+                            eyebrow: 'воспроизведение · шаг 2',
+                            title: voice?.title ?? 'серии',
+                            subtitle: anime == null
+                                ? null
+                                : '${anime.displayTitle} · '
+                                      '${episodes.isEmpty ? 'серии не найдены' : '${episodes.length} ${_episodesLabel(episodes.length)}'}',
+                            compact: compact,
+                            leading: voice == null
+                                ? null
+                                : VoiceAvatar(
+                                    title: voice.title,
+                                    logoUrl: voice.logoUrl,
+                                    size: compact ? 42 : 50,
+                                  ),
+                            trailing: voice == null
+                                ? null
+                                : _VoiceBadge(
+                                    voice: voice,
+                                    episodes: episodes.length,
+                                    duration: totalDuration,
+                                  ),
+                          ),
                   ),
                 ),
               ),
@@ -237,22 +238,18 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                   ),
                 )
               else if (_loading && anime == null)
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                        child: Column(
-                          children: [
-                            for (var index = 0; index < 6; index++) ...[
-                              const SkeletonBox(height: 72, borderRadius: 14),
-                              const SizedBox(height: 8),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    pageGutter(width, maxWidth: 980),
+                    22,
+                    pageGutter(width, maxWidth: 980),
+                    0,
+                  ),
+                  sliver: SliverSkeletonList(
+                    itemExtent: episodeCardExtent(context, compact: compact),
+                    spacing: 8,
+                    itemBuilder: (context, index) =>
+                        const EpisodeCardSkeleton(),
                   ),
                 )
               else if (anime == null || voice == null || source == null)
@@ -379,10 +376,11 @@ class _VoiceBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final parts = <String>[
       voice.source,
-      '$episodes серий',
+      episodesLabel(episodes),
       if (duration > 0) formatDuration(Duration(seconds: duration)),
     ];
     return Container(
+      key: const ValueKey('voice-episodes-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,

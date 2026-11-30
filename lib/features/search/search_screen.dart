@@ -721,7 +721,7 @@ class _SearchGridSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return const CustomScrollView(
       physics: NeverScrollableScrollPhysics(),
-      slivers: [SliverAnimeGridSkeleton(count: 12)],
+      slivers: [SliverAnimeGridSkeleton()],
     );
   }
 }
@@ -733,7 +733,7 @@ class _SearchListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return const CustomScrollView(
       physics: NeverScrollableScrollPhysics(),
-      slivers: [SliverAnimeListSkeleton(count: 8)],
+      slivers: [SliverAnimeListSkeleton()],
     );
   }
 }

@@ -26,7 +26,7 @@ double animeCardExtent(
       math.max(12, scaler.scale(11) * 1.55);
 }
 
-SliverGridDelegate _gridDelegate(
+SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(
   BuildContext context,
   double width, {
   bool dense = false,
@@ -393,22 +393,35 @@ class SliverAnimeGrid<T extends Object> extends StatelessWidget {
 }
 
 class SliverAnimeGridSkeleton extends StatelessWidget {
-  const SliverAnimeGridSkeleton({super.key, this.count = 12});
+  const SliverAnimeGridSkeleton({super.key, this.count, this.dense = false});
 
-  final int count;
+  final int? count;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        return SliverGrid(
-          gridDelegate: _gridDelegate(context, constraints.crossAxisExtent),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => const AnimeCardSkeleton(),
-            childCount: count,
-          ),
-        );
-      },
+    return SkeletonRegion(
+      child: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final delegate = _gridDelegate(
+            context,
+            constraints.crossAxisExtent,
+            dense: dense,
+          );
+          final rows = skeletonItemCount(
+            constraints.remainingPaintExtent,
+            delegate.mainAxisExtent!,
+            spacing: delegate.mainAxisSpacing,
+          );
+          return SliverGrid(
+            gridDelegate: delegate,
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => AnimeCardSkeleton(dense: dense),
+              childCount: count ?? rows * delegate.crossAxisCount,
+            ),
+          );
+        },
+      ),
     );
   }
 }

@@ -14,23 +14,29 @@ class SibnetResolver implements EmbedResolver {
   String get id => 'sibnet';
 
   @override
-  bool canResolve(String url) {
-    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    return host.contains('sibnet');
+  bool canResolve(String url) => isSibnetUrl(url);
+
+  static bool isSibnetUrl(String url) {
+    final uri = Uri.tryParse(absoluteUrl(url) ?? '');
+    if (uri == null || !['http', 'https'].contains(uri.scheme)) return false;
+    final host = uri.host.toLowerCase();
+    return host == 'sibnet.ru' || host.endsWith('.sibnet.ru');
   }
 
   @override
   Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) async {
+    if (!canResolve(url)) return null;
+    final pageUrl = absoluteUrl(url)!;
     try {
       final response = await _dio.get<String>(
-        url,
+        pageUrl,
         options: Options(
           responseType: ResponseType.plain,
-          headers: {'Referer': url},
+          headers: {'Referer': pageUrl},
         ),
       );
       final body = response.data ?? '';
-      if (body.isEmpty) return null;
+      if (body.isEmpty || response.statusCode != 200) return null;
 
       final path = parseVideoPath(body);
       if (path == null) return null;
@@ -40,7 +46,7 @@ class SibnetResolver implements EmbedResolver {
       return ResolvedStream(
         url: absolute,
         kind: StreamKind.mp4,
-        headers: {'Referer': url},
+        headers: {'Referer': pageUrl, 'User-Agent': embedUserAgent},
       );
     } catch (_) {
       return null;
@@ -51,16 +57,18 @@ class SibnetResolver implements EmbedResolver {
   ///
   /// Exposed for tests.
   static String? parseVideoPath(String html) {
+    final body = unescapeHtml(html.replaceAll(r'\/', '/'));
     final patterns = [
-      RegExp(r'''["'](\/v\/[^"']+?\.mp4)["']'''),
-      RegExp(r'''(?:src|file)\s*[:=]\s*["']([^"']+?\.mp4)["']'''),
-      RegExp(r'''["'](\/v\/[^"']+)["']'''),
+      RegExp(r'''["'](/v/[^"']+)["']'''),
+      RegExp(
+        r'''(?:src|file)\s*[:=]\s*["']((?:https?:)?//[^"']+?\.mp4(?:\?[^"']*)?)["']''',
+      ),
     ];
     for (final pattern in patterns) {
-      final match = pattern.firstMatch(html);
+      final match = pattern.firstMatch(body);
       if (match != null) {
         final value = match.group(1)!;
-        if (value.startsWith('/v/')) return value;
+        return value;
       }
     }
     return null;

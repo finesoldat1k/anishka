@@ -18,8 +18,8 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="anishka — аниме без лишнего. каталог, избранное и просмотр на anilibria.">
-  <meta name="theme-color" content="#060409">
+  <meta name="description" content="анишка — аниме без лишнего. каталог, библиотека и удобный плеер.">
+  <meta name="theme-color" content="#0B0A09">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -36,8 +36,8 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="anishka">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="анишка">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -46,12 +46,43 @@
   <link rel="manifest" href="manifest.json">
   <style>
     html, body {
-      background: #060409;
+      background: #0B0A09;
       color: #f5f1fa;
+    }
+    #app-loader {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 20px;
+      font: 14px system-ui, sans-serif;
+    }
+    #app-loader img { border-radius: 24px; }
+    #app-loader::after {
+      content: "";
+      width: 72px;
+      height: 3px;
+      border-radius: 3px;
+      background: #a855f7;
+      animation: breathe 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes breathe { from { opacity: .25; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      #app-loader::after { animation: none; }
     }
   </style>
 </head>
 <body>
+  <div id="app-loader" role="status" aria-label="загружаем анишку">
+    <img src="icons/Icon-192.png" width="96" height="96" alt="">
+    <span>анишка</span>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('app-loader')?.remove();
+    }, { once: true });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

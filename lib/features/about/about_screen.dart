@@ -360,6 +360,7 @@ class _ServicesTab extends StatelessWidget {
           'animevost': 'озвучка animevost и mp4-серии',
           'sameband': 'озвучка sameband и hls-серии',
           'anilibme': 'озвучка animelib, mp4 и kodik',
+          'sibnet': 'поиск серий на sibnet и озвучки из yani',
         },
       ),
       const SizedBox(height: 12),
@@ -886,6 +887,11 @@ class _AboutTab extends StatelessWidget {
               name: 'sameband',
               role: 'озвучка sameband studio',
               url: 'https://sameband.studio',
+            ),
+            _SourceRow(
+              name: 'sibnet',
+              role: 'видеохостинг · собственный поиск и индекс yani',
+              url: 'https://video.sibnet.ru',
             ),
             _SourceRow(
               name: 'anilibme',

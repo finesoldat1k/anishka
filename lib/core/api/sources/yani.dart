@@ -57,7 +57,26 @@ class Yani implements SourceProvider {
   }
 
   @override
-  Future<UnifiedSource?> getSource(String sourceId) async => null;
+  Future<UnifiedSource?> getSource(String sourceId) async {
+    final parts = sourceId.split(':');
+    if (parts.length != 3 || parts.first != id) return null;
+    final animeId = int.tryParse(parts[1]);
+    if (animeId == null || animeId <= 0) return null;
+    final detailsFuture = _details(animeId);
+    final videosFuture = _videos(animeId);
+    final details = await detailsFuture;
+    final videos = await videosFuture;
+    if (details == null) return null;
+    return _buildSources(
+      details,
+      videos,
+      animeId,
+    ).where((source) => source.id == sourceId).firstOrNull;
+  }
+
+  /// A host-specific provider can expose a mirror without replacing the studio
+  /// name or falling back to another video host when that mirror is absent.
+  bool acceptsPlayerUrl(String url) => true;
 
   /// Find YummyAnime entry and build unified sources (studio tracks).
   Future<List<UnifiedSource>?> findSources(
@@ -127,6 +146,7 @@ class Yani implements SourceProvider {
   ) {
     final grouped = <String, Map<int, List<YaniVideo>>>{};
     for (final video in videos) {
+      if (!acceptsPlayerUrl(video.iframeUrl)) continue;
       final studio = _studioName(video.dubbing);
       if (studio == null || studio.isEmpty) continue;
       grouped
@@ -158,7 +178,7 @@ class Yani implements SourceProvider {
         }
         episodes.add(
           UnifiedEpisode(
-            id: 'yani:$animeId:${_stableId(entry.key)}:${ordinalEntry.key}',
+            id: '$id:$animeId:${_stableId(entry.key)}:${ordinalEntry.key}',
             ordinal: ordinalEntry.key,
             title: 'серия ${ordinalEntry.key}',
             duration: embed.durationSeconds,
@@ -182,10 +202,10 @@ class Yani implements SourceProvider {
 
       sources.add(
         UnifiedSource(
-          id: 'yani:$animeId:${_stableId(entry.key)}',
-          providerId: 'yani',
+          id: '$id:$animeId:${_stableId(entry.key)}',
+          providerId: id,
           title: entry.key,
-          subtitle: 'yani · ${players.join(', ')}',
+          subtitle: '$id · ${players.join(', ')}',
           logoUrl: _studioLogo(entry.key),
           episodeCount: episodes.length,
           episodes: episodes,

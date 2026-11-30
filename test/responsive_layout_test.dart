@@ -593,6 +593,13 @@ void main() {
         final header = tester.getRect(find.byType(SubpageHeader));
         expect(header.center.dx, closeTo(viewport.size.width / 2, 0.1));
         if (page is EpisodesScreen) {
+          final summary = tester.getRect(
+            find.byKey(const ValueKey('voice-episodes-summary')),
+          );
+          expect(
+            summary.right,
+            closeTo(header.right - (viewport.size.width < 760 ? 16 : 28), 0.1),
+          );
           final episode = tester.getRect(find.byType(EpisodeCard));
           expect(episode.width, lessThanOrEqualTo(980));
           expect(episode.center.dx, closeTo(viewport.size.width / 2, 0.1));

@@ -357,22 +357,10 @@ class _StillsSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final height = compact ? 118.0 : 172.0;
     final width = height * 16 / 9;
-    final count = compact ? 4 : 5;
-
-    return SizedBox(
+    return SkeletonRail(
       height: height,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: count,
-        separatorBuilder: (context, index) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          return SizedBox(
-            width: width,
-            child: SkeletonBox(height: height, borderRadius: 12),
-          );
-        },
-      ),
+      itemWidth: width,
+      itemBuilder: (context, index) => const SkeletonBox(borderRadius: 12),
     );
   }
 }

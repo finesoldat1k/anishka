@@ -154,28 +154,32 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 980),
-                      child: SubpageHeader(
-                        eyebrow: 'воспроизведение · шаг 1',
-                        title: title,
-                        subtitle: sources.isEmpty
-                            ? 'озвучки этого тайтла'
-                            : '${sources.length} ${_voicesLabel(sources.length)} · '
-                                  '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите студию'}',
-                        compact: compact,
-                        leading: poster == null || poster.isEmpty
-                            ? null
-                            : SizedBox(
-                                width: compact ? 42 : 50,
-                                child: AspectRatio(
-                                  aspectRatio: 2 / 3,
-                                  child: AppImage(
-                                    url: poster,
-                                    borderRadius: BorderRadius.circular(9),
-                                    memCacheWidth: 150,
-                                  ),
-                                ),
-                              ),
-                      ),
+                      child: _loading && anime == null
+                          ? SubpageHeaderSkeleton(compact: compact)
+                          : SubpageHeader(
+                              eyebrow: 'воспроизведение · шаг 1',
+                              title: title,
+                              subtitle: sources.isEmpty
+                                  ? 'озвучки этого тайтла'
+                                  : '${sources.length} ${_voicesLabel(sources.length)} · '
+                                        '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите студию'}',
+                              compact: compact,
+                              leading: poster == null || poster.isEmpty
+                                  ? null
+                                  : SizedBox(
+                                      width: compact ? 42 : 50,
+                                      child: AspectRatio(
+                                        aspectRatio: 2 / 3,
+                                        child: AppImage(
+                                          url: poster,
+                                          borderRadius: BorderRadius.circular(
+                                            9,
+                                          ),
+                                          memCacheWidth: 150,
+                                        ),
+                                      ),
+                                    ),
+                            ),
                     ),
                   ),
                 ),
@@ -204,21 +208,21 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                     ),
                   )
                 else if (_loading && sources.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 980),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(padding, 22, padding, 0),
-                          child: Column(
-                            children: [
-                              for (var index = 0; index < 4; index++) ...[
-                                const SkeletonBox(height: 86, borderRadius: 16),
-                                const SizedBox(height: 10),
-                              ],
-                            ],
-                          ),
-                        ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      pageGutter(width, maxWidth: 980),
+                      22,
+                      pageGutter(width, maxWidth: 980),
+                      0,
+                    ),
+                    sliver: SliverSkeletonList(
+                      itemExtent:
+                          (compact ? 98 : 110) *
+                          (MediaQuery.textScalerOf(context).scale(14) / 14)
+                              .clamp(1.0, double.infinity),
+                      itemBuilder: (context, index) => SkeletonRow(
+                        posterWidth: compact ? 46 : 52,
+                        avatar: true,
                       ),
                     ),
                   )

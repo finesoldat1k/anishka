@@ -138,7 +138,7 @@ class _OngoingViewState extends State<OngoingView> {
   @override
   Widget build(BuildContext context) {
     if (_loading && _items.isEmpty) {
-      return const _OngoingSkeleton();
+      return _OngoingSkeleton(grid: widget.grid);
     }
     if (_error != null && _items.isEmpty) {
       return Center(
@@ -194,8 +194,8 @@ class _OngoingViewState extends State<OngoingView> {
                 SliverPadding(
                   padding: const EdgeInsets.only(top: 18),
                   sliver: widget.grid
-                      ? SliverAnimeGridSkeleton(count: compact ? 3 : 6)
-                      : const SliverAnimeListSkeleton(count: 3),
+                      ? const SliverAnimeGridSkeleton()
+                      : const SliverAnimeListSkeleton(),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 28)),
             ],
@@ -239,31 +239,30 @@ class _RefreshButton extends StatelessWidget {
 }
 
 class _OngoingSkeleton extends StatelessWidget {
-  const _OngoingSkeleton();
+  const _OngoingSkeleton({required this.grid});
+  final bool grid;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 760;
-        return CustomScrollView(
-          physics: const NeverScrollableScrollPhysics(),
-          slivers: [
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(top: 6, bottom: 18),
-                child: Row(
-                  children: [
-                    SkeletonBox(width: 3, height: 22, borderRadius: 99),
-                    SizedBox(width: 11),
-                    SkeletonBox(width: 190, height: 20, borderRadius: 6),
-                  ],
+        return SkeletonRegion(
+          child: CustomScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 18),
+                  child: SectionHeaderSkeleton(compact: compact),
                 ),
               ),
-            ),
-            SliverAnimeGridSkeleton(count: compact ? 6 : 12),
-            const SliverToBoxAdapter(child: SizedBox(height: 48)),
-          ],
+              if (grid)
+                const SliverAnimeGridSkeleton()
+              else
+                const SliverAnimeListSkeleton(),
+            ],
+          ),
         );
       },
     );

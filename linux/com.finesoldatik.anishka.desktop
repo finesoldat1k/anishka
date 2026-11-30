@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=анишка
+Comment=Аниме без лишнего
+Exec=anishka
+Icon=com.finesoldatik.anishka
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupWMClass=com.finesoldatik.anishka
