@@ -54,7 +54,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       expect(changes.last, 1.5);
-      await tester.tap(find.text('вернуть 1×'));
+      await tester.tapAt(Offset(rect.center.dx, rect.center.dy));
       await tester.pump();
       expect(changes.last, 1);
       expect(tester.widget<Slider>(slider).value, 0.5);

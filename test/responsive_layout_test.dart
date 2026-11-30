@@ -221,7 +221,9 @@ void main() {
       _expectBackAtTop(tester);
     });
 
-    testWidgets('settings and dropdown menus fit at $label', (tester) async {
+    testWidgets('settings choices fit and remain usable at $label', (
+      tester,
+    ) async {
       final fixture = await _Fixture.create(
         tester,
         viewport.size,
@@ -248,13 +250,18 @@ void main() {
             find.byKey(const ValueKey('skip-seconds-field')),
             findsOneWidget,
           );
-          final dropdown = find.byType(DropdownButton<VideoDecoderPreset>);
-          await tester.ensureVisible(dropdown);
-          await tester.tap(dropdown);
+          final decoder = find.widgetWithText(SelectionCard, 'совместимость');
+          await tester.ensureVisible(decoder);
+          await tester.tap(decoder);
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull, reason: 'decoder menu');
-          Navigator.of(tester.element(dropdown)).pop();
+          expect(fixture.playback.decoder, VideoDecoderPreset.safe);
+          final reset = find.text('сбросить настройки плеера');
+          await tester.ensureVisible(reset);
+          _expectSettingsFooterRow(tester);
+          await tester.tap(reset);
           await tester.pumpAndSettle();
+          expect(fixture.playback.decoder, VideoDecoderPreset.auto);
+          expect(tester.takeException(), isNull, reason: 'player preferences');
         }
         if (section == 'данные') {
           expect(find.byType(DropdownButton<String>), findsNothing);
@@ -501,6 +508,23 @@ void main() {
       await tester.pump();
       expect(fixture.playback.volume, inExclusiveRange(0, 100));
       final rememberedVolume = fixture.playback.volume;
+      final reset = find.text('сбросить настройки плеера');
+      await tester.ensureVisible(reset);
+      _expectSettingsFooterRow(tester);
+      final videoTab = find.text('декодер и буфер');
+      await tester.ensureVisible(videoTab);
+      await tester.tap(videoTab);
+      await tester.pump();
+      final decoder = find.widgetWithText(SelectionCard, 'совместимость');
+      await tester.ensureVisible(decoder);
+      await tester.tap(decoder);
+      await tester.pump();
+      expect(fixture.playback.decoder, VideoDecoderPreset.safe);
+      final buffer = find.widgetWithText(SelectionCard, 'увеличенный');
+      await tester.ensureVisible(buffer);
+      await tester.tap(buffer);
+      await tester.pump();
+      expect(fixture.playback.buffer, VideoBufferPreset.increased);
       await tester.tap(find.byTooltip('закрыть'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -583,6 +607,15 @@ void _expectBackAtTop(WidgetTester tester) {
   expect(back, findsOneWidget);
   expect(tester.getTopLeft(back), const Offset(16, 12));
   expect(tester.getSize(back), const Size(48, 48));
+}
+
+void _expectSettingsFooterRow(WidgetTester tester) {
+  final hint = tester.getRect(find.text('настройки сохраняются автоматически'));
+  final reset = tester.getRect(
+    find.widgetWithText(TextButton, 'сбросить настройки плеера'),
+  );
+  expect(hint.center.dy, closeTo(reset.center.dy, 0.1));
+  expect(hint.right, lessThan(reset.left));
 }
 
 class _Fixture {

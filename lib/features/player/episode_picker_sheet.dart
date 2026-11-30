@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/anime_episode.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 import '../../ui/icons/app_icons.dart';
+import '../../ui/widgets/app_sheet.dart';
 import '../../ui/widgets/episode_card.dart';
 
 /// In-player episode picker.
@@ -88,123 +87,35 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
   Widget build(BuildContext context) {
     final media = MediaQuery.sizeOf(context);
     final compact = media.width < 720;
-    final radius = BorderRadius.circular(28);
     final listMaxHeight = media.height * 0.58;
 
-    return Align(
-      alignment: Alignment.bottomCenter,
+    return AppSheet(
+      title: 'серии',
+      subtitle: 'озвучка: ${widget.voiceTitle}',
+      icon: AppIcons.filmStrip,
+      scrollable: false,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 700,
-          maxHeight: media.height * 0.88,
-        ),
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          decoration: BoxDecoration(
-            color: AppColors.backgroundLift,
-            borderRadius: radius,
-            border: Border.all(color: AppColors.borderStrong),
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 12),
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 18 : 26,
-                    16,
-                    compact ? 18 : 26,
-                    12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'серии',
-                              style: TextStyle(
-                                fontFamily: AppFonts.display,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                                letterSpacing: -0.5,
-                                color: AppColors.text,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'озвучка: ${widget.voiceTitle}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AppFonts.body,
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      IconButton(
-                        tooltip: 'закрыть',
-                        onPressed: () => Navigator.of(context).pop(),
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        icon: const Icon(AppIcons.x, size: 20),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: listMaxHeight),
-                    child: ListView.separated(
-                      controller: _scrollController,
-                      shrinkWrap: widget.episodes.length <= 60,
-                      physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        compact ? 18 : 26,
-                        4,
-                        compact ? 18 : 26,
-                        compact
-                            ? 22 + MediaQuery.paddingOf(context).bottom
-                            : 26,
-                      ),
-                      itemCount: widget.episodes.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: _separator),
-                      itemBuilder: (context, index) {
-                        final episode = widget.episodes[index];
-                        return EpisodeCard(
-                          episode: episode,
-                          current: episode.ordinal == widget.currentOrdinal,
-                          currentLabel: 'сейчас',
-                          compact: compact,
-                          onTap: episode.hasStream
-                              ? () => Navigator.of(context).pop(episode)
-                              : null,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        constraints: BoxConstraints(maxHeight: listMaxHeight),
+        child: ListView.separated(
+          controller: _scrollController,
+          shrinkWrap: widget.episodes.length <= 60,
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          itemCount: widget.episodes.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(height: _separator),
+          itemBuilder: (context, index) {
+            final episode = widget.episodes[index];
+            return EpisodeCard(
+              episode: episode,
+              current: episode.ordinal == widget.currentOrdinal,
+              currentLabel: 'сейчас',
+              compact: compact,
+              onTap: episode.hasStream
+                  ? () => Navigator.of(context).pop(episode)
+                  : null,
+            );
+          },
         ),
       ),
     );

@@ -1,22 +1,25 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/service_info.dart';
 import '../../core/cache/cache_service.dart';
 import '../../core/config/image_proxy.dart';
 import '../../core/services/app_services.dart';
-import '../../core/storage/playback_settings_store.dart';
 import '../../core/storage/app_settings_store.dart';
+import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
-import '../../ui/widgets/brand_mark.dart';
+import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_back_button.dart';
-import '../../ui/widgets/selection_card.dart';
+import '../../ui/widgets/brand_mark.dart';
 import '../../ui/widgets/playback_preferences.dart';
+import '../../ui/widgets/playback_settings_footer.dart';
+import '../../ui/widgets/preference_card.dart';
+import '../../ui/widgets/preference_choices.dart';
+import '../../ui/widgets/video_preferences.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -88,33 +91,13 @@ class _AboutScreenState extends State<AboutScreen>
     }
   }
 
-  Future<void> _toggleProxy(bool value) async {
-    context.read<AppSettingsStore>().setProxyEnabled(value);
-    _showSnack(
-      value ? 'прокси изображений включён' : 'прокси изображений выключен',
-    );
-  }
-
-  Future<void> _setPreferredProxy(String? proxyId) async {
-    context.read<AppSettingsStore>().setPreferredProxy(proxyId);
-    _showSnack('прокси изменён');
-  }
-
-  void _showSnack(String msg) {
+  void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          msg,
-          style: const TextStyle(fontFamily: AppFonts.body, fontSize: 13),
-        ),
-        backgroundColor: AppColors.surfaceHigh,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 
-  void _back(BuildContext context) {
+  void _back() {
     if (context.canPop()) {
       context.pop();
     } else {
@@ -128,18 +111,16 @@ class _AboutScreenState extends State<AboutScreen>
     final services = context.watch<AppServices>();
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final compact = MediaQuery.sizeOf(context).width < 760 * textScale;
-    final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 900;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: AppBackScope(
-        onBack: () => _back(context),
+        onBack: _back,
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: isDesktop ? 1100 : 980),
+              constraints: const BoxConstraints(maxWidth: 1100),
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
@@ -149,32 +130,26 @@ class _AboutScreenState extends State<AboutScreen>
                   40,
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        const SizedBox(width: 60),
-                        const Expanded(
-                          child: Text(
-                            'настройки',
-                            style: TextStyle(
-                              fontFamily: AppFonts.display,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 18,
-                              letterSpacing: -0.4,
-                              color: AppColors.text,
-                            ),
-                          ),
+                    const Padding(
+                      padding: EdgeInsets.only(left: 60),
+                      child: Text(
+                        'настройки',
+                        style: TextStyle(
+                          fontFamily: AppFonts.display,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 18,
+                          letterSpacing: -0.4,
+                          color: AppColors.text,
                         ),
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 26),
-
-                    // Tab Bar
                     Container(
                       decoration: BoxDecoration(
-                        color: AppColors.surface.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(14),
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: TabBar(
@@ -182,6 +157,14 @@ class _AboutScreenState extends State<AboutScreen>
                         isScrollable: compact,
                         tabAlignment: compact ? TabAlignment.start : null,
                         indicatorSize: TabBarIndicatorSize.tab,
+                        indicatorPadding: const EdgeInsets.all(4),
+                        indicator: BoxDecoration(
+                          color: AppColors.planned.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.planned.withValues(alpha: 0.3),
+                          ),
+                        ),
                         dividerColor: Colors.transparent,
                         labelColor: AppColors.text,
                         unselectedLabelColor: AppColors.textMuted,
@@ -190,83 +173,55 @@ class _AboutScreenState extends State<AboutScreen>
                           fontWeight: FontWeight.w600,
                           fontSize: 12.5,
                         ),
-                        unselectedLabelStyle: const TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 12.5,
-                        ),
                         tabs: [
-                          Tab(
-                            height: 32 + 24 * textScale,
-                            icon: const Icon(AppIcons.eye, size: 16),
-                            text: 'внешний вид',
-                          ),
-                          Tab(
-                            height: 32 + 24 * textScale,
-                            icon: const Icon(AppIcons.video, size: 16),
-                            text: 'плеер',
-                          ),
-                          Tab(
-                            height: 32 + 24 * textScale,
-                            icon: const Icon(AppIcons.plugs, size: 16),
-                            text: 'источники',
-                          ),
-                          Tab(
-                            height: 32 + 24 * textScale,
-                            icon: const Icon(AppIcons.images, size: 16),
-                            text: 'данные',
-                          ),
-                          Tab(
-                            height: 32 + 24 * textScale,
-                            icon: const Icon(AppIcons.info, size: 16),
-                            text: 'о приложении',
-                          ),
+                          for (final tab in const [
+                            (AppIcons.eye, 'внешний вид'),
+                            (AppIcons.video, 'плеер'),
+                            (AppIcons.plugs, 'источники'),
+                            (AppIcons.images, 'данные'),
+                            (AppIcons.info, 'о приложении'),
+                          ])
+                            Tab(
+                              height: 32 + 24 * textScale,
+                              icon: Icon(tab.$1, size: 16),
+                              text: tab.$2,
+                            ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
-
-                    // Tab Content
                     AnimatedBuilder(
                       animation: _tabController,
                       builder: (context, _) => [
-                        _AppearanceTab(compact: compact, settings: settings),
+                        _AppearanceTab(settings: settings),
                         _VideoTab(
-                          compact: compact,
                           settings: context.watch<PlaybackSettingsStore>(),
                         ),
                         _ServicesTab(
-                          compact: compact,
                           services: services,
                           health: _health,
                           checking: _checkingHealth,
                           onCheckHealth: _checkHealth,
                         ),
-                        _ImagesTab(
-                          compact: compact,
-                          proxyEnabled: settings.proxyEnabled,
-                          onProxyToggle: _toggleProxy,
-                          preferredProxy: settings.preferredProxy,
-                          onProxyChange: _setPreferredProxy,
+                        _DataTab(
+                          settings: settings,
                           stats: _stats,
                           loading: _loadingStats,
                           clearing: _clearing,
                           onClearCache: _clearCache,
                           apiCacheCount: services.persistentCacheCount,
                         ),
-                        _AboutTab(compact: compact, stats: _stats),
+                        const _AboutTab(),
                       ][_tabController.index],
                     ),
-
-                    const SizedBox(height: 14),
-                    const Center(
-                      child: Text(
-                        'анишка · версия 1.0.0',
-                        style: TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontSize: 10.5,
-                          color: AppColors.textFaint,
-                        ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'анишка · версия 1.0.0',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontSize: 10.5,
+                        color: AppColors.textFaint,
                       ),
                     ),
                   ],
@@ -278,6 +233,547 @@ class _AboutScreenState extends State<AboutScreen>
       ),
     );
   }
+}
+
+class _AppearanceTab extends StatelessWidget {
+  const _AppearanceTab({required this.settings});
+  final AppSettingsStore settings;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PreferenceCard(
+        title: 'вид каталога',
+        subtitle: 'единый вид для каталога, библиотеки и поиска',
+        icon: AppIcons.squaresFour,
+        child: PreferenceChoices<AnimeViewMode>(
+          value: settings.viewMode,
+          options: const [
+            PreferenceOption(
+              value: AnimeViewMode.grid,
+              title: 'сетка',
+              subtitle: 'крупные постеры и акцент на обложках',
+              icon: AppIcons.squaresFour,
+            ),
+            PreferenceOption(
+              value: AnimeViewMode.list,
+              title: 'список',
+              subtitle: 'больше информации о каждом тайтле',
+              icon: AppIcons.list,
+            ),
+          ],
+          onChanged: settings.setViewMode,
+        ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'размер текста',
+        subtitle: 'дополняет системный размер шрифта',
+        icon: AppIcons.textT,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final size in AppTextSize.values)
+              PreferenceChip(
+                label: size.label,
+                selected: settings.textSize == size,
+                onPressed: () => settings.setTextSize(size),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'настройки сохраняются автоматически',
+        style: preferenceHintStyle,
+      ),
+    ],
+  );
+}
+
+class _VideoTab extends StatelessWidget {
+  const _VideoTab({required this.settings});
+  final PlaybackSettingsStore settings;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PlaybackPreferences(settings: settings),
+      const SizedBox(height: 12),
+      VideoPreferences(settings: settings),
+      const SizedBox(height: 16),
+      PlaybackSettingsFooter(onReset: settings.reset),
+    ],
+  );
+}
+
+class _ServicesTab extends StatelessWidget {
+  const _ServicesTab({
+    required this.services,
+    required this.health,
+    required this.checking,
+    required this.onCheckHealth,
+  });
+
+  final AppServices services;
+  final ServicesHealth? health;
+  final bool checking;
+  final VoidCallback onCheckHealth;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _ServiceGroup(
+        title: 'метаданные',
+        subtitle: 'каталог, поиск, описания и постеры',
+        icon: AppIcons.plugs,
+        providers: services.allMetadata,
+        enabled: services.isMetadataEnabled,
+        toggle: services.toggleMetadata,
+        health: health?.metadata ?? const [],
+        roles: const {
+          'shikimori': 'основной каталог, поиск, постеры и кадры',
+          'anilist': 'описания, студии, жанры, рейтинг и трейлеры',
+          'jikan': 'запасные названия, описания и постеры',
+          'kitsu': 'английские названия, обложки и трейлеры',
+          'yani': 'постеры, студии, озвучки и связи',
+        },
+      ),
+      const SizedBox(height: 12),
+      _ServiceGroup(
+        title: 'источники видео',
+        subtitle: 'озвучки, субтитры и серии',
+        icon: AppIcons.filmStrip,
+        providers: services.allSources,
+        enabled: services.isSourceEnabled,
+        toggle: services.toggleSource,
+        health: health?.sources ?? const [],
+        roles: const {
+          'anilibria': 'озвучка студии и hls-серии',
+          'yani': 'агрегатор студий, серии и треки',
+          'kodik': 'озвучки kodik и прямые hls-потоки',
+          'hdrezka': 'озвучки hdrezka, сериалы и фильмы',
+          'animevost': 'озвучка animevost и mp4-серии',
+          'sameband': 'озвучка sameband и hls-серии',
+          'anilibme': 'озвучка animelib, mp4 и kodik',
+        },
+      ),
+      const SizedBox(height: 12),
+      _HealthCard(
+        checking: checking,
+        results: [...?health?.metadata, ...?health?.sources],
+        onCheck: onCheckHealth,
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'приоритет метаданных',
+        subtitle: 'перетащите источник выше, чтобы пробовать его первым',
+        icon: AppIcons.list,
+        child: _PriorityList(
+          providers: services.registry.enabledMetadata,
+          onReorder: services.reorderMetadata,
+        ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'приоритет источников видео',
+        subtitle: 'порядок выбора озвучки при воспроизведении',
+        icon: AppIcons.filmStrip,
+        child: _PriorityList(
+          providers: services.registry.enabledSources,
+          onReorder: services.reorderSources,
+        ),
+      ),
+    ],
+  );
+}
+
+class _ServiceGroup extends StatelessWidget {
+  const _ServiceGroup({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.providers,
+    required this.enabled,
+    required this.toggle,
+    required this.health,
+    required this.roles,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<ServiceInfo> providers;
+  final bool Function(String) enabled;
+  final void Function(String, bool) toggle;
+  final List<ServiceHealth> health;
+  final Map<String, String> roles;
+
+  @override
+  Widget build(BuildContext context) => PreferenceCard(
+    title: title,
+    subtitle: subtitle,
+    icon: icon,
+    child: Column(
+      children: [
+        for (var index = 0; index < providers.length; index++) ...[
+          if (index > 0) const SizedBox(height: 8),
+          _ServiceTile(
+            provider: providers[index],
+            role: roles[providers[index].id] ?? 'источник данных',
+            value: enabled(providers[index].id),
+            onChanged: (value) => toggle(providers[index].id, value),
+            health: health
+                .where((result) => result.id == providers[index].id)
+                .firstOrNull,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _ServiceTile extends StatelessWidget {
+  const _ServiceTile({
+    required this.provider,
+    required this.role,
+    required this.value,
+    required this.onChanged,
+    required this.health,
+  });
+
+  final ServiceInfo provider;
+  final String role;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final ServiceHealth? health;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: value
+        ? AppColors.planned.withValues(alpha: 0.06)
+        : AppColors.backgroundLift,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(
+        color: value
+            ? AppColors.planned.withValues(alpha: 0.25)
+            : AppColors.border,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    provider.displayName.toLowerCase(),
+                    style: TextStyle(
+                      fontFamily: AppFonts.body,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: value ? AppColors.text : AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    health?.error ?? role,
+                    style: preferenceHintStyle.copyWith(
+                      color: health?.ok == false
+                          ? AppColors.danger
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                  if (health != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      health!.ok
+                          ? 'доступен${health!.latency == null ? '' : ' · ${health!.latency!.inMilliseconds} мс'}'
+                          : 'сейчас недоступен',
+                      style: preferenceHintStyle.copyWith(
+                        color: health!.ok
+                            ? AppColors.planned
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch.adaptive(
+              value: value,
+              onChanged: onChanged,
+              activeThumbColor: AppColors.planned,
+              activeTrackColor: AppColors.planned.withValues(alpha: 0.3),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _HealthCard extends StatelessWidget {
+  const _HealthCard({
+    required this.checking,
+    required this.results,
+    required this.onCheck,
+  });
+
+  final bool checking;
+  final List<ServiceHealth> results;
+  final VoidCallback onCheck;
+
+  @override
+  Widget build(BuildContext context) => PreferenceCard(
+    title: 'доступность источников',
+    subtitle: 'недоступные сервисы пропускаются автоматически',
+    icon: AppIcons.compass,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          checking
+              ? 'проверяем источники…'
+              : results.isEmpty
+              ? 'проверка ещё не запускалась'
+              : 'работают ${results.where((result) => result.ok).length} '
+                    'из ${results.length} сервисов',
+          style: preferenceHintStyle,
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: checking ? null : onCheck,
+            icon: checking
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(AppIcons.arrowClockwise, size: 16),
+            label: Text(checking ? 'проверяем' : 'проверить источники'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PriorityList extends StatefulWidget {
+  const _PriorityList({required this.providers, required this.onReorder});
+  final List<ServiceInfo> providers;
+  final void Function(int, int) onReorder;
+
+  @override
+  State<_PriorityList> createState() => _PriorityListState();
+}
+
+class _PriorityListState extends State<_PriorityList> {
+  late List<ServiceInfo> _providers = List.of(widget.providers);
+
+  @override
+  void didUpdateWidget(_PriorityList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _providers = List.of(widget.providers);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_providers.isEmpty) {
+      return const Text(
+        'включите хотя бы один источник выше',
+        style: preferenceHintStyle,
+      );
+    }
+    return ReorderableListView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      onReorderItem: (oldIndex, newIndex) {
+        setState(() {
+          _providers.insert(newIndex, _providers.removeAt(oldIndex));
+        });
+        widget.onReorder(oldIndex, newIndex);
+      },
+      children: [
+        for (var index = 0; index < _providers.length; index++)
+          Container(
+            key: ValueKey(_providers[index].id),
+            margin: EdgeInsets.only(top: index == 0 ? 0 : 8),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            decoration: BoxDecoration(
+              color: AppColors.backgroundLift,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.planned.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${index + 1}'.padLeft(2, '0'),
+                    style: const TextStyle(
+                      fontFamily: AppFonts.display,
+                      fontSize: 11,
+                      color: AppColors.planned,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _providers[index].displayName.toLowerCase(),
+                    style: const TextStyle(fontSize: 13, color: AppColors.text),
+                  ),
+                ),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: const SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Icon(
+                      AppIcons.dotsThreeVertical,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DataTab extends StatelessWidget {
+  const _DataTab({
+    required this.settings,
+    required this.stats,
+    required this.loading,
+    required this.clearing,
+    required this.onClearCache,
+    required this.apiCacheCount,
+  });
+
+  final AppSettingsStore settings;
+  final CacheStats stats;
+  final bool loading;
+  final bool clearing;
+  final VoidCallback onClearCache;
+  final int apiCacheCount;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PreferenceCard(
+        title: 'прокси изображений',
+        subtitle: 'помогает загружать недоступные напрямую постеры',
+        icon: AppIcons.globe,
+        trailing: Switch.adaptive(
+          value: settings.proxyEnabled,
+          onChanged: settings.setProxyEnabled,
+          activeThumbColor: AppColors.planned,
+          activeTrackColor: AppColors.planned.withValues(alpha: 0.3),
+        ),
+        child: settings.proxyEnabled
+            ? PreferenceChoices<String?>(
+                value: settings.preferredProxy,
+                options: [
+                  const PreferenceOption(
+                    key: ValueKey('proxy-auto'),
+                    value: null,
+                    title: 'авто',
+                    subtitle: 'подбирает прокси для каждого источника',
+                    icon: AppIcons.sparkle,
+                  ),
+                  for (final proxy in ImageProxyConfig.proxies)
+                    PreferenceOption(
+                      key: ValueKey('proxy-${proxy.id}'),
+                      value: proxy.id,
+                      title: proxy.name,
+                      subtitle: switch (proxy.id) {
+                        'images.weserv.nl' =>
+                          'оптимизация и загрузка изображений',
+                        'r.jina.ai' => 'альтернативный доступ к источникам',
+                        'cors.isteed.cc' => 'универсальный прокси изображений',
+                        _ => 'загрузка изображений через allorigins',
+                      },
+                      icon: AppIcons.globe,
+                    ),
+                ],
+                onChanged: settings.setPreferredProxy,
+              )
+            : const Text(
+                'прокси выключен. изображения загружаются напрямую; '
+                'некоторые источники могут быть недоступны.',
+                style: preferenceHintStyle,
+              ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'кэш приложения',
+        subtitle: 'изображения и ответы источников на этом устройстве',
+        icon: AppIcons.images,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(loading ? '…' : stats.label, style: preferenceValueStyle),
+            const SizedBox(height: 8),
+            Text(
+              '${stats.count} изображений · $apiCacheCount ответов api',
+              style: preferenceHintStyle,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${stats.temporaryLabel} во временном кэше',
+              style: preferenceHintStyle,
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: clearing ? null : onClearCache,
+                icon: clearing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(AppIcons.x, size: 16),
+                label: Text(clearing ? 'очищаем' : 'очистить'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'библиотека, прогресс просмотра и настройки сохранятся.',
+              style: preferenceHintStyle,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 const _bodyStyle = TextStyle(
@@ -287,1550 +783,169 @@ const _bodyStyle = TextStyle(
   color: AppColors.textSoft,
 );
 
-class _AppearanceTab extends StatelessWidget {
-  const _AppearanceTab({required this.compact, required this.settings});
-  final bool compact;
-  final AppSettingsStore settings;
+class _AboutTab extends StatelessWidget {
+  const _AboutTab();
 
   @override
-  Widget build(BuildContext context) {
-    return _Panel(
-      title: 'внешний вид',
-      icon: AppIcons.eye,
-      compact: compact,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SettingRow(
-            title: 'вид каталога',
-            subtitle: 'единый вид для каталога, библиотеки и поиска',
-            trailing: _SettingDropdown<AnimeViewMode>(
-              value: settings.viewMode,
-              items: const [
-                (value: AnimeViewMode.grid, label: 'сетка'),
-                (value: AnimeViewMode.list, label: 'список'),
-              ],
-              onChanged: settings.setViewMode,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SettingRow(
-            title: 'размер текста',
-            subtitle: 'дополняет системный размер шрифта',
-            trailing: _SettingDropdown<AppTextSize>(
-              value: settings.textSize,
-              items: [
-                for (final value in AppTextSize.values)
-                  (value: value, label: value.label),
-              ],
-              onChanged: settings.setTextSize,
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'изменения применяются сразу и сохраняются между запусками.',
-            style: _bodyStyle,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ===== BRAND PANEL =====
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({required this.compact, required this.stats});
-
-  final bool compact;
-  final CacheStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(compact ? 22 : 30),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.planned.withValues(alpha: 0.18),
-            AppColors.surface.withValues(alpha: 0.86),
-            AppColors.surfaceHigh.withValues(alpha: 0.72),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.planned.withValues(alpha: 0.24)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.planned.withValues(alpha: 0.10),
-            blurRadius: 40,
-            spreadRadius: 6,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const BrandMark(size: 52, showName: false),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'анишка',
-                  style: TextStyle(
-                    fontFamily: AppFonts.display,
-                    fontWeight: FontWeight.w600,
-                    fontSize: compact ? 16 : 20,
-                    letterSpacing: -0.6,
-                    color: AppColors.text,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                const Text(
-                  'каталог, озвучки и плеер в одном спокойном месте.',
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 12,
-                    height: 1.45,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _StatPill(icon: AppIcons.sparkle, label: 'версия 1.0.0'),
-                    _StatPill(
-                      icon: AppIcons.images,
-                      label: '${stats.count} в кэше',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatPill extends StatelessWidget {
-  const _StatPill({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: AppColors.planned),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 10.5,
-                color: AppColors.textSoft,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ===== PANEL =====
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.title,
-    required this.icon,
-    required this.child,
-    required this.compact,
-    this.action,
-  });
-
-  final String title;
-  final IconData icon;
-  final Widget child;
-  final bool compact;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(compact ? 18 : 24),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.68),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.planned.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppColors.planned.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Icon(icon, size: 16, color: AppColors.planned),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: AppFonts.display,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    letterSpacing: -0.2,
-                    color: AppColors.text,
-                  ),
-                ),
-              ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.planned.withValues(alpha: 0.16),
+              AppColors.surface,
             ],
           ),
-          if (action != null) ...[const SizedBox(height: 8), action!],
-          const SizedBox(height: 13),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-// ===== SERVICES TAB =====
-class _ServicesTab extends StatelessWidget {
-  const _ServicesTab({
-    required this.compact,
-    required this.services,
-    required this.health,
-    required this.checking,
-    required this.onCheckHealth,
-  });
-
-  final bool compact;
-  final AppServices services;
-  final ServicesHealth? health;
-  final bool checking;
-  final VoidCallback onCheckHealth;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _ServiceGroup(
-            title: 'метаданные',
-            subtitle: 'каталог, поиск, описания, постеры, рейтинги',
-            providers: services.allMetadata,
-            enabled: services.isMetadataEnabled,
-            toggle: (id, v) => services.toggleMetadata(id, v),
-            healthById: _byId(health?.metadata),
-            roles: const {
-              'shikimori': 'основной каталог, поиск, постеры, кадры',
-              'anilist': 'описания, студии, жанры, рейтинг, трейлеры',
-              'jikan': 'запасные названия, описания, постеры, персонажи',
-              'kitsu': 'английские названия, обложки, YouTube трейлеры',
-              'yani': 'постеры, студии, озвучки, связи',
-            },
-          ),
-          const SizedBox(height: 16),
-          _ServiceGroup(
-            title: 'источники видео',
-            subtitle: 'озвучки, субтитры, HLS-потоки, серии',
-            providers: services.allSources,
-            enabled: services.isSourceEnabled,
-            toggle: (id, v) => services.toggleSource(id, v),
-            healthById: _byId(health?.sources),
-            roles: const {
-              'anilibria': 'основная студия, HLS серии, множественные озвучки',
-              'yani': 'агрегатор студий, серии, треки',
-              'kodik': 'озвучки kodik, прямые hls-потоки',
-              'hdrezka': 'озвучки hdrezka, серии и фильмы',
-              'animevost': 'озвучка animevost, mp4 серии',
-              'sameband': 'озвучка sameband, hls серии',
-              'anilibme': 'озвучка animelib, mp4 и kodik',
-            },
-          ),
-          const SizedBox(height: 18),
-          _HealthBar(
-            checking: checking,
-            ok:
-                (health?.metadata.where((h) => h.ok).length ?? 0) +
-                (health?.sources.where((h) => h.ok).length ?? 0),
-            total:
-                (health?.metadata.length ?? 0) + (health?.sources.length ?? 0),
-            onCheck: onCheckHealth,
-          ),
-          const SizedBox(height: 18),
-          _PriorityTab(compact: compact, services: services),
-        ],
-      ),
-    );
-  }
-
-  Map<String, ServiceHealth> _byId(List<ServiceHealth>? list) {
-    final map = <String, ServiceHealth>{};
-    for (final h in list ?? const []) {
-      map[h.id] = h;
-    }
-    return map;
-  }
-}
-
-class _ServiceGroup extends StatelessWidget {
-  const _ServiceGroup({
-    required this.title,
-    required this.subtitle,
-    required this.providers,
-    required this.enabled,
-    required this.toggle,
-    required this.healthById,
-    required this.roles,
-  });
-
-  final String title;
-  final String subtitle;
-  final List<ServiceInfo> providers;
-  final bool Function(String id) enabled;
-  final void Function(String id, bool v) toggle;
-  final Map<String, ServiceHealth> healthById;
-  final Map<String, String> roles;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Panel(
-      title: title,
-      icon: AppIcons.plugs,
-      compact: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(subtitle, style: _bodyStyle),
-          const SizedBox(height: 8),
-          ...providers.map((p) {
-            final id = p.id;
-            final on = enabled(id);
-            final health = healthById[id];
-            return _ServiceTile(
-              name: p.displayName,
-              role: roles[id] ?? 'источник данных',
-              id: id,
-              value: on,
-              onChanged: (v) => toggle(id, v),
-              health: health,
-              latency: health?.latency,
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({
-    required this.name,
-    required this.role,
-    required this.id,
-    required this.value,
-    required this.onChanged,
-    required this.health,
-    this.latency,
-  });
-
-  final String name;
-  final String role;
-  final String id;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final ServiceHealth? health;
-  final Duration? latency;
-
-  @override
-  Widget build(BuildContext context) {
-    final ok = health?.ok;
-    final dotColor = ok == null
-        ? AppColors.textFaint
-        : (ok ? AppColors.planned : AppColors.textFaint);
-    final latencyText = latency != null
-        ? '${latency!.inMilliseconds} мс'
-        : null;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => onChanged(!value),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface.withValues(alpha: value ? 0.4 : 0.2),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: value
-                ? AppColors.planned.withValues(alpha: 0.3)
-                : AppColors.border.withValues(alpha: 0.5),
-          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.planned.withValues(alpha: 0.25)),
         ),
-        child: Row(
+        child: const Row(
           children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: dotColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 12),
+            BrandMark(size: 48, showName: false),
+            SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    'анишка',
                     style: TextStyle(
-                      fontFamily: AppFonts.body,
+                      fontFamily: AppFonts.display,
+                      fontSize: 20,
                       fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      color: value ? AppColors.text : AppColors.textMuted,
+                      color: AppColors.text,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    health?.error ?? role,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontSize: 10.5,
-                      color: ok == false
-                          ? AppColors.danger
-                          : AppColors.textMuted,
-                    ),
-                  ),
+                  SizedBox(height: 6),
+                  Text('аниме без лишнего', style: preferenceHintStyle),
                 ],
               ),
             ),
-            if (latencyText != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: ok == true
-                      ? AppColors.planned.withValues(alpha: 0.15)
-                      : AppColors.textFaint.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  latencyText,
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 9.5,
-                    color: ok == true ? AppColors.planned : AppColors.textFaint,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 10),
-            Transform.scale(
-              scale: 0.8,
-              child: Switch.adaptive(
-                value: value,
-                onChanged: onChanged,
-                activeThumbColor: AppColors.planned,
-                activeTrackColor: AppColors.planned.withValues(alpha: 0.5),
-                inactiveTrackColor: AppColors.surface.withValues(alpha: 0.5),
-                inactiveThumbColor: AppColors.textFaint,
-              ),
-            ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _HealthBar extends StatelessWidget {
-  const _HealthBar({
-    required this.checking,
-    required this.ok,
-    required this.total,
-    required this.onCheck,
-  });
-
-  final bool checking;
-  final int ok;
-  final int total;
-  final VoidCallback onCheck;
-
-  @override
-  Widget build(BuildContext context) {
-    final allOk = ok == total && total > 0;
-    final statusColor = checking || total == 0
-        ? AppColors.textMuted
-        : (allOk ? AppColors.planned : AppColors.text);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: checking ? null : onCheck,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: checking
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.planned,
-                      ),
-                    )
-                  : Icon(AppIcons.compass, size: 16, color: statusColor),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  checking
-                      ? 'проверяем источники…'
-                      : total == 0
-                      ? 'нет данных о сервисах'
-                      : 'работают $ok из $total сервисов',
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 12.5,
-                    color: checking || allOk
-                        ? AppColors.textSoft
-                        : AppColors.text,
-                    fontWeight: checking || allOk
-                        ? FontWeight.normal
-                        : FontWeight.w600,
-                  ),
-                ),
-                if (!checking && total > 0 && ok < total)
-                  Text(
-                    'недоступные сервисы пропускаются автоматически',
-                    style: TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontSize: 10,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ===== IMAGES TAB =====
-class _ImagesTab extends StatelessWidget {
-  const _ImagesTab({
-    required this.compact,
-    required this.proxyEnabled,
-    required this.onProxyToggle,
-    required this.preferredProxy,
-    required this.onProxyChange,
-    required this.stats,
-    required this.loading,
-    required this.clearing,
-    required this.onClearCache,
-    required this.apiCacheCount,
-  });
-
-  final bool compact;
-  final bool proxyEnabled;
-  final ValueChanged<bool> onProxyToggle;
-  final String? preferredProxy;
-  final ValueChanged<String?> onProxyChange;
-  final CacheStats stats;
-  final bool loading;
-  final bool clearing;
-  final VoidCallback onClearCache;
-  final int apiCacheCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          // Image Proxy Section
-          _Panel(
-            title: 'прокси изображений',
-            icon: AppIcons.globe,
-            compact: compact,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SettingRow(
-                  title: 'включить прокси',
-                  subtitle:
-                      'обходит CORS для постеров shikimori и других источников',
-                  trailing: Transform.scale(
-                    scale: 0.85,
-                    child: Switch.adaptive(
-                      value: proxyEnabled,
-                      onChanged: onProxyToggle,
-                      activeThumbColor: AppColors.planned,
-                      activeTrackColor: AppColors.planned.withValues(
-                        alpha: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (proxyEnabled)
-                  _ProxyCards(current: preferredProxy, onChanged: onProxyChange)
-                else
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppColors.border.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Text(
-                      'прокси выключен — постеры могут не загружаться из-за CORS',
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Cache Section
-          _Panel(
-            title: 'кэш приложения',
-            icon: AppIcons.images,
-            compact: compact,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final summary = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (loading)
-                          Container(
-                            width: 110,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceHigh,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          )
-                        else
-                          Text(
-                            stats.label,
-                            style: TextStyle(
-                              fontFamily: AppFonts.display,
-                              fontWeight: FontWeight.w600,
-                              fontSize: compact ? 26 : 32,
-                              letterSpacing: -1,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        const SizedBox(height: 5),
-                        Text(
-                          'изображения · $apiCacheCount ответов API на диске',
-                          style: TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontSize: 11.5,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    );
-                    final clear = _ClearButton(
-                      busy: clearing,
-                      enabled: !clearing,
-                      onTap: onClearCache,
-                    );
-                    final textScale =
-                        MediaQuery.textScalerOf(context).scale(14) / 14;
-                    if (constraints.maxWidth < 480 * textScale) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          summary,
-                          const SizedBox(height: 12),
-                          Align(alignment: Alignment.centerRight, child: clear),
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(child: summary),
-                        const SizedBox(width: 12),
-                        clear,
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  children: [
-                    _MetaText(
-                      icon: AppIcons.images,
-                      label: '${stats.count} записей',
-                    ),
-                    _MetaText(
-                      icon: AppIcons.clockCounterClockwise,
-                      label: '${stats.temporaryLabel} в памяти',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VideoTab extends StatelessWidget {
-  const _VideoTab({required this.compact, required this.settings});
-
-  final bool compact;
-  final PlaybackSettingsStore settings;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _Panel(
-            title: 'звук и перемотка',
-            icon: AppIcons.speakerHigh,
-            compact: compact,
-            child: PlaybackPreferences(settings: settings),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'декодирование',
-            icon: AppIcons.speedometer,
-            compact: compact,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SettingRow(
-                  title: 'пресет декодера',
-                  subtitle: settings.decoder.description,
-                  trailing: _SettingDropdown<VideoDecoderPreset>(
-                    value: settings.decoder,
-                    items: [
-                      for (final preset in VideoDecoderPreset.values)
-                        (value: preset, label: preset.label),
-                    ],
-                    onChanged: settings.setDecoder,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SettingRow(
-                  title: 'буфер',
-                  subtitle: settings.buffer.description,
-                  trailing: _SettingDropdown<VideoBufferPreset>(
-                    value: settings.buffer,
-                    items: [
-                      for (final preset in VideoBufferPreset.values)
-                        (value: preset, label: preset.label),
-                    ],
-                    onChanged: settings.setBuffer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'качество',
-            icon: AppIcons.highDefinition,
-            compact: compact,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SettingRow(
-                  title: 'предпочитаемое качество',
-                  subtitle: settings.quality.description,
-                  trailing: _SettingDropdown<VideoQualityPreference>(
-                    value: settings.quality,
-                    items: [
-                      for (final preset in VideoQualityPreference.values)
-                        (value: preset, label: preset.label),
-                    ],
-                    onChanged: settings.setQuality,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.border.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: const Text(
-                    'если видео подлагивает: включите «совместимость» или '
-                    'программное декодирование, увеличьте буфер и выберите '
-                    '720p. настройки можно менять прямо в плеере — кнопка '
-                    'с шестерёнкой в верхней панели. на web декодером '
-                    'управляет браузер, поэтому там эти пресеты не влияют '
-                    'на воспроизведение.',
-                    style: TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontSize: 11,
-                      height: 1.5,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: settings.reset,
-                    icon: const Icon(
-                      AppIcons.arrowCounterClockwise,
-                      size: 15,
-                      color: AppColors.textMuted,
-                    ),
-                    label: const Text(
-                      'сбросить настройки видео',
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SettingDropdown<T> extends StatelessWidget {
-  const _SettingDropdown({
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final T value;
-  final List<({T value, String label})> items;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48, maxWidth: 340),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isDense: true,
-          isExpanded: true,
-          itemHeight: null,
-          selectedItemBuilder: (context) => [
-            for (final item in items)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          style: const TextStyle(
-            fontFamily: AppFonts.body,
-            fontSize: 12,
-            color: AppColors.text,
-          ),
-          dropdownColor: AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(10),
-          items: [
-            for (final item in items)
-              DropdownMenuItem<T>(
-                value: item.value,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(item.label),
-                ),
-              ),
-          ],
-          onChanged: (next) {
-            if (next != null) onChanged(next);
-          },
+      const SizedBox(height: 12),
+      const PreferenceCard(
+        title: 'что это',
+        icon: AppIcons.sparkle,
+        child: Text(
+          'анишка — спокойный клиент для аниме. каталог и поиск работают '
+          'через shikimori, серии воспроизводятся с открытых источников, '
+          'а библиотека хранится на вашем устройстве.',
+          style: _bodyStyle,
         ),
       ),
-    );
-  }
-}
-
-class _SettingRow extends StatelessWidget {
-  const _SettingRow({
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final description = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontFamily: AppFonts.body,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-            color: AppColors.text,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            fontFamily: AppFonts.body,
-            fontSize: 10.5,
-            color: AppColors.textMuted,
-          ),
-        ),
-      ],
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        if (constraints.maxWidth < 560 * textScale) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              description,
-              const SizedBox(height: 8),
-              Align(alignment: Alignment.centerRight, child: trailing),
-            ],
-          );
-        }
-        return Row(
+      const SizedBox(height: 12),
+      const PreferenceCard(
+        title: 'источники данных',
+        subtitle: 'каталог, метаданные и видео',
+        icon: AppIcons.broadcast,
+        child: Column(
           children: [
-            Expanded(child: description),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Align(alignment: Alignment.centerRight, child: trailing),
+            _SourceRow(
+              name: 'shikimori',
+              role: 'каталог, поиск, постеры и кадры',
+              url: 'https://shikimori.io',
+            ),
+            _SourceRow(
+              name: 'anilist',
+              role: 'дополнительные метаданные и постеры',
+              url: 'https://anilist.co',
+            ),
+            _SourceRow(
+              name: 'anilibria',
+              role: 'озвучка студии и hls-серии',
+              url: 'https://anilibria.top',
+            ),
+            _SourceRow(
+              name: 'yani',
+              role: 'агрегатор студий, серии и треки',
+              url: 'https://yani.tv',
+            ),
+            _SourceRow(
+              name: 'kodik',
+              role: 'озвучки и прямые hls-потоки',
+              url: 'https://kodik.info',
+            ),
+            _SourceRow(
+              name: 'hdrezka',
+              role: 'озвучки, сериалы и фильмы',
+              url: 'https://hdrezka-home.tv',
+            ),
+            _SourceRow(
+              name: 'animevost',
+              role: 'озвучка студии и mp4-серии',
+              url: 'https://animevost.org',
+            ),
+            _SourceRow(
+              name: 'sameband',
+              role: 'озвучка sameband studio',
+              url: 'https://sameband.studio',
+            ),
+            _SourceRow(
+              name: 'anilibme',
+              role: 'озвучка animelib',
+              url: 'https://animelib.org',
             ),
           ],
-        );
-      },
-    );
-  }
-}
-
-class _ProxyCards extends StatelessWidget {
-  const _ProxyCards({required this.current, required this.onChanged});
-  final String? current;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final choices =
-        <({String? id, String title, String subtitle, IconData icon})>[
-          (
-            id: null,
-            title: 'авто',
-            subtitle:
-                'рекомендуется · прокси подбирается для каждого источника',
-            icon: AppIcons.sparkle,
-          ),
-          for (final proxy in ImageProxyConfig.proxies)
-            (
-              id: proxy.id,
-              title: proxy.name,
-              subtitle: switch (proxy.id) {
-                'images.weserv.nl' => 'оптимизация и загрузка изображений',
-                'r.jina.ai' => 'альтернативный доступ к источникам',
-                'cors.isteed.cc' => 'универсальный cors-прокси',
-                _ => 'загрузка изображений через allorigins',
-              },
-              icon: AppIcons.globe,
-            ),
-        ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final columns = constraints.maxWidth >= 640 * textScale ? 2 : 1;
-        final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-        // Measure the longest choice once so every card has the same height,
-        // including wrapped descriptions and accessibility text scaling.
-        double measure(String text, TextStyle style) {
-          final painter = TextPainter(
-            text: TextSpan(text: text, style: style),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: (width - 99).clamp(1, double.infinity));
-          final height = painter.height;
-          painter.dispose();
-          return height;
-        }
-
-        var height = 60.0;
-        for (final choice in choices) {
-          final required =
-              32 +
-              measure(choice.title, SelectionCard.titleStyle) +
-              4 +
-              measure(choice.subtitle, SelectionCard.subtitleStyle);
-          if (required > height) height = required;
-        }
-        height = height.ceilToDouble() + 2;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        ),
+      ),
+      const SizedBox(height: 12),
+      const PreferenceCard(
+        title: 'библиотека и приватность',
+        icon: AppIcons.lock,
+        child: Text(
+          'избранное, закладки и прогресс просмотра хранятся локально. '
+          'аккаунт не нужен, аналитика не собирается.',
+          style: _bodyStyle,
+        ),
+      ),
+      const SizedBox(height: 12),
+      const PreferenceCard(
+        title: 'дисклеймер',
+        icon: AppIcons.gavel,
+        child: Text(
+          'приложение не хранит и не распространяет видео. серии, постеры '
+          'и описания принадлежат их авторам и правообладателям. '
+          'источники можно включить или выключить в настройках.',
+          style: _bodyStyle,
+        ),
+      ),
+      const SizedBox(height: 12),
+      const PreferenceCard(
+        title: 'разработка',
+        icon: AppIcons.buildings,
+        child: Column(
           children: [
-            for (final choice in choices)
-              SizedBox(
-                width: width,
-                height: height,
-                child: SelectionCard(
-                  key: ValueKey('proxy-${choice.id ?? 'auto'}'),
-                  title: choice.title,
-                  subtitle: choice.subtitle,
-                  icon: choice.icon,
-                  selected: current == choice.id,
-                  onTap: () => onChanged(choice.id),
-                ),
-              ),
+            _SourceRow(
+              name: 'flutter',
+              role: 'интерфейс на всех платформах',
+              url: 'https://flutter.dev',
+            ),
+            _SourceRow(
+              name: 'media_kit',
+              role: 'видеоплеер с поддержкой hls',
+              url: 'https://github.com/media-kit/media-kit',
+            ),
+            _SourceRow(
+              name: 'go_router',
+              role: 'навигация между экранами',
+              url: 'https://pub.dev/packages/go_router',
+            ),
           ],
-        );
-      },
-    );
-  }
-}
-
-// ===== PRIORITY TAB =====
-class _PriorityTab extends StatelessWidget {
-  const _PriorityTab({required this.compact, required this.services});
-
-  final bool compact;
-  final AppServices services;
-
-  @override
-  Widget build(BuildContext context) {
-    final registry = services.registry;
-    final metadataProviders = registry.enabledMetadata;
-    final sourceProviders = registry.enabledSources;
-
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _Panel(
-            title: 'приоритет метаданных',
-            icon: AppIcons.list,
-            compact: compact,
-            action: Text(
-              'первый в списке — пробуется первым при загрузке',
-              style: const TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 10.5,
-                color: AppColors.textMuted,
-              ),
-            ),
-            child: _PriorityList(
-              providers: metadataProviders,
-              isMetadata: true,
-              onReorder: (oldIndex, newIndex) {
-                services.reorderMetadata(oldIndex, newIndex);
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'приоритет источников видео',
-            icon: AppIcons.filmStrip,
-            compact: compact,
-            action: Text(
-              'используется для выбора озвучки при воспроизведении',
-              style: const TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 10.5,
-                color: AppColors.textMuted,
-              ),
-            ),
-            child: _PriorityList(
-              providers: sourceProviders,
-              onReorder: (oldIndex, newIndex) {
-                services.reorderSources(oldIndex, newIndex);
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'назначение провайдеров',
-            icon: AppIcons.funnel,
-            compact: compact,
-            child: Column(
-              children: [
-                _PurposeRow(
-                  purpose: 'каталог и поиск',
-                  recommended: 'shikimori',
-                  current: 'shikimori (единственный)',
-                  description: 'использует API shikimori для списков и поиска',
-                ),
-                _PurposeRow(
-                  purpose: 'описания и рейтинги',
-                  recommended: 'shikimori',
-                  current: 'shikimori',
-                  description:
-                      'Shikimori даёт описания, студии, жанры, рейтинг',
-                ),
-                _PurposeRow(
-                  purpose: 'постеры и обложки',
-                  recommended: 'shikimori',
-                  current: 'shikimori',
-                  description: 'Shikimori даёт постеры и фоновые изображения',
-                ),
-                _PurposeRow(
-                  purpose: 'трейлеры',
-                  recommended: 'shikimori',
-                  current: 'shikimori (YouTube ID)',
-                  description: 'Shikimori возвращает YouTube ID трейлеров',
-                ),
-                _PurposeRow(
-                  purpose: 'озвучка и серии',
-                  recommended: 'anilibria / yani / kodik / hdrezka / animevost / sameband / anilibme',
-                  current: 'anilibria → yani → kodik → hdrezka → animevost → sameband → anilibme',
-                  description: 'AniLibria — лучшее качество HLS, Yani — агрегатор, Kodik/HDRezka — крупные библиотеки озвучек, AnimeVost/SameBand/AnilibMe — прямые API',
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-}
-
-class _PriorityList extends StatefulWidget {
-  const _PriorityList({
-    required this.providers,
-    required this.onReorder,
-    this.isMetadata = false,
-  });
-
-  final List<ServiceInfo> providers;
-  final void Function(int, int) onReorder;
-  final bool isMetadata;
-
-  @override
-  State<_PriorityList> createState() => _PriorityListState();
-}
-
-class _PriorityListState extends State<_PriorityList> {
-  late List<ServiceInfo> _providers;
-
-  @override
-  void initState() {
-    super.initState();
-    _providers = List.from(widget.providers);
-  }
-
-  @override
-  void didUpdateWidget(_PriorityList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _providers = List.from(widget.providers);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ReorderableListView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      onReorderItem: (oldIndex, newIndex) {
-        setState(() {
-          final item = _providers.removeAt(oldIndex);
-          _providers.insert(newIndex, item);
-        });
-        widget.onReorder(oldIndex, newIndex);
-      },
-      children: _providers.asMap().entries.map((entry) {
-        final index = entry.key;
-        final p = entry.value;
-        final id = p.id;
-        final name = p.displayName;
-        return Container(
-          key: ValueKey(id),
-          margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.planned.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '#${index + 1}',
-                  style: const TextStyle(
-                    fontFamily: AppFonts.display,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                    color: AppColors.planned,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    Text(
-                      'id: $id',
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 9.5,
-                        color: AppColors.textFaint,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ReorderableDragStartListener(
-                index: index,
-                child: Icon(
-                  AppIcons.dotsThreeVertical,
-                  size: 18,
-                  color: AppColors.textFaint,
-                ),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-class _PurposeRow extends StatelessWidget {
-  const _PurposeRow({
-    required this.purpose,
-    required this.recommended,
-    required this.current,
-    required this.description,
-  });
-
-  final String purpose;
-  final String recommended;
-  final String current;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Text(
-                purpose,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                  color: AppColors.text,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.planned.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'рекомендуется: $recommended',
-                  style: const TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 9,
-                    color: AppColors.planned,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(AppIcons.arrowRight, size: 12, color: AppColors.textMuted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'текущий: $current',
-                  style: const TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 10.5,
-                    color: AppColors.textSoft,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: const TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 10,
-              color: AppColors.textMuted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ===== ABOUT TAB =====
-class _AboutTab extends StatelessWidget {
-  const _AboutTab({required this.compact, required this.stats});
-
-  final bool compact;
-  final CacheStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          _BrandPanel(compact: compact, stats: stats),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'что это',
-            icon: AppIcons.sparkle,
-            compact: compact,
-            child: const Text(
-              'анишка — спокойный клиент для аниме без лишнего. '
-              'каталог и поиск работают через shikimori, серии '
-              'воспроизводятся с открытых источников, а библиотека '
-              'хранится только на вашем устройстве.',
-              style: _bodyStyle,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'источники данных',
-            icon: AppIcons.broadcast,
-            compact: compact,
-            child: Column(
-              children: [
-                _SourceRow(
-                  name: 'shikimori',
-                  role: 'каталог, поиск, постеры, кадры из серий',
-                  url: 'https://shikimori.io',
-                ),
-                _SourceRow(
-                  name: 'anilibria',
-                  role: 'озвучка студии и HLS-серии',
-                  url: 'https://anilibria.tv',
-                ),
-                _SourceRow(
-                  name: 'yani',
-                  role: 'агрегатор студий озвучки, серии, треки',
-                  url: 'https://yani.tv',
-                ),
-                _SourceRow(
-                  name: 'animevost',
-                  role: 'озвучка через api.animevost.org',
-                  url: 'https://animevost.org',
-                ),
-                _SourceRow(
-                  name: 'kodik',
-                  role: 'озвучки Kodik, прямые HLS-потоки',
-                  url: 'https://kodik.info',
-                ),
-                _SourceRow(
-                  name: 'hdrezka',
-                  role: 'озвучки HDRezka, серии и фильмы',
-                  url: 'https://hdrezka-home.tv',
-                ),
-                _SourceRow(
-                  name: 'sameband',
-                  role: 'озвучка SameBand Studio',
-                  url: 'https://sameband.studio',
-                ),
-                _SourceRow(
-                  name: 'anilibme',
-                  role: 'озвучка AnimeLib',
-                  url: 'https://animelib.org',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'библиотека и приватность',
-            icon: AppIcons.lock,
-            compact: compact,
-            child: const Text(
-              'избранное, закладки и прогресс просмотра не покидают '
-              'устройство. аккаунт не нужен, регистрация не нужна, '
-              'аналитика не собирается. всё хранится локально.',
-              style: _bodyStyle,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'дисклеймер',
-            icon: AppIcons.gavel,
-            compact: compact,
-            child: const Text(
-              'приложение не хранит и не распространяет видео. все '
-              'серии, постеры и описания принадлежат их авторам и '
-              'правообладателям. источники можно включить/выключить в настройках.',
-              style: _bodyStyle,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _Panel(
-            title: 'разработка',
-            icon: AppIcons.buildings,
-            compact: compact,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SourceRow(
-                  name: 'flutter + material 3',
-                  role: 'фреймворк и дизайн-система',
-                  url: 'https://flutter.dev',
-                ),
-                _SourceRow(
-                  name: 'media_kit',
-                  role: 'видеоплеер с поддержкой HLS',
-                  url: 'https://github.com/media-kit/media-kit',
-                ),
-                _SourceRow(
-                  name: 'cached_network_image',
-                  role: 'кэширование изображений',
-                  url: 'https://pub.dev/packages/cached_network_image',
-                ),
-                _SourceRow(
-                  name: 'go_router',
-                  role: 'навигация',
-                  url: 'https://pub.dev/packages/go_router',
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 }
 
 class _SourceRow extends StatelessWidget {
   const _SourceRow({required this.name, required this.role, required this.url});
-
   final String name;
   final String role;
   final String url;
@@ -1844,177 +959,48 @@ class _SourceRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: _open,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Row(
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(
-                color: AppColors.planned,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 11),
-            SizedBox(
-              width: 118,
-              child: Text(
-                name,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                  color: AppColors.text,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                role,
-                style: const TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 11.5,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ),
-            const Icon(
-              AppIcons.arrowSquareOut,
-              size: 13,
-              color: AppColors.textFaint,
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Material(
+      color: AppColors.backgroundLift,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: AppColors.border),
       ),
-    );
-  }
-}
-
-class _ClearButton extends StatefulWidget {
-  const _ClearButton({
-    required this.busy,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final bool busy;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  State<_ClearButton> createState() => _ClearButtonState();
-}
-
-class _ClearButtonState extends State<_ClearButton> {
-  bool _hovered = false;
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = widget.enabled && !widget.busy;
-    return MouseRegion(
-      cursor: active ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
-      child: GestureDetector(
-        onTapDown: active ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: active
-            ? (_) {
-                setState(() => _pressed = false);
-                widget.onTap();
-              }
-            : null,
-        onTapCancel: () => setState(() => _pressed = false),
-        child: AnimatedScale(
-          scale: _pressed ? 0.96 : 1,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: active
-                  ? (_hovered
-                        ? AppColors.planned.withValues(alpha: 0.20)
-                        : AppColors.planned.withValues(alpha: 0.12))
-                  : AppColors.surface.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: active
-                    ? AppColors.planned.withValues(alpha: 0.45)
-                    : AppColors.border,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.busy)
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.8,
-                      color: AppColors.planned,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _open,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text,
+                      ),
                     ),
-                  )
-                else
-                  Icon(
-                    AppIcons.x,
-                    size: 15,
-                    color: active ? AppColors.planned : AppColors.textFaint,
-                  ),
-                const SizedBox(width: 7),
-                Text(
-                  widget.busy ? 'очищаем' : 'очистить',
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                    color: active ? AppColors.planned : AppColors.textFaint,
-                  ),
+                    const SizedBox(height: 3),
+                    Text(role, style: preferenceHintStyle),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              const Icon(
+                AppIcons.arrowSquareOut,
+                size: 16,
+                color: AppColors.textMuted,
+              ),
+            ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _MetaText extends StatelessWidget {
-  const _MetaText({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 12, color: AppColors.textFaint),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontFamily: AppFonts.body,
-              fontSize: 11,
-              color: AppColors.textFaint,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    ),
+  );
 }

@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../icons/app_icons.dart';
+import 'preference_card.dart';
 
 Future<T?> showAppSheet<T>(
   BuildContext context, {
   required String title,
   String? subtitle,
+  IconData? icon,
   required WidgetBuilder builder,
 }) => showModalBottomSheet<T>(
   context: context,
@@ -15,8 +17,12 @@ Future<T?> showAppSheet<T>(
   useSafeArea: true,
   backgroundColor: Colors.transparent,
   barrierColor: Colors.black.withValues(alpha: 0.7),
-  builder: (context) =>
-      AppSheet(title: title, subtitle: subtitle, child: builder(context)),
+  builder: (context) => AppSheet(
+    title: title,
+    subtitle: subtitle,
+    icon: icon,
+    child: builder(context),
+  ),
 );
 
 class AppSheet extends StatelessWidget {
@@ -24,10 +30,14 @@ class AppSheet extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.icon,
+    this.scrollable = true,
     required this.child,
   });
   final String title;
   final String? subtitle;
+  final IconData? icon;
+  final bool scrollable;
   final Widget child;
 
   @override
@@ -71,6 +81,10 @@ class AppSheet extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 8, 8, 12),
                     child: Row(
                       children: [
+                        if (icon != null) ...[
+                          PreferenceIcon(icon: icon!),
+                          const SizedBox(width: 12),
+                        ],
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,10 +126,12 @@ class AppSheet extends StatelessWidget {
                   ),
                   const Divider(),
                   Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
-                      child: child,
-                    ),
+                    child: scrollable
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.all(20),
+                            child: child,
+                          )
+                        : child,
                   ),
                 ],
               ),

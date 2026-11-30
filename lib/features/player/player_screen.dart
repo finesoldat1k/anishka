@@ -28,7 +28,8 @@ import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
 import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/app_sheet.dart';
-import '../../ui/widgets/selection_card.dart';
+import '../../ui/widgets/preference_card.dart';
+import '../../ui/widgets/preference_choices.dart';
 import 'episode_picker_sheet.dart';
 import 'playback_recovery.dart';
 import 'frame_extractor.dart';
@@ -1128,7 +1129,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     await showAppSheet<void>(
       context,
       title: 'настройки плеера',
-      subtitle: 'применяются сразу и сохраняются',
+      icon: AppIcons.gear,
       builder: (context) => PlayerSettingsPanel(
         settings: _playbackSettings,
         onChanged: () => unawaited(_applyPlaybackProperties()),
@@ -1168,6 +1169,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     await showAppSheet<void>(
       context,
       title: 'скорость воспроизведения',
+      icon: AppIcons.speedometer,
       subtitle: 'обычная скорость — 1×',
       builder: (context) => PlayerSpeedPanel(
         rate: _rate,
@@ -1189,24 +1191,32 @@ class _PlayerScreenState extends State<PlayerScreen>
     await showAppSheet<void>(
       context,
       title: 'качество видео',
+      icon: AppIcons.highDefinition,
       subtitle: 'выбор сохраняется для следующих серий',
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final quality in options) ...[
-            SelectionCard(
-              title: _qualityLabel(quality),
-              subtitle: quality == 'auto' ? 'лучшее доступное качество' : null,
-              icon: AppIcons.highDefinition,
-              selected: _displayQuality == quality,
-              onTap: () {
-                Navigator.of(context).pop();
-                unawaited(_selectQuality(quality));
-              },
-            ),
-            const SizedBox(height: 8),
+      builder: (context) => PreferenceCard(
+        title: 'разрешение',
+        icon: AppIcons.highDefinition,
+        child: PreferenceChoices<String>(
+          value: _displayQuality,
+          options: [
+            for (final quality in options)
+              PreferenceOption(
+                value: quality,
+                title: _qualityLabel(quality),
+                subtitle: switch (quality) {
+                  'auto' => 'лучшее доступное качество',
+                  '1080' => 'максимальная чёткость',
+                  '720' => 'баланс чёткости и трафика',
+                  '480' => 'меньше трафика',
+                  _ => null,
+                },
+              ),
           ],
-        ],
+          onChanged: (quality) {
+            Navigator.of(context).pop();
+            unawaited(_selectQuality(quality));
+          },
+        ),
       ),
     );
     if (!mounted) return;

@@ -1,0 +1,100 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/storage/playback_settings_store.dart';
+import '../icons/app_icons.dart';
+import 'preference_card.dart';
+import 'preference_choices.dart';
+
+class VideoPreferences extends StatelessWidget {
+  const VideoPreferences({
+    super.key,
+    required this.settings,
+    this.onChanged,
+    this.showQuality = true,
+  });
+
+  final PlaybackSettingsStore settings;
+  final VoidCallback? onChanged;
+  final bool showQuality;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PreferenceCard(
+        title: 'декодирование',
+        subtitle: 'как устройство обрабатывает видео',
+        icon: AppIcons.speedometer,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PreferenceChoices<VideoDecoderPreset>(
+              value: settings.decoder,
+              options: [
+                for (final preset in VideoDecoderPreset.values)
+                  PreferenceOption(
+                    value: preset,
+                    title: preset.label,
+                    subtitle: preset.description,
+                  ),
+              ],
+              onChanged: (value) {
+                settings.setDecoder(value);
+                onChanged?.call();
+              },
+            ),
+            if (kIsWeb) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'в браузере декодирование и буфер управляются автоматически.',
+                style: preferenceHintStyle,
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'буфер',
+        subtitle: 'запас видео для плавного просмотра',
+        icon: AppIcons.broadcast,
+        child: PreferenceChoices<VideoBufferPreset>(
+          value: settings.buffer,
+          options: [
+            for (final preset in VideoBufferPreset.values)
+              PreferenceOption(
+                value: preset,
+                title: preset.label,
+                subtitle: preset.description,
+              ),
+          ],
+          onChanged: (value) {
+            settings.setBuffer(value);
+            onChanged?.call();
+          },
+        ),
+      ),
+      if (showQuality) ...[
+        const SizedBox(height: 12),
+        PreferenceCard(
+          title: 'предпочитаемое качество',
+          subtitle: 'для следующих серий · с учётом доступного у источника',
+          icon: AppIcons.highDefinition,
+          child: PreferenceChoices<VideoQualityPreference>(
+            value: settings.quality,
+            options: [
+              for (final preset in VideoQualityPreference.values)
+                PreferenceOption(
+                  value: preset,
+                  title: preset.label,
+                  subtitle: preset.description,
+                ),
+            ],
+            onChanged: settings.setQuality,
+          ),
+        ),
+      ],
+    ],
+  );
+}

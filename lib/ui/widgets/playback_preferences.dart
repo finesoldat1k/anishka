@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import '../icons/app_icons.dart';
+import 'preference_card.dart';
 
 /// The same persisted controls in application settings and the player's sheet.
 class PlaybackPreferences extends StatefulWidget {
@@ -62,7 +62,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _PreferenceCard(
+        PreferenceCard(
           icon: settings.volume == 0
               ? AppIcons.speakerSlash
               : AppIcons.speakerHigh,
@@ -74,7 +74,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
               Text(
                 '${settings.volume.round()}%',
                 key: const ValueKey('saved-volume-label'),
-                style: _valueStyle,
+                style: preferenceValueStyle,
               ),
               Slider(
                 key: const ValueKey('playback-volume-slider'),
@@ -88,8 +88,8 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('0%', style: _hintStyle),
-                  Text('100%', style: _hintStyle),
+                  Text('0%', style: preferenceHintStyle),
+                  Text('100%', style: preferenceHintStyle),
                 ],
               ),
               const SizedBox(height: 12),
@@ -98,7 +98,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 runSpacing: 8,
                 children: [
                   for (final volume in const [25, 50, 75, 100])
-                    _PresetChip(
+                    PreferenceChip(
                       label: '$volume%',
                       selected: settings.volume == volume,
                       onPressed: () => settings.setVolume(volume.toDouble()),
@@ -109,7 +109,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
           ),
         ),
         const SizedBox(height: 12),
-        _PreferenceCard(
+        PreferenceCard(
           icon: AppIcons.clockClockwise,
           title: 'пропуск заставки',
           subtitle: 'на сколько кнопка » перематывает вперёд',
@@ -118,17 +118,17 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
             children: [
               Text(
                 '+${formatDuration(settings.skipDuration)}',
-                style: _valueStyle,
+                style: preferenceValueStyle,
               ),
               const SizedBox(height: 4),
-              const Text('по умолчанию — 1:30', style: _hintStyle),
+              const Text('по умолчанию — 1:30', style: preferenceHintStyle),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final seconds in const [30, 60, 90, 120])
-                    _PresetChip(
+                    PreferenceChip(
                       label: formatDuration(Duration(seconds: seconds)),
                       selected: settings.skipSeconds == seconds,
                       onPressed: () {
@@ -176,121 +176,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        const Text('изменения сохраняются автоматически', style: _hintStyle),
       ],
     );
   }
-}
-
-const _hintStyle = TextStyle(
-  fontFamily: AppFonts.body,
-  fontSize: 11.5,
-  height: 1.45,
-  color: AppColors.textMuted,
-);
-
-const _valueStyle = TextStyle(
-  fontFamily: AppFonts.display,
-  fontSize: 28,
-  height: 1.2,
-  fontWeight: FontWeight.w500,
-  color: AppColors.text,
-  fontFeatures: [FontFeature.tabularFigures()],
-);
-
-class _PreferenceCard extends StatelessWidget {
-  const _PreferenceCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.child,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.planned.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, size: 20, color: AppColors.planned),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(subtitle, style: _hintStyle),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        child,
-      ],
-    ),
-  );
-}
-
-class _PresetChip extends StatelessWidget {
-  const _PresetChip({
-    required this.label,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ChoiceChip(
-    label: Text(label),
-    selected: selected,
-    onSelected: (_) => onPressed(),
-    showCheckmark: false,
-    selectedColor: AppColors.planned.withValues(alpha: 0.16),
-    backgroundColor: AppColors.backgroundLift,
-    side: BorderSide(
-      color: selected ? AppColors.planned : AppColors.borderStrong,
-    ),
-    labelStyle: TextStyle(
-      fontFamily: AppFonts.body,
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: selected ? AppColors.text : AppColors.textSoft,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-  );
 }

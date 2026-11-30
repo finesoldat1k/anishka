@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../ui/icons/app_icons.dart';
+import '../../ui/widgets/preference_card.dart';
 
 const _rates = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -79,105 +81,85 @@ class _PlayerSpeedPanelState extends State<PlayerSpeedPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Center(
-        child: Text(
-          _label(_rate),
-          key: const ValueKey('player-speed-label'),
-          style: const TextStyle(
-            fontFamily: AppFonts.display,
-            fontSize: 36,
-            fontWeight: FontWeight.w500,
-            color: AppColors.text,
-            fontFeatures: [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) => PreferenceCard(
+    title: 'скорость',
+    icon: AppIcons.speedometer,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Text(
+            _label(_rate),
+            key: const ValueKey('player-speed-label'),
+            style: const TextStyle(
+              fontFamily: AppFonts.display,
+              fontSize: 36,
+              fontWeight: FontWeight.w500,
+              color: AppColors.text,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'шаг 0,25× · применяется сразу',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-      ),
-      const SizedBox(height: 20),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
-          child: Column(
-            children: [
-              Semantics(
-                slider: true,
-                label: 'скорость воспроизведения',
-                value: _label(_rate),
-                increasedValue: _index < _rates.length - 1
-                    ? _label(_rates[_index + 1])
-                    : null,
-                decreasedValue: _index > 0 ? _label(_rates[_index - 1]) : null,
-                onIncrease: _index < _rates.length - 1 ? () => _step(1) : null,
-                onDecrease: _index > 0 ? () => _step(-1) : null,
-                child: Focus(
-                  focusNode: _focus,
-                  onKeyEvent: _onKey,
-                  child: Listener(
-                    onPointerDown: (_) => _focus.requestFocus(),
-                    child: ExcludeFocus(
-                      child: ExcludeSemantics(
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 16,
-                            ),
-                          ),
-                          child: Slider(
-                            key: const ValueKey('player-speed-slider'),
-                            value: _positionFor(_rate).clamp(0, 1),
-                            onChanged: _selectPosition,
-                          ),
-                        ),
+        const SizedBox(height: 12),
+        Semantics(
+          slider: true,
+          label: 'скорость воспроизведения',
+          value: _label(_rate),
+          increasedValue: _index < _rates.length - 1
+              ? _label(_rates[_index + 1])
+              : null,
+          decreasedValue: _index > 0 ? _label(_rates[_index - 1]) : null,
+          onIncrease: _index < _rates.length - 1 ? () => _step(1) : null,
+          onDecrease: _index > 0 ? () => _step(-1) : null,
+          child: Focus(
+            focusNode: _focus,
+            onKeyEvent: _onKey,
+            child: Listener(
+              onPointerDown: (_) => _focus.requestFocus(),
+              child: ExcludeFocus(
+                child: ExcludeSemantics(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 16,
                       ),
+                    ),
+                    child: Slider(
+                      key: const ValueKey('player-speed-slider'),
+                      value: _positionFor(_rate).clamp(0, 1),
+                      onChanged: _selectPosition,
                     ),
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 10,
+                width: double.infinity,
+                child: CustomPaint(painter: _SpeedTicks(_rate)),
+              ),
+              const SizedBox(height: 8),
+              const DefaultTextStyle(
+                style: preferenceHintStyle,
+                child: Row(
                   children: [
-                    SizedBox(
-                      height: 10,
-                      width: double.infinity,
-                      child: CustomPaint(painter: _SpeedTicks(_rate)),
-                    ),
-                    const SizedBox(height: 8),
-                    const Row(
-                      children: [
-                        Expanded(child: Text('0,25×')),
-                        Text('1×', style: TextStyle(color: AppColors.text)),
-                        Expanded(child: Text('2×', textAlign: TextAlign.right)),
-                      ],
-                    ),
+                    Expanded(child: Text('0,25×')),
+                    Text('1×', style: TextStyle(color: AppColors.text)),
+                    Expanded(child: Text('2×', textAlign: TextAlign.right)),
                   ],
                 ),
               ),
             ],
           ),
         ),
-      ),
-      const SizedBox(height: 12),
-      Center(
-        child: TextButton(
-          onPressed: () => _select(1),
-          child: const Text('вернуть 1×'),
-        ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
