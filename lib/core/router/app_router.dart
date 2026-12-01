@@ -17,9 +17,10 @@ import '../../features/search/search_screen.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/app_back_button.dart';
 
-GoRouter createAppRouter() {
+GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
   return GoRouter(
     initialLocation: '/',
+    observers: observers,
     routes: [
       GoRoute(
         path: '/',
