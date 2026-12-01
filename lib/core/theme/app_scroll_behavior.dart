@@ -14,8 +14,8 @@ const _thumbPlatforms = {
   TargetPlatform.macOS,
 };
 
-// Thumb width (8 px) plus cross-axis margin (2 px) on desktop/Web.
-const _thumbGutter = 10.0;
+// Keep a generous gap between desktop/Web content and the scrollbar thumb.
+const _thumbGutter = 32.0;
 
 bool _smoothWheelEnabled(TargetPlatform platform) =>
     !kIsWeb && _wheelPlatforms.contains(platform);
@@ -33,9 +33,9 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.trackpad,
   };
 
-  /// Vertical scrollables get a scrollbar that only paints its thumb when the
-  /// content overflows. Desktop and Web keep a visible, draggable thumb; touch
-  /// platforms show it while scrolling. Rails stay scrollbar-free.
+  /// Desktop vertical scrollables get a visible, draggable thumb; touch
+  /// platforms rely on native gestures and do not show a scrollbar. Rails stay
+  /// scrollbar-free.
   @override
   Widget buildScrollbar(
     BuildContext context,
@@ -103,21 +103,18 @@ class AppScrollBehavior extends MaterialScrollBehavior {
       );
     }
 
-    if (controller != null && !horizontal) {
-      final persistent = kIsWeb || _thumbPlatforms.contains(platform);
-      Widget content = result;
-      if (persistent) {
-        // Reserve the thumb track (8 px thumb + 2 px margin) so the thumb
-        // never covers list content.
-        content = Padding(
-          padding: const EdgeInsets.only(right: _thumbGutter),
-          child: result,
-        );
-      }
+    if (controller != null &&
+        !horizontal &&
+        _thumbPlatforms.contains(platform)) {
+      // Keep overflowing desktop/Web content clear of the visible thumb.
+      final content = Padding(
+        padding: const EdgeInsets.only(right: _thumbGutter),
+        child: result,
+      );
       result = Scrollbar(
         controller: controller,
-        thumbVisibility: persistent ? true : null,
-        interactive: persistent ? true : null,
+        thumbVisibility: true,
+        interactive: true,
         child: content,
       );
     }
