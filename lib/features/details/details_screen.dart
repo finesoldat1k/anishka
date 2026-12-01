@@ -16,6 +16,7 @@ import '../../core/utils/layout.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/app_back_button.dart';
+import '../../ui/widgets/skeleton.dart';
 import 'widgets/details_hero.dart';
 import 'widgets/details_skeleton.dart';
 import 'widgets/details_body.dart';
@@ -206,63 +207,43 @@ class _DetailsScreenState extends State<DetailsScreen> {
       backgroundColor: AppColors.background,
       body: AppBackScope(
         onBack: _back,
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: Stack(
-            children: [
-              if (_loading && _anime == null)
-                const DetailsSkeleton()
-              else if (_error != null && _anime == null)
-                Center(
-                  child: ErrorState(
-                    message: _error!,
-                    onRetry: () => _load(refresh: true),
-                  ),
-                )
-              else if (_anime != null)
-                RefreshIndicator(
-                  onRefresh: () => _load(refresh: true),
-                  color: AppColors.accentBright,
-                  backgroundColor: AppColors.surfaceHigh,
-                  child: CustomScrollView(
-                    key: PageStorageKey('details-${widget.shikimoriId}'),
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
+        child: SkeletonRegion(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Stack(
+              children: [
+                if (_loading && _anime == null)
+                  const DetailsSkeleton()
+                else if (_error != null && _anime == null)
+                  Center(
+                    child: ErrorState(
+                      message: _error!,
+                      onRetry: () => _load(refresh: true),
                     ),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: DetailsHero(
-                          anime: _anime!,
-                          librarySnapshot: _librarySnapshot,
-                          compact: compact,
-                          onPlay: _playFromSources,
-                          onToggleFavorite: _toggleFavorite,
-                          onSelectStatus: _selectStatus,
-                          onRemoveStatus: _removeStatus,
-                        ),
+                  )
+                else if (_anime != null)
+                  RefreshIndicator(
+                    onRefresh: () => _load(refresh: true),
+                    color: AppColors.accentBright,
+                    backgroundColor: AppColors.surfaceHigh,
+                    child: CustomScrollView(
+                      key: PageStorageKey('details-${widget.shikimoriId}'),
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      SliverToBoxAdapter(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1280),
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                padding,
-                                28,
-                                padding,
-                                0,
-                              ),
-                              child: DetailsBody(
-                                anime: _anime!,
-                                compact: compact,
-                                loadingStills: !_fullDataLoaded,
-                              ),
-                            ),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: DetailsHero(
+                            anime: _anime!,
+                            librarySnapshot: _librarySnapshot,
+                            compact: compact,
+                            onPlay: _playFromSources,
+                            onToggleFavorite: _toggleFavorite,
+                            onSelectStatus: _selectStatus,
+                            onRemoveStatus: _removeStatus,
                           ),
                         ),
-                      ),
-                      if (_anime!.related.isNotEmpty || !_fullDataLoaded)
                         SliverToBoxAdapter(
                           child: Center(
                             child: ConstrainedBox(
@@ -270,128 +251,154 @@ class _DetailsScreenState extends State<DetailsScreen> {
                               child: Padding(
                                 padding: EdgeInsets.fromLTRB(
                                   padding,
-                                  24,
+                                  28,
                                   padding,
                                   0,
                                 ),
-                                child: RelatedReleases(
-                                  items: _anime!.related,
-                                  onOpen: _openRelated,
-                                  onViewAll: () => context.push(
-                                    '/anime/shikimori/${widget.shikimoriId}/related',
-                                    extra: RelatedArgs(
-                                      items: _anime!.related,
-                                      title: _anime!.displayTitle,
-                                    ),
+                                child: DetailsBody(
+                                  anime: _anime!,
+                                  compact: compact,
+                                  loadingStills: !_fullDataLoaded,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_anime!.related.isNotEmpty || !_fullDataLoaded)
+                          SliverToBoxAdapter(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1280,
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    padding,
+                                    24,
+                                    padding,
+                                    0,
                                   ),
-                                  compact: compact,
-                                  shikimoriId: widget.shikimoriId,
-                                  title: _anime!.displayTitle,
-                                  loading: !_fullDataLoaded,
+                                  child: RelatedReleases(
+                                    items: _anime!.related,
+                                    onOpen: _openRelated,
+                                    onViewAll: () => context.push(
+                                      '/anime/shikimori/${widget.shikimoriId}/related',
+                                      extra: RelatedArgs(
+                                        items: _anime!.related,
+                                        title: _anime!.displayTitle,
+                                      ),
+                                    ),
+                                    compact: compact,
+                                    shikimoriId: widget.shikimoriId,
+                                    title: _anime!.displayTitle,
+                                    loading: !_fullDataLoaded,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      // Trailer section below related releases
-                      if (_anime!.shikimoriAnime.trailerYoutubeId != null &&
-                          _anime!.shikimoriAnime.trailerYoutubeId!.isNotEmpty)
+                        // Trailer section below related releases
+                        if (_anime!.shikimoriAnime.trailerYoutubeId != null &&
+                            _anime!.shikimoriAnime.trailerYoutubeId!.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1280,
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    padding,
+                                    16,
+                                    padding,
+                                    0,
+                                  ),
+                                  child: TrailerSection(
+                                    trailerYoutubeId:
+                                        _anime!.shikimoriAnime.trailerYoutubeId,
+                                    trailerThumbnail:
+                                        _anime!.shikimoriAnime.trailerThumbnail,
+                                    trailerTitle: _anime!.displayTitle,
+                                    compact: compact,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         SliverToBoxAdapter(
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 1280),
                               child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  padding,
-                                  16,
-                                  padding,
-                                  0,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: padding,
                                 ),
-                                child: TrailerSection(
-                                  trailerYoutubeId:
-                                      _anime!.shikimoriAnime.trailerYoutubeId,
-                                  trailerThumbnail:
-                                      _anime!.shikimoriAnime.trailerThumbnail,
-                                  trailerTitle: _anime!.displayTitle,
-                                  compact: compact,
-                                ),
+                                child: const SourceNote(),
                               ),
                             ),
                           ),
                         ),
-                      SliverToBoxAdapter(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1280),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: padding,
-                              ),
-                              child: const SourceNote(),
-                            ),
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: 24 + MediaQuery.paddingOf(context).bottom,
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 24 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
+                      ],
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
 
-              if (_refreshing)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceHigh.withValues(
-                              alpha: 0.92,
+                if (_refreshing)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
                             ),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: AppColors.borderStrong),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.8,
-                                ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceHigh.withValues(
+                                alpha: 0.92,
                               ),
-                              SizedBox(width: 8),
-                              Text(
-                                'обновляем',
-                                style: TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 10.5,
-                                  color: AppColors.textSoft,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.borderStrong),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                SizedBox(width: 8),
+                                Text(
+                                  'обновляем',
+                                  style: TextStyle(
+                                    fontFamily: AppFonts.body,
+                                    fontSize: 10.5,
+                                    color: AppColors.textSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

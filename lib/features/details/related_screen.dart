@@ -100,100 +100,102 @@ class _RelatedScreenState extends State<RelatedScreen> {
       backgroundColor: AppColors.background,
       body: AppBackScope(
         onBack: _back,
-        child: SafeArea(
-          bottom: false,
-          child: RefreshIndicator(
-            onRefresh: () => _load(refresh: true),
-            color: AppColors.accentBright,
-            backgroundColor: AppColors.surfaceHigh,
-            child: CustomScrollView(
-              key: PageStorageKey('related-${widget.shikimoriId}'),
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: _loading && _animeTitle == null
-                          ? SubpageHeaderSkeleton(
-                              compact: compact,
-                              leading: false,
-                            )
-                          : SubpageHeader(
-                              eyebrow: 'франшиза',
-                              title: _animeTitle ?? 'связанные релизы',
-                              subtitle: hasItems
-                                  ? '${releasesLabel(_items.length)} · вся история по порядку'
-                                  : 'связанные релизы',
-                              compact: compact,
-                            ),
-                    ),
-                  ),
+        child: SkeletonRegion(
+          child: SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: () => _load(refresh: true),
+              color: AppColors.accentBright,
+              backgroundColor: AppColors.surfaceHigh,
+              child: CustomScrollView(
+                key: PageStorageKey('related-${widget.shikimoriId}'),
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
-                if (_error != null)
+                slivers: [
                   SliverToBoxAdapter(
-                    child: ErrorState(
-                      message: _error!,
-                      compact: true,
-                      onRetry: () => _load(refresh: true),
-                    ),
-                  )
-                else if (_loading && !hasItems)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      pageGutter(width, maxWidth: 1180),
-                      24,
-                      pageGutter(width, maxWidth: 1180),
-                      0,
-                    ),
-                    sliver: SliverSkeletonList(
-                      itemExtent:
-                          (compact ? 176 : 206) *
-                          (MediaQuery.textScalerOf(context).scale(14) / 14)
-                              .clamp(1.0, double.infinity),
-                      spacing: 16,
-                      itemBuilder: (context, index) => SkeletonRow(
-                        posterWidth: compact ? 100 : 120,
-                        description: true,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1180),
+                        child: _loading && _animeTitle == null
+                            ? SubpageHeaderSkeleton(
+                                compact: compact,
+                                leading: false,
+                              )
+                            : SubpageHeader(
+                                eyebrow: 'франшиза',
+                                title: _animeTitle ?? 'связанные релизы',
+                                subtitle: hasItems
+                                    ? '${releasesLabel(_items.length)} · вся история по порядку'
+                                    : 'связанные релизы',
+                                compact: compact,
+                              ),
                       ),
                     ),
-                  )
-                else if (!hasItems)
-                  const SliverToBoxAdapter(
-                    child: EmptyState(
-                      icon: AppIcons.linkBreak,
-                      title: 'связей нет',
-                      message:
-                          'в каталоге shikimori пока нет связанных релизов '
-                          'для этого тайтла.',
-                      compact: true,
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      pageGutter(width, maxWidth: 1180),
-                      24,
-                      pageGutter(width, maxWidth: 1180),
-                      28 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    sliver: SliverList.separated(
-                      itemCount: _items.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 16),
-                      itemBuilder: (context, index) {
-                        final anime = _items[index];
-                        return _RelatedListTile(
-                          anime: anime,
-                          onTap: () => _open(anime),
-                          compact: compact,
-                        );
-                      },
-                    ),
                   ),
-              ],
+                  if (_error != null)
+                    SliverToBoxAdapter(
+                      child: ErrorState(
+                        message: _error!,
+                        compact: true,
+                        onRetry: () => _load(refresh: true),
+                      ),
+                    )
+                  else if (_loading && !hasItems)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        pageGutter(width, maxWidth: 1180),
+                        24,
+                        pageGutter(width, maxWidth: 1180),
+                        0,
+                      ),
+                      sliver: SliverSkeletonList(
+                        itemExtent:
+                            (compact ? 176 : 206) *
+                            (MediaQuery.textScalerOf(context).scale(14) / 14)
+                                .clamp(1.0, double.infinity),
+                        spacing: 16,
+                        itemBuilder: (context, index) => SkeletonRow(
+                          posterWidth: compact ? 100 : 120,
+                          description: true,
+                        ),
+                      ),
+                    )
+                  else if (!hasItems)
+                    const SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: AppIcons.linkBreak,
+                        title: 'связей нет',
+                        message:
+                            'в каталоге shikimori пока нет связанных релизов '
+                            'для этого тайтла.',
+                        compact: true,
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        pageGutter(width, maxWidth: 1180),
+                        24,
+                        pageGutter(width, maxWidth: 1180),
+                        28 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      sliver: SliverList.separated(
+                        itemCount: _items.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 16),
+                        itemBuilder: (context, index) {
+                          final anime = _items[index];
+                          return _RelatedListTile(
+                            anime: anime,
+                            onTap: () => _open(anime),
+                            compact: compact,
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

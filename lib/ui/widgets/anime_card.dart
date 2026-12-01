@@ -397,7 +397,7 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SkeletonRegion(
+    return SkeletonRegion.sliver(
       child: SliverLayoutBuilder(
         builder: (context, constraints) {
           final delegate = _gridDelegate(
