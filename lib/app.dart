@@ -12,6 +12,7 @@ import 'core/storage/search_store.dart';
 import 'core/theme/app_scroll_behavior.dart';
 import 'core/theme/app_theme.dart';
 import 'ui/widgets/app_background.dart';
+import 'ui/widgets/app_back_button.dart';
 
 class AnishkaApp extends StatefulWidget {
   const AnishkaApp({
@@ -74,7 +75,10 @@ class _AnishkaAppState extends State<AnishkaApp> {
                   widget.settings.textSize.scale,
                 ),
               ),
-              child: AppBackground(child: child ?? const SizedBox.shrink()),
+              child: AppKeyboardScope(
+                navigatorKey: _router.routerDelegate.navigatorKey,
+                child: AppBackground(child: child ?? const SizedBox.shrink()),
+              ),
             );
           },
         ),

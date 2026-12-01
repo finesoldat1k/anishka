@@ -18,6 +18,7 @@ struct _TextureGL {
   guint32 current_width;
   guint32 current_height;
   VideoOutput* video_output;
+  GMutex mutex;
 };
 
 G_DEFINE_TYPE(TextureGL, texture_gl, fl_texture_gl_get_type())
@@ -28,10 +29,32 @@ static void texture_gl_init(TextureGL* self) {
   self->current_width = 1;
   self->current_height = 1;
   self->video_output = NULL;
+  g_mutex_init(&self->mutex);
+}
+
+void texture_gl_lock(TextureGL* self) {
+  g_mutex_lock(&self->mutex);
+}
+
+void texture_gl_unlock(TextureGL* self) {
+  g_mutex_unlock(&self->mutex);
+}
+
+void texture_gl_release(TextureGL* self) {
+  if (self->name != 0) {
+    glDeleteTextures(1, &self->name);
+    self->name = 0;
+  }
+  if (self->fbo != 0) {
+    glDeleteFramebuffers(1, &self->fbo);
+    self->fbo = 0;
+  }
+  self->video_output = NULL;
 }
 
 static void texture_gl_dispose(GObject* object) {
   TextureGL* self = TEXTURE_GL(object);
+  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
   VideoOutput* video_output = self->video_output;
 
   if (video_output != NULL) {
@@ -46,19 +69,12 @@ static void texture_gl_dispose(GObject* object) {
 
       if (eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
                          egl_context)) {
-        if (self->name != 0) {
-          glDeleteTextures(1, &self->name);
-          self->name = 0;
-        }
-        if (self->fbo != 0) {
-          glDeleteFramebuffers(1, &self->fbo);
-          self->fbo = 0;
-        }
+        texture_gl_release(self);
         if (current_context != EGL_NO_CONTEXT) {
           eglMakeCurrent(current_display, current_draw, current_read,
                          current_context);
         } else {
-          eglMakeCurrent(EGL_NO_DISPLAY, EGL_NO_SURFACE, EGL_NO_SURFACE,
+          eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
                          EGL_NO_CONTEXT);
         }
       }
@@ -71,9 +87,15 @@ static void texture_gl_dispose(GObject* object) {
   G_OBJECT_CLASS(texture_gl_parent_class)->dispose(object);
 }
 
+static void texture_gl_finalize(GObject* object) {
+  g_mutex_clear(&TEXTURE_GL(object)->mutex);
+  G_OBJECT_CLASS(texture_gl_parent_class)->finalize(object);
+}
+
 static void texture_gl_class_init(TextureGLClass* klass) {
   FL_TEXTURE_GL_CLASS(klass)->populate = texture_gl_populate_texture;
   G_OBJECT_CLASS(klass)->dispose = texture_gl_dispose;
+  G_OBJECT_CLASS(klass)->finalize = texture_gl_finalize;
 }
 
 TextureGL* texture_gl_new(VideoOutput* video_output) {
@@ -89,14 +111,20 @@ gboolean texture_gl_populate_texture(FlTextureGL* texture,
                                      guint32* height,
                                      GError** error) {
   TextureGL* self = TEXTURE_GL(texture);
+  g_autoptr(TextureGL) texture_ref = TEXTURE_GL(g_object_ref(self));
+  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
   VideoOutput* video_output = self->video_output;
   if (video_output == NULL) {
+    g_set_error_literal(error, g_quark_from_static_string("media-kit-video"),
+                        1, "Video output has been disposed");
     return FALSE;
   }
 
   // Creates a shared EGL context and mpv's render context on the raster
   // thread, where Flutter's OpenGL context is current.
   if (!video_output_ensure_render_context(video_output)) {
+    g_set_error_literal(error, g_quark_from_static_string("media-kit-video"),
+                        2, "Failed to initialize the video render context");
     return FALSE;
   }
 
@@ -111,6 +139,8 @@ gboolean texture_gl_populate_texture(FlTextureGL* texture,
   if (!eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
                       egl_context)) {
     g_printerr("media_kit: TextureGL: Failed to make EGL context current.\n");
+    g_set_error_literal(error, g_quark_from_static_string("media-kit-video"),
+                        3, "Failed to bind the video render context");
     return FALSE;
   }
 

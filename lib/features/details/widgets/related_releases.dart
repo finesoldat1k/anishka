@@ -41,137 +41,92 @@ class RelatedReleases extends StatelessWidget {
     final cardWidth = compact ? 138.0 : 156.0;
     final railHeight = animeCardExtent(context, cardWidth, dense: true);
 
-    if (loading) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'связанные релизы',
-                      style: TextStyle(
-                        fontFamily: AppFonts.display,
-                        fontWeight: FontWeight.w500,
-                        fontSize: compact ? 14 : 16,
-                        letterSpacing: -0.4,
-                        color: AppColors.text,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                'связанные релизы',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppFonts.display,
+                  fontWeight: FontWeight.w500,
+                  fontSize: compact ? 14 : 16,
+                  letterSpacing: -0.4,
+                  color: AppColors.text,
+                ),
+              ),
+            ),
+            if (hasItems && !loading) ...[
+              const SizedBox(width: 12),
+              Material(
+                color: Colors.transparent,
+                child: AppInkWell(
+                  onTap: onViewAll,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'смотреть все',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontWeight: FontWeight.w500,
+                              fontSize: compact ? 11.5 : 12,
+                              color: AppColors.textSoft,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          const Icon(
+                            AppIcons.arrowRight,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'загружаем связанные релизы...',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          loading
+              ? 'загружаем связанные релизы...'
+              : hasItems
+              ? '${releasesLabel(items.length)} · вся история по порядку'
+              : 'в каталоге shikimori нет связанных релизов для этого тайтла.',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: AppFonts.body,
+            fontSize: 11,
+            color: AppColors.textMuted,
           ),
-          SizedBox(height: compact ? 14 : 20),
+        ),
+        SizedBox(height: compact ? 14 : 20),
+        if (loading)
           SkeletonRail(
             height: railHeight,
             itemWidth: cardWidth,
             spacing: compact ? 10 : 14,
             itemBuilder: (context, index) =>
                 const AnimeCardSkeleton(dense: true),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'связанные релизы',
-                    style: TextStyle(
-                      fontFamily: AppFonts.display,
-                      fontWeight: FontWeight.w500,
-                      fontSize: compact ? 14 : 16,
-                      letterSpacing: -0.4,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    hasItems
-                        ? '${releasesLabel(items.length)} · вся история по порядку'
-                        : 'в каталоге shikimori нет связанных релизов для этого тайтла.',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontSize: 11,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (hasItems)
-              Flexible(
-                child: Material(
-                  color: Colors.transparent,
-                  child: AppInkWell(
-                    onTap: onViewAll,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'смотреть все',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: compact ? 11.5 : 12,
-                                  color: AppColors.textSoft,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            const Icon(
-                              AppIcons.arrowRight,
-                              size: 13,
-                              color: AppColors.textMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        SizedBox(height: compact ? 14 : 20),
-        if (!hasItems)
+          )
+        else if (!hasItems)
           Text(
             'в каталоге shikimori нет связанных релизов для этого тайтла.',
             style: const TextStyle(
@@ -187,7 +142,7 @@ class RelatedReleases extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              clipBehavior: Clip.none,
+              clipBehavior: Clip.hardEdge,
               itemCount: items.length,
               separatorBuilder: (context, index) =>
                   SizedBox(width: compact ? 10 : 14),

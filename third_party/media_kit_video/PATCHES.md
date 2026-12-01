@@ -38,6 +38,35 @@
   `populate` вообще случился и создал `mpv_render_context`. текстура 1×1
   скрыта штатной чёрной подложкой до первого кадра.
 
+При освобождении видеоповерхности `video_output_dispose()` восстанавливает
+предыдущий EGL-контекст и его поверхности перед удалением контекста mpv.
+Иначе GTK/Flutter может продолжить рисовать интерфейс в уже удалённый контекст,
+а повторное открытие плеера — остаться без кадров. Если предыдущего контекста
+не было, текущий отвязывается с действительным `EGLDisplay`; то же исправлено
+в `texture_gl_dispose()`.
+Для GTK с GLX на X11 отдельно восстанавливается сохранённый `GdkGLContext`,
+который не виден через `eglGetCurrentContext()`.
+Перед привязкой EGL этот GLX-контекст обязательно отвязывается: иначе
+`eglMakeCurrent()` возвращает `EGL_BAD_ACCESS` даже после окончания `populate`.
+
+`populate` и освобождение ресурсов используют общий mutex текстуры. Перед
+удалением mpv и GL-объектов освобождение ждёт завершения текущего `populate`,
+запрещает новые callbacks и отсоединяет текстуру от `VideoOutput`.
+Сама текстура удерживает ссылку на время `populate`, а её mutex удаляется
+только в `finalize`.
+
+Размеры берутся из `VideoOutputManager.SetSize`, который уже получает
+`videoParams` на стороне Dart, и передаются между потоками атомарно.
+Синхронных `mpv_get_property()` в raster-потоке больше нет: render API mpv
+запрещает такие вызовы, поскольку при остановке core может сам ждать рендера.
+
+`VideoOutput.Resize` дополнительно передаёт `ready`: первый ID текстуры
+разрешает её монтирование, но ещё не гарантирует создание render context.
+После его создания отправляется отдельное обновление с `ready: true`.
+`VideoController.waitUntilInitialized` ждёт этот сигнал на linux; приложение
+дожидается его перед `Player.open()`. Это устраняет гонку, при которой mpv
+отклонял повторно открываемое видео с `No render context set`.
+
 ## зачем
 
 в 2.0.1 `video_output_new()` вызывается на platform-потоке gtk, где
@@ -76,9 +105,32 @@ media_kit: VideoOutput: H/W rendering.
 предупреждений `Failed to create fence` быть не должно, картинка должна
 быть цветной и не вверх ногами.
 
+После выхода из плеера проверьте клики и клавиатурную навигацию на странице
+аниме, затем снова откройте видео. Интерфейс должен продолжать обновляться,
+а повторное воспроизведение — выводить кадры. Проверку нужно выполнять после
+полной пересборки и перезапуска: hot reload не обновляет нативный плагин.
+
+Воспроизводимая нативная проверка с локальным видео:
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=640x360:rate=24 -t 30 -c:v libx264 -pix_fmt yuv420p /tmp/player-exit.mp4
+flutter build linux --debug --target tool/player_exit_smoke.dart
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- python3 tool/check_linux_player_exit.py build/linux/x64/debug/bundle/anishka /tmp/player-exit.mp4
+flutter build linux --debug --target lib/main.dart
+```
+
+Нужны ffmpeg, Xvfb, libX11 и libXtst. Проверка запускает настоящий
+`PlayerScreen`, чередует Escape и кнопку назад, отправляет мышь и клавиатуру
+через XTest и читает пиксели окна после каждого действия. Повторное видео
+должно действительно начать воспроизведение; отдельно проверяется ввод после
+отложенного уничтожения mpv. SharedPreferences и видеосервер изолированы от
+обычного приложения. Последняя команда возвращает обычную debug-сборку.
+Для проверки программного видеовывода добавьте переменную
+`ANISHKA_PLAYER_EXIT_SOFTWARE=1` к команде проверки.
+
 ## обновление
 
 при обновлении `media_kit_video` нужно скопировать новую версию пакета,
-повторить патчи в `linux/video_output.cc`, `linux/texture_gl.cc` и
-`lib/src/video/video_texture.dart`, затем обновить версию в
-`pubspec.yaml`.
+повторить патчи в `linux/video_output.cc`, `linux/texture_gl.cc`, их заголовках,
+`linux/media_kit_video_plugin.cc`, `lib/src/video/video_texture.dart` и
+`lib/src/video_controller/`, затем обновить версию в `pubspec.yaml`.

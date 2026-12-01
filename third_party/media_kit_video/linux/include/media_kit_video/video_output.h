@@ -33,6 +33,7 @@ typedef struct _VideoOutputConfiguration {
 typedef void (*TextureUpdateCallback)(gint64 id,
                                       gint64 width,
                                       gint64 height,
+                                      gboolean ready,
                                       gpointer context);
 
 #define VIDEO_OUTPUT_TYPE (video_output_get_type())

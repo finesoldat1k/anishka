@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -25,10 +26,65 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeTab _tab = HomeTab.airing;
+  final GlobalKey _contentViewportKey = GlobalKey();
+  ScrollPosition? _homeScrollPosition;
 
   void _selectTab(HomeTab tab) {
     if (tab == _tab) return;
+    _homeScrollPosition = null;
     setState(() => _tab = tab);
+  }
+
+  bool _rememberScrollPosition(ScrollNotification notification) {
+    final scrollable = notification.context
+        ?.findAncestorStateOfType<ScrollableState>();
+    final position = scrollable?.position;
+    if (position != null &&
+        axisDirectionToAxis(notification.metrics.axisDirection) ==
+            Axis.vertical) {
+      _homeScrollPosition = position;
+    }
+    return false;
+  }
+
+  bool _rememberScrollMetrics(ScrollMetricsNotification notification) {
+    final scrollable = notification.context
+        .findAncestorStateOfType<ScrollableState>();
+    final position = scrollable?.position;
+    if (position != null &&
+        axisDirectionToAxis(notification.metrics.axisDirection) ==
+            Axis.vertical) {
+      _homeScrollPosition = position;
+    }
+    return false;
+  }
+
+  void _forwardWheelFromGaps(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        (event.kind != PointerDeviceKind.mouse &&
+            event.kind != PointerDeviceKind.trackpad)) {
+      return;
+    }
+
+    final viewport = _contentViewportKey.currentContext?.findRenderObject();
+    if (viewport is RenderBox && viewport.hasSize) {
+      final local = viewport.globalToLocal(event.position);
+      if ((Offset.zero & viewport.size).contains(local)) return;
+      if (local.dy < 0 || local.dy > viewport.size.height) return;
+    }
+
+    final position = _homeScrollPosition;
+    if (position == null || !position.hasContentDimensions) return;
+    final delta = event.scrollDelta.dy != 0
+        ? event.scrollDelta.dy
+        : event.scrollDelta.dx;
+    if (delta == 0) return;
+
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!position.hasContentDimensions) return;
+      position.pointerScroll(delta);
+      event.respond(allowPlatformDefault: false);
+    });
   }
 
   void _openAnime(Object anime) {
@@ -103,92 +159,103 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-            child: Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    padding,
-                    short ? 8 : 16,
-                    padding,
-                    10,
+      body: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerSignal: _forwardWheelFromGaps,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      padding,
+                      short ? 8 : 16,
+                      padding,
+                      10,
+                    ),
+                    child: HomeHeader(
+                      compact: compact,
+                      onSearchTap: () => context.push('/search'),
+                      onAboutTap: () => context.push('/settings'),
+                    ),
                   ),
-                  child: HomeHeader(
-                    compact: compact,
-                    onSearchTap: () => context.push('/search'),
-                    onAboutTap: () => context.push('/settings'),
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: padding),
-                  child: compact && !short
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            HomeTabs(
-                              selected: _tab,
-                              onSelected: _selectTab,
-                              counts: counts,
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                const Text(
-                                  'вид',
-                                  style: TextStyle(
-                                    fontFamily: AppFonts.body,
-                                    fontSize: 10.5,
-                                    color: AppColors.textFaint,
-                                  ),
-                                ),
-                                const Spacer(),
-                                viewToggle,
-                              ],
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              child: HomeTabs(
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: padding),
+                    child: compact && !short
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              HomeTabs(
                                 selected: _tab,
                                 onSelected: _selectTab,
                                 counts: counts,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            viewToggle,
-                          ],
-                        ),
-                ),
-                SizedBox(height: short ? 8 : 16),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: padding),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 230),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.015),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  const Text(
+                                    'вид',
+                                    style: TextStyle(
+                                      fontFamily: AppFonts.body,
+                                      fontSize: 10.5,
+                                      color: AppColors.textFaint,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  viewToggle,
+                                ],
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: HomeTabs(
+                                  selected: _tab,
+                                  onSelected: _selectTab,
+                                  counts: counts,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              viewToggle,
+                            ],
                           ),
-                        );
-                      },
-                      child: content,
+                  ),
+                  SizedBox(height: short ? 8 : 16),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: padding),
+                      child: NotificationListener<ScrollMetricsNotification>(
+                        onNotification: _rememberScrollMetrics,
+                        child: NotificationListener<ScrollNotification>(
+                          key: _contentViewportKey,
+                          onNotification: _rememberScrollPosition,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 230),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.015),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: SizedBox.expand(child: content),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

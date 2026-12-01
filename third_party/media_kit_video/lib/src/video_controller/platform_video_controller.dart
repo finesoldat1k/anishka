@@ -55,6 +55,10 @@ abstract class PlatformVideoController {
   Future<void> get waitUntilFirstFrameRendered =>
       waitUntilFirstFrameRenderedCompleter.future;
 
+  /// Completes when the output can accept media. On Linux the render context
+  /// is created after Flutter mounts the initial texture.
+  Future<void> get waitUntilInitialized => Future<void>.value();
+
   /// [Completer] used to signal the decoding & rendering of the first video frame.
   /// Use [waitUntilFirstFrameRendered] to wait for the first frame to be rendered.
   @protected

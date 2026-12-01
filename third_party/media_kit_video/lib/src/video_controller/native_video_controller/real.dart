@@ -66,6 +66,13 @@ class NativeVideoController extends PlatformVideoController {
   /// [StreamSubscription] for listening to video [Rect].
   StreamSubscription<VideoParams>? videoParamsSubscription;
 
+  final _renderContextReady = Completer<void>();
+
+  @override
+  Future<void> get waitUntilInitialized => Platform.isLinux
+      ? _renderContextReady.future
+      : super.waitUntilInitialized;
+
   /// {@macro native_video_controller}
   NativeVideoController._(
     super.player,
@@ -237,6 +244,7 @@ class NativeVideoController extends PlatformVideoController {
 
   /// Disposes the instance. Releases allocated resources back to the system.
   Future<void> _dispose() async {
+    if (!_renderContextReady.isCompleted) _renderContextReady.complete();
     super.dispose();
     await videoParamsSubscription?.cancel();
     final handle = await player.handle;
@@ -275,6 +283,12 @@ class NativeVideoController extends PlatformVideoController {
                     final int id = call.arguments['id'];
                     _controllers[handle]?.rect.value = rect;
                     _controllers[handle]?.id.value = id;
+                    final controller = _controllers[handle];
+                    if (call.arguments['ready'] == true &&
+                        controller != null &&
+                        !controller._renderContextReady.isCompleted) {
+                      controller._renderContextReady.complete();
+                    }
                     // Notify about the first frame being rendered.
                     if (rect.width > 0 && rect.height > 0) {
                       final completer = _controllers[handle]

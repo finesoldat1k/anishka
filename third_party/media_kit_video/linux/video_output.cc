@@ -19,20 +19,21 @@ struct _VideoOutput {
   GObject parent_instance;
   TextureGL* texture_gl;
   EGLDisplay egl_display; /* EGL display for mpv rendering (shared with flutter). */
-  EGLContext egl_context; /* Isolated EGL context (non-shared). */
+  EGLContext egl_context; /* mpv context sharing textures with Flutter. */
   EGLSurface egl_surface; /* Place holder surface for activating egl context */
   guint8* pixel_buffer;
   TextureSW* texture_sw;
   GMutex mutex; /* Only used in S/W rendering. */
   mpv_handle* handle;
   mpv_render_context* render_context;
-  gint64 width;
-  gint64 height;
+  gint width;  /* Updated from videoParams on the platform thread. */
+  gint height;
   VideoOutputConfiguration configuration;
   TextureUpdateCallback texture_update_callback;
   gpointer texture_update_callback_context;
   FlTextureRegistrar* texture_registrar;
-  gboolean destroyed;
+  gint destroyed;
+  gint render_context_ready;
   gboolean owns_egl_context;
   guint texture_frame_source;
 };
@@ -41,25 +42,46 @@ G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
 
 static void video_output_dispose(GObject* object) {
   VideoOutput* self = VIDEO_OUTPUT(object);
-  self->destroyed = TRUE;
+  g_atomic_int_set(&self->destroyed, TRUE);
+  g_atomic_int_set(&self->render_context_ready, FALSE);
 
   if (self->texture_frame_source != 0) {
     g_source_remove(self->texture_frame_source);
     self->texture_frame_source = 0;
   }
 
-  // Make sure that no more callbacks are invoked from mpv.
-  if (self->render_context) {
-    mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
-  }
-
   // H/W
   if (self->texture_gl) {
-    // TextureGL's dispose deletes its GL objects, so the context mpv shares
-    // with Flutter must be current.
+    // Unregistering queues work on the raster thread; a populate already in
+    // flight can still be using mpv's context. Wait until it has restored
+    // Flutter's context before binding or freeing any of these resources.
+    texture_gl_lock(self->texture_gl);
+    if (self->render_context != NULL) {
+      mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
+    }
+    EGLDisplay current_display = eglGetCurrentDisplay();
+    EGLContext current_context = eglGetCurrentContext();
+    EGLSurface current_draw = eglGetCurrentSurface(EGL_DRAW);
+    EGLSurface current_read = eglGetCurrentSurface(EGL_READ);
+    GdkGLContext* current_gdk_context = gdk_gl_context_get_current();
+    if (current_gdk_context != NULL) {
+      g_object_ref(current_gdk_context);
+    }
+
+    // GLX and EGL cannot both own the platform thread's desktop GL binding.
+    // GTK's GLX context does not appear in eglGetCurrentContext(), and leaves
+    // eglMakeCurrent failing with EGL_BAD_ACCESS unless it is unbound first.
+    if (current_context == EGL_NO_CONTEXT && current_gdk_context != NULL) {
+      gdk_gl_context_clear_current();
+    }
+
+    // Both mpv and the texture must be released with mpv's own context current.
     if (self->egl_context != EGL_NO_CONTEXT) {
-      eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
-                     self->egl_context);
+      if (!eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+                          self->egl_context)) {
+        g_warning("media_kit: VideoOutput: Failed to bind EGL context during "
+                  "disposal: 0x%x", eglGetError());
+      }
     }
 
     fl_texture_registrar_unregister_texture(self->texture_registrar,
@@ -70,8 +92,30 @@ static void video_output_dispose(GObject* object) {
       self->render_context = NULL;
     }
 
-    g_object_unref(self->texture_gl);
-    self->texture_gl = NULL;
+    // Detach the output while populate is excluded, so a late callback cannot
+    // recreate a render context or access this VideoOutput after teardown.
+    texture_gl_release(self->texture_gl);
+
+    // GTK/Flutter may already have a context current on this thread. Restore it
+    // before destroying mpv's context, otherwise subsequent UI frames can use
+    // the context that we just deleted instead of Flutter's render target.
+    if (current_context != EGL_NO_CONTEXT &&
+        current_context != self->egl_context) {
+      eglMakeCurrent(current_display, current_draw, current_read,
+                     current_context);
+    } else if (self->egl_display != EGL_NO_DISPLAY) {
+      eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+                     EGL_NO_CONTEXT);
+    }
+    // On X11 GTK may use GLX, which is not visible to eglGetCurrentContext().
+    // Clear GTK's cached binding so make_current actually restores it.
+    if (current_context == EGL_NO_CONTEXT && current_gdk_context != NULL) {
+      gdk_gl_context_clear_current();
+      gdk_gl_context_make_current(current_gdk_context);
+    }
+    if (current_gdk_context != NULL) {
+      g_object_unref(current_gdk_context);
+    }
 
     if (self->owns_egl_context && self->egl_context != EGL_NO_CONTEXT) {
       eglDestroyContext(self->egl_display, self->egl_context);
@@ -80,9 +124,14 @@ static void video_output_dispose(GObject* object) {
     self->egl_surface = EGL_NO_SURFACE;
     self->egl_display = EGL_NO_DISPLAY;
     self->owns_egl_context = FALSE;
+    texture_gl_unlock(self->texture_gl);
+    g_clear_object(&self->texture_gl);
   }
   // S/W
   if (self->texture_sw) {
+    if (self->render_context != NULL) {
+      mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
+    }
     fl_texture_registrar_unregister_texture(self->texture_registrar,
                                             FL_TEXTURE(self->texture_sw));
     g_free(self->pixel_buffer);
@@ -117,6 +166,7 @@ static void video_output_init(VideoOutput* self) {
   self->texture_update_callback_context = NULL;
   self->texture_registrar = NULL;
   self->destroyed = FALSE;
+  self->render_context_ready = FALSE;
   self->owns_egl_context = FALSE;
   self->texture_frame_source = 0;
   g_mutex_init(&self->mutex);
@@ -129,8 +179,8 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
   VideoOutput* self = VIDEO_OUTPUT(g_object_new(video_output_get_type(), NULL));
   self->texture_registrar = texture_registrar;
   self->handle = (mpv_handle*)handle;
-  self->width = configuration.width;
-  self->height = configuration.height;
+  self->width = CLAMP(configuration.width, 0, G_MAXINT);
+  self->height = CLAMP(configuration.height, 0, G_MAXINT);
   self->configuration = configuration;
 #ifndef MPV_RENDER_API_TYPE_SW
   // MPV_RENDER_API_TYPE_SW must be available for S/W rendering.
@@ -160,11 +210,11 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
           16,
           [](gpointer data) -> gboolean {
             VideoOutput* self = (VideoOutput*)data;
-            if (self->destroyed || self->texture_gl == NULL) {
+            if (g_atomic_int_get(&self->destroyed) || self->texture_gl == NULL) {
               self->texture_frame_source = 0;
               return G_SOURCE_REMOVE;
             }
-            if (self->render_context != NULL &&
+            if (g_atomic_int_get(&self->render_context_ready) &&
                 video_output_get_width(self) > 0 &&
                 video_output_get_height(self) > 0) {
               self->texture_frame_source = 0;
@@ -185,6 +235,8 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
   if (!hardware_acceleration_supported) {
     g_printerr("media_kit: VideoOutput: S/W rendering.\n");
     // H/W rendering failed. Fallback to S/W rendering.
+    self->width = CLAMP(self->width, 0, SW_RENDERING_MAX_WIDTH);
+    self->height = CLAMP(self->height, 0, SW_RENDERING_MAX_HEIGHT);
     self->pixel_buffer = g_new0(guint8, SW_RENDERING_PIXEL_BUFFER_SIZE);
     self->texture_gl = NULL;
     self->texture_sw = texture_sw_new(self);
@@ -196,13 +248,14 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
       };
       if (mpv_render_context_create(&self->render_context, self->handle,
                                     params) == 0) {
+        g_atomic_int_set(&self->render_context_ready, TRUE);
         mpv_render_context_set_update_callback(
             self->render_context,
             [](void* data) {
               gdk_threads_add_idle(
                   [](gpointer data) -> gboolean {
                     VideoOutput* self = (VideoOutput*)data;
-                    if (self->destroyed) {
+                    if (g_atomic_int_get(&self->destroyed)) {
                       return FALSE;
                     }
                     g_mutex_lock(&self->mutex);
@@ -237,6 +290,9 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
 }
 
 gboolean video_output_ensure_render_context(VideoOutput* self) {
+  if (g_atomic_int_get(&self->destroyed)) {
+    return FALSE;
+  }
   if (self->render_context != NULL) {
     return TRUE;
   }
@@ -317,7 +373,7 @@ gboolean video_output_ensure_render_context(VideoOutput* self) {
         self->render_context,
         [](void* data) {
           VideoOutput* self = (VideoOutput*)data;
-          if (self->destroyed) {
+          if (g_atomic_int_get(&self->destroyed)) {
             return;
           }
           fl_texture_registrar_mark_texture_frame_available(
@@ -328,6 +384,7 @@ gboolean video_output_ensure_render_context(VideoOutput* self) {
     self->egl_context = shared_context;
     self->egl_surface = EGL_NO_SURFACE;
     self->owns_egl_context = TRUE;
+    g_atomic_int_set(&self->render_context_ready, TRUE);
     ok = TRUE;
   } else {
     g_printerr("media_kit: VideoOutput: Failed to create mpv_render_context.\n");
@@ -336,6 +393,11 @@ gboolean video_output_ensure_render_context(VideoOutput* self) {
 
   // Restore Flutter's context for the rest of the populate callback.
   eglMakeCurrent(flutter_display, flutter_draw, flutter_read, flutter_context);
+  if (ok) {
+    // The initial texture ID only allows Flutter to mount the surface. Opening
+    // media before this render context exists makes libmpv reject the video VO.
+    video_output_notify_texture_update(self);
+  }
   return ok;
 }
 
@@ -354,28 +416,25 @@ void video_output_set_texture_update_callback(
   gint64 texture_id = video_output_get_texture_id(self);
   if (self->width == 0 || self->height == 0) {
     self->texture_update_callback(texture_id, 1, 1,
+                                  g_atomic_int_get(&self->render_context_ready),
                                   self->texture_update_callback_context);
   } else {
     self->texture_update_callback(texture_id, self->width, self->height,
+                                  g_atomic_int_get(&self->render_context_ready),
                                   self->texture_update_callback_context);
   }
 }
 
 void video_output_set_size(VideoOutput* self, gint64 width, gint64 height) {
-  // Ideally, a mutex should be used here & |video_output_get_width| +
-  // |video_output_get_height|. However, that is throwing everything into a
-  // deadlock. Flutter itself seems to have some synchronization mechanism in
-  // rendering & platform channels AFAIK.
-
   // H/W
   if (self->texture_gl) {
-    self->width = width;
-    self->height = height;
+    g_atomic_int_set(&self->width, CLAMP(width, 0, G_MAXINT));
+    g_atomic_int_set(&self->height, CLAMP(height, 0, G_MAXINT));
   }
   // S/W
   if (self->texture_sw) {
-    self->width = CLAMP(width, 0, SW_RENDERING_MAX_WIDTH);
-    self->height = CLAMP(height, 0, SW_RENDERING_MAX_HEIGHT);
+    g_atomic_int_set(&self->width, CLAMP(width, 0, SW_RENDERING_MAX_WIDTH));
+    g_atomic_int_set(&self->height, CLAMP(height, 0, SW_RENDERING_MAX_HEIGHT));
   }
 }
 
@@ -400,103 +459,14 @@ guint8* video_output_get_pixel_buffer(VideoOutput* self) {
 }
 
 gint64 video_output_get_width(VideoOutput* self) {
-  // Fixed width.
-  if (self->width) {
-    return self->width;
-  }
-
-  // Video resolution dependent width.
-  gint64 width = 0;
-  gint64 height = 0;
-
-  mpv_node params;
-  mpv_get_property(self->handle, "video-out-params", MPV_FORMAT_NODE, &params);
-
-  int64_t dw = 0, dh = 0, rotate = 0;
-  if (params.format == MPV_FORMAT_NODE_MAP) {
-    for (int32_t i = 0; i < params.u.list->num; i++) {
-      char* key = params.u.list->keys[i];
-      auto value = params.u.list->values[i];
-      if (value.format == MPV_FORMAT_INT64) {
-        if (strcmp(key, "dw") == 0) {
-          dw = value.u.int64;
-        }
-        if (strcmp(key, "dh") == 0) {
-          dh = value.u.int64;
-        }
-        if (strcmp(key, "rotate") == 0) {
-          rotate = value.u.int64;
-        }
-      }
-    }
-    mpv_free_node_contents(&params);
-  }
-
-  width = rotate == 0 || rotate == 180 ? dw : dh;
-  height = rotate == 0 || rotate == 180 ? dh : dw;
-
-  if (self->texture_sw != NULL) {
-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect ratio.
-    if (width >= SW_RENDERING_MAX_WIDTH) {
-      return SW_RENDERING_MAX_WIDTH;
-    }
-    if (height >= SW_RENDERING_MAX_HEIGHT) {
-      return width / height * SW_RENDERING_MAX_HEIGHT;
-    }
-  }
-
-  return width;
+  // Never make synchronous client API calls from mpv's render thread. During
+  // stop/unload, its core may itself be waiting for this thread to render.
+  // NativeVideoController already supplies videoParams through SetSize.
+  return g_atomic_int_get(&self->width);
 }
 
 gint64 video_output_get_height(VideoOutput* self) {
-  // Fixed height.
-  if (self->width) {
-    return self->height;
-  }
-
-  // Video resolution dependent height.
-  gint64 width = 0;
-  gint64 height = 0;
-
-  mpv_node params;
-  mpv_get_property(self->handle, "video-out-params", MPV_FORMAT_NODE, &params);
-
-  int64_t dw = 0, dh = 0, rotate = 0;
-  if (params.format == MPV_FORMAT_NODE_MAP) {
-    for (int32_t i = 0; i < params.u.list->num; i++) {
-      char* key = params.u.list->keys[i];
-      auto value = params.u.list->values[i];
-      if (value.format == MPV_FORMAT_INT64) {
-        if (strcmp(key, "dw") == 0) {
-          dw = value.u.int64;
-        }
-        if (strcmp(key, "dh") == 0) {
-          dh = value.u.int64;
-        }
-        if (strcmp(key, "rotate") == 0) {
-          rotate = value.u.int64;
-        }
-      }
-    }
-    mpv_free_node_contents(&params);
-  }
-
-  width = rotate == 0 || rotate == 180 ? dw : dh;
-  height = rotate == 0 || rotate == 180 ? dh : dw;
-
-  if (self->texture_sw != NULL) {
-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect ratio.
-    if (height >= SW_RENDERING_MAX_HEIGHT) {
-      return SW_RENDERING_MAX_HEIGHT;
-    }
-    if (width >= SW_RENDERING_MAX_WIDTH) {
-      return height / width * SW_RENDERING_MAX_WIDTH;
-    }
-  }
-
-  return height;
+  return g_atomic_int_get(&self->height);
 }
 
 gint64 video_output_get_texture_id(VideoOutput* self) {
@@ -518,6 +488,8 @@ void video_output_notify_texture_update(VideoOutput* self) {
   gint64 height = video_output_get_height(self);
   gpointer context = self->texture_update_callback_context;
   if (self->texture_update_callback != NULL) {
-    self->texture_update_callback(id, width, height, context);
+    self->texture_update_callback(id, MAX(width, 1), MAX(height, 1),
+                                  g_atomic_int_get(&self->render_context_ready),
+                                  context);
   }
 }
