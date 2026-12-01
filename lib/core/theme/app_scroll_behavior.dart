@@ -8,10 +8,19 @@ import 'package:material_ui/material_ui.dart';
 
 const _wheelPlatforms = {TargetPlatform.linux, TargetPlatform.windows};
 
+const _thumbPlatforms = {
+  TargetPlatform.linux,
+  TargetPlatform.windows,
+  TargetPlatform.macOS,
+};
+
+// Thumb width (8 px) plus cross-axis margin (2 px) on desktop/Web.
+const _thumbGutter = 10.0;
+
 bool _smoothWheelEnabled(TargetPlatform platform) =>
     !kIsWeb && _wheelPlatforms.contains(platform);
 
-/// Mouse dragging and wheel scrolling for the app, without scrollbars.
+/// Mouse dragging, wheel scrolling, and overflow scrollbars for the app.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
 
@@ -24,7 +33,9 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.trackpad,
   };
 
-  /// The app never shows scrollbars: rails and pages stay visually clean.
+  /// Vertical scrollables get a scrollbar that only paints its thumb when the
+  /// content overflows. Desktop and Web keep a visible, draggable thumb; touch
+  /// platforms show it while scrolling. Rails stay scrollbar-free.
   @override
   Widget buildScrollbar(
     BuildContext context,
@@ -34,61 +45,83 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     final controller = details.controller;
     final horizontal =
         axisDirectionToAxis(details.direction) == Axis.horizontal;
+    final platform = getPlatform(context);
     final smoothWheel =
-        controller is AppWheelScrollController &&
-        _smoothWheelEnabled(getPlatform(context));
-    if (controller == null || (!horizontal && !smoothWheel)) return child;
+        controller is AppWheelScrollController && _smoothWheelEnabled(platform);
 
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerSignal: (event) {
-        if (event is! PointerScrollEvent ||
-            !controller.hasClients ||
-            controller.positions.length != 1) {
-          return;
-        }
-        final position = controller.position;
-        final mouse = event.kind == PointerDeviceKind.mouse;
-        final wheel = smoothWheel && position is _WheelScrollPosition
-            ? position
-            : null;
-        // The inner Scrollable registers first, but resolves after this listener.
-        wheel?._markPointerScroll(mouse);
-        if (!mouse ||
-            !position.hasContentDimensions ||
-            !position.physics.shouldAcceptUserOffset(position)) {
-          return;
-        }
+    Widget result = child;
+    if (controller != null && (horizontal || smoothWheel)) {
+      result = Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerSignal: (event) {
+          if (event is! PointerScrollEvent ||
+              !controller.hasClients ||
+              controller.positions.length != 1) {
+            return;
+          }
+          final position = controller.position;
+          final mouse = event.kind == PointerDeviceKind.mouse;
+          final wheel = smoothWheel && position is _WheelScrollPosition
+              ? position
+              : null;
+          // The inner Scrollable registers first, but resolves after this listener.
+          wheel?._markPointerScroll(mouse);
+          if (!mouse ||
+              !position.hasContentDimensions ||
+              !position.physics.shouldAcceptUserOffset(position)) {
+            return;
+          }
 
-        final double rawDelta;
-        if (horizontal) {
-          if (position.maxScrollExtent <= position.minScrollExtent) return;
-          rawDelta = event.scrollDelta.dx != 0
-              ? event.scrollDelta.dx
-              : event.scrollDelta.dy;
-        } else {
-          if (!position.atEdge) return;
-          final flipAxes = HardwareKeyboard.instance.logicalKeysPressed.any(
-            pointerAxisModifiers.contains,
-          );
-          rawDelta = flipAxes ? event.scrollDelta.dx : event.scrollDelta.dy;
-        }
-        final delta = axisDirectionIsReversed(details.direction)
-            ? -rawDelta
-            : rawDelta;
-        // Rails keep their wheel at the ends. Vertical scrollables only need a
-        // fallback for an active wheel reversing at an edge Flutter won't move.
-        if (delta == 0 ||
-            (!horizontal && !(wheel?._stopsWheelAtEdge(delta) ?? false))) {
-          return;
-        }
-        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-          position.pointerScroll(delta);
-          event.respond(allowPlatformDefault: false);
-        });
-      },
-      child: child,
-    );
+          final double rawDelta;
+          if (horizontal) {
+            if (position.maxScrollExtent <= position.minScrollExtent) return;
+            rawDelta = event.scrollDelta.dx != 0
+                ? event.scrollDelta.dx
+                : event.scrollDelta.dy;
+          } else {
+            if (!position.atEdge) return;
+            final flipAxes = HardwareKeyboard.instance.logicalKeysPressed.any(
+              pointerAxisModifiers.contains,
+            );
+            rawDelta = flipAxes ? event.scrollDelta.dx : event.scrollDelta.dy;
+          }
+          final delta = axisDirectionIsReversed(details.direction)
+              ? -rawDelta
+              : rawDelta;
+          // Rails keep their wheel at the ends. Vertical scrollables only need a
+          // fallback for an active wheel reversing at an edge Flutter won't move.
+          if (delta == 0 ||
+              (!horizontal && !(wheel?._stopsWheelAtEdge(delta) ?? false))) {
+            return;
+          }
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+            position.pointerScroll(delta);
+            event.respond(allowPlatformDefault: false);
+          });
+        },
+        child: result,
+      );
+    }
+
+    if (controller != null && !horizontal) {
+      final persistent = kIsWeb || _thumbPlatforms.contains(platform);
+      Widget content = result;
+      if (persistent) {
+        // Reserve the thumb track (8 px thumb + 2 px margin) so the thumb
+        // never covers list content.
+        content = Padding(
+          padding: const EdgeInsets.only(right: _thumbGutter),
+          child: result,
+        );
+      }
+      result = Scrollbar(
+        controller: controller,
+        thumbVisibility: persistent ? true : null,
+        interactive: persistent ? true : null,
+        child: content,
+      );
+    }
+    return result;
   }
 }
 
