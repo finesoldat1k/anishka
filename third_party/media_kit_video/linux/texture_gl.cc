@@ -54,7 +54,8 @@ void texture_gl_release(TextureGL* self) {
 
 static void texture_gl_dispose(GObject* object) {
   TextureGL* self = TEXTURE_GL(object);
-  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+  [[maybe_unused]] g_autoptr(GMutexLocker) locker =
+      g_mutex_locker_new(&self->mutex);
   VideoOutput* video_output = self->video_output;
 
   if (video_output != NULL) {
@@ -111,8 +112,9 @@ gboolean texture_gl_populate_texture(FlTextureGL* texture,
                                      guint32* height,
                                      GError** error) {
   TextureGL* self = TEXTURE_GL(texture);
-  g_autoptr(TextureGL) texture_ref = TEXTURE_GL(g_object_ref(self));
-  g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+  [[maybe_unused]] g_autoptr(TextureGL) texture_ref = TEXTURE_GL(g_object_ref(self));
+  [[maybe_unused]] g_autoptr(GMutexLocker) locker =
+      g_mutex_locker_new(&self->mutex);
   VideoOutput* video_output = self->video_output;
   if (video_output == NULL) {
     g_set_error_literal(error, g_quark_from_static_string("media-kit-video"),
