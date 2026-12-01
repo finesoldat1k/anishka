@@ -1,4 +1,6 @@
 import 'package:anishka/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/core/theme/app_colors.dart';
+import 'package:anishka/core/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,7 +65,42 @@ void main() {
     expect(bar.interactive, isTrue);
   });
 
-  testWidgets('desktop reserves a right gutter for the thumb', (tester) async {
+  testWidgets('desktop scrollbar uses a slim rounded themed thumb', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        scrollBehavior: const AppScrollBehavior(),
+        home: Scaffold(body: _longList(Key('list'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollbarTheme = ScrollbarTheme.of(
+      tester.element(find.byType(Scrollbar)),
+    );
+    expect(scrollbarTheme.radius, const Radius.circular(8));
+    expect(scrollbarTheme.crossAxisMargin, 3);
+    expect(scrollbarTheme.mainAxisMargin, 12);
+    expect(scrollbarTheme.thickness?.resolve(const <WidgetState>{}), 5);
+    expect(scrollbarTheme.thickness?.resolve(const {WidgetState.hovered}), 7);
+    expect(
+      scrollbarTheme.thumbColor?.resolve(const <WidgetState>{}),
+      AppColors.surface.withValues(alpha: 0.8),
+    );
+    expect(
+      scrollbarTheme.thumbColor?.resolve(const {WidgetState.dragged}),
+      AppColors.surface.withValues(alpha: 0.8),
+    );
+  });
+
+  testWidgets('desktop keeps a wide gap between content and thumb', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
@@ -75,46 +112,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The thumb track (8 px thumb + 2 px margin) must sit on empty gutter,
-    // never over the list content.
+    // The 32 px right gutter leaves a clear visual gap before the thumb.
     final content = tester.getRect(find.byType(Viewport));
     final bar = tester.getRect(find.byType(Scrollbar));
-    expect(bar.right - content.right, 10);
+    expect(bar.right - content.right, 32);
   });
 
-  testWidgets('mobile content stays full width', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform hides the scrollbar and keeps touch scrolling', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        scrollBehavior: const AppScrollBehavior(),
-        home: Scaffold(body: _longList(Key('list'))),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const AppScrollBehavior(),
+          home: Scaffold(body: _longList(const Key('list'))),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    final content = tester.getRect(find.byType(Viewport));
-    final bar = tester.getRect(find.byType(Scrollbar));
-    expect(content.right, bar.right);
-  });
+      final content = tester.getRect(find.byType(Viewport));
+      final scaffold = tester.getRect(find.byType(Scaffold));
+      expect(find.byType(Scrollbar), findsNothing);
+      expect(content.right, scaffold.right);
 
-  testWidgets('mobile shows its thumb only while scrolling', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        scrollBehavior: const AppScrollBehavior(),
-        home: Scaffold(body: _longList(Key('list'))),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
-    expect(bar.thumbVisibility, isNull);
-    expect(bar.interactive, isNull);
-  });
+      final position = _position(tester, find.byKey(const Key('list')));
+      await tester.drag(find.byKey(const Key('list')), const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+    });
+  }
 
   testWidgets('a short list has no draggable thumb', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;

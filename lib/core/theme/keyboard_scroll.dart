@@ -6,8 +6,6 @@ import '../router/page_navigation.dart';
 final Set<LogicalKeyboardKey> _pageKeys = {
   LogicalKeyboardKey.pageUp,
   LogicalKeyboardKey.pageDown,
-  LogicalKeyboardKey.arrowUp,
-  LogicalKeyboardKey.arrowDown,
   LogicalKeyboardKey.home,
   LogicalKeyboardKey.end,
 };
@@ -27,18 +25,10 @@ class KeyboardScroll extends StatefulWidget {
   final ModalRouteStack? modals;
   final Widget child;
 
-  /// Preserve the platform defaults while routing plain up/down arrows to the
-  /// currently focused scrollable. Editable widgets and player controls have
-  /// more local shortcuts and keep precedence over these bindings.
-  static Map<ShortcutActivator, Intent> get shortcuts => {
-    ...WidgetsApp.defaultShortcuts,
-    const SingleActivator(LogicalKeyboardKey.arrowUp): ScrollIntent(
-      direction: AxisDirection.up,
-    ),
-    const SingleActivator(LogicalKeyboardKey.arrowDown): ScrollIntent(
-      direction: AxisDirection.down,
-    ),
-  };
+  /// Keep platform arrow bindings for directional focus navigation; paging
+  /// and edge keys are handled by [KeyboardScroll] itself.
+  static Map<ShortcutActivator, Intent> get shortcuts =>
+      WidgetsApp.defaultShortcuts;
 
   static Map<Type, Action<Intent>> get actions => {
     ...WidgetsApp.defaultActions,
@@ -76,10 +66,6 @@ class _KeyboardScrollState extends State<KeyboardScroll> {
         _nudge(position, -0.8 * position.viewportDimension);
       case LogicalKeyboardKey.pageDown:
         _nudge(position, 0.8 * position.viewportDimension);
-      case LogicalKeyboardKey.arrowUp:
-        _nudge(position, -50);
-      case LogicalKeyboardKey.arrowDown:
-        _nudge(position, 50);
       case LogicalKeyboardKey.home:
         position.jumpTo(position.minScrollExtent);
       case LogicalKeyboardKey.end:

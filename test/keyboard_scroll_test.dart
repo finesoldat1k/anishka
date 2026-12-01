@@ -59,15 +59,36 @@ void main() {
     expect(page.offset, 0);
   });
 
-  testWidgets('arrow keys take a small step', (tester) async {
-    await pumpApp(tester, tallList(page));
+  testWidgets('up and down arrows move focus between vertical controls', (
+    tester,
+  ) async {
+    final first = FocusNode(debugLabel: 'first control');
+    final second = FocusNode(debugLabel: 'second control');
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    await pumpApp(
+      tester,
+      FocusTraversalGroup(
+        child: Column(
+          children: [
+            Focus(focusNode: first, child: const Text('first control')),
+            Focus(focusNode: second, child: const Text('second control')),
+            Expanded(child: tallList(page)),
+          ],
+        ),
+      ),
+    );
+    first.requestFocus();
+    await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(page.offset, 50);
+    expect(second.hasFocus, isTrue);
+    expect(page.offset, 0);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
+    expect(first.hasFocus, isTrue);
     expect(page.offset, 0);
   });
 
@@ -112,14 +133,14 @@ void main() {
       ),
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.pump();
-    expect(inner.offset, 50);
+    expect(inner.offset, closeTo(0.8 * inner.position.viewportDimension, 1));
     expect(page.offset, 0);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.pump();
-    expect(inner.offset, closeTo(50 + 0.8 * 200, 1));
+    expect(inner.offset, closeTo(1.6 * inner.position.viewportDimension, 1));
     expect(page.offset, 0);
   });
 
@@ -274,7 +295,7 @@ void main() {
     expect(page.offset, 0);
   });
 
-  testWidgets('a focused inner list in a modal gets the arrow key', (
+  testWidgets('a focused inner list in a modal gets the page key', (
     tester,
   ) async {
     final modals = ModalRouteStack();
@@ -311,15 +332,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.pump();
 
-    expect(inner.offset, 50);
+    expect(inner.offset, closeTo(0.8 * inner.position.viewportDimension, 1));
     expect(outer.offset, 0);
     expect(page.offset, 0);
   });
 
-  testWidgets('arrows scroll the page when focus sits in a horizontal ribbon', (
+  testWidgets('arrow keys in a horizontal ribbon do not scroll the page', (
     tester,
   ) async {
     final ribbon = ScrollController();
@@ -353,7 +374,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(page.offset, 50);
+    expect(page.offset, 0);
     expect(ribbon.offset, 0);
   });
 

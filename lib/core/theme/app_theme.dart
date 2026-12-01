@@ -190,6 +190,21 @@ ThemeData buildAppTheme() {
       linearTrackColor: AppColors.surfaceSoft,
       circularTrackColor: AppColors.surfaceSoft,
     ),
+    scrollbarTheme: ScrollbarThemeData(
+      radius: const Radius.circular(8),
+      thickness: WidgetStateProperty.resolveWith((states) {
+        return states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? 7
+            : 5;
+      }),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (_) => AppColors.surface.withValues(alpha: 0.8),
+      ),
+      trackVisibility: const WidgetStatePropertyAll(false),
+      crossAxisMargin: 3,
+      mainAxisMargin: 12,
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.surfaceHigh,
