@@ -13,6 +13,7 @@ import '../../../core/utils/format.dart';
 import '../../../core/utils/layout.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/app_image.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 import '../../../ui/widgets/app_sheet.dart';
 import '../../../ui/widgets/gradient_button.dart';
 import '../../../ui/widgets/selection_card.dart';
@@ -557,7 +558,7 @@ class _BookmarkButtonState extends State<_BookmarkButton>
         message: 'закладка',
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
+          child: AppInkWell(
             onTap: _openMenu,
             borderRadius: BorderRadius.circular(14),
             child: MouseRegion(

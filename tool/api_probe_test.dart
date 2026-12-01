@@ -55,8 +55,11 @@ void main() {
               'resolver_source': playable.resolverSource,
               'resolver_id': playable.resolverId,
               'embed_url': playable.embedUrl,
-              'stream_headers': playable.streamHeaders,
-            });
+               'stream_headers': playable.streamHeaders,
+               'subtitles': [
+                 for (final track in playable.subtitles) track.toJson(),
+               ],
+             });
             stream = await services.resolveStreamDetailed(
               episode,
               quality: '480',

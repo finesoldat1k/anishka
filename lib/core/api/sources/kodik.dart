@@ -5,6 +5,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../json_utils.dart';
+import '../../models/translation.dart';
 import 'embed/kodik_resolver.dart';
 import 'resolved_stream.dart';
 import 'source_provider.dart';
@@ -265,13 +266,22 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
           apiByTranslation['$id::$name'] = result;
         }
         for (final translation in embed.translations) {
+          final apiResult =
+              apiByTranslation['${translation.id}::${translation.name}'] ??
+              group
+                  .where(
+                    (item) =>
+                        asMap(item['translation'])['id']?.toString() ==
+                        translation.id,
+                  )
+                  .firstOrNull;
+          final metadata = asMap(apiResult?['translation']);
           final episodes = _buildEpisodes(
             embed: embed,
             translation: translation,
             mediaId: groupId,
             fallbackLink: link,
-            apiResult:
-                apiByTranslation['${translation.id}::${translation.name}'],
+            apiResult: apiResult,
           );
           if (episodes.isEmpty) continue;
           sources.add(
@@ -285,6 +295,13 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
               episodes: episodes,
               hasDirectStreams: false,
               requiresResolution: true,
+              translation: TranslationInfo.fromProvider(
+                title: translation.name,
+                type: metadata['type'] ?? translation.type,
+                audioLanguage: metadata['audio_language'],
+                language: metadata['language'] ?? translation.language,
+                subtitleLanguage: metadata['subtitle_language'],
+              ),
             ),
           );
         }
@@ -323,6 +340,13 @@ class Kodik implements SourceProvider, StreamResolvableSourceProvider {
             episodes: episodes,
             hasDirectStreams: false,
             requiresResolution: true,
+            translation: TranslationInfo.fromProvider(
+              title: translationTitle,
+              type: asMap(translation)['type'],
+              audioLanguage: asMap(translation)['audio_language'],
+              language: asMap(translation)['language'],
+              subtitleLanguage: asMap(translation)['subtitle_language'],
+            ),
           ),
         );
       }
@@ -628,6 +652,10 @@ class _KodikEmbed {
             mediaId: mediaId,
             mediaHash: mediaHash,
             episodeCount: _episodeCount(option),
+            type:
+                option.attributes['data-translation-type'] ??
+                option.attributes['data-type'],
+            language: option.attributes['data-language'],
           ),
         );
       }
@@ -694,6 +722,8 @@ class _KodikTranslation {
     required this.mediaId,
     required this.mediaHash,
     required this.episodeCount,
+    this.type,
+    this.language,
   });
 
   final String id;
@@ -701,4 +731,6 @@ class _KodikTranslation {
   final String mediaId;
   final String mediaHash;
   final int episodeCount;
+  final String? type;
+  final String? language;
 }

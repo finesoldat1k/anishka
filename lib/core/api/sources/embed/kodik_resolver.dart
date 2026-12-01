@@ -6,6 +6,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../resolved_stream.dart';
 import 'embed_http.dart';
 import 'embed_resolver.dart';
+import 'subtitle_parser.dart';
 
 /// Resolves Kodik/Anivod/Aniqit player pages into direct HLS streams.
 ///
@@ -77,7 +78,17 @@ class KodikResolver implements EmbedResolver {
 
       final links = response['links'];
       if (links is! Map) return null;
-      final streams = parseLinks(links.cast<dynamic, dynamic>());
+      final subtitles = [
+        ...parseSubtitles(
+          response['subtitles'] ?? response['subtitle'],
+          baseUrl: url,
+          headers: {'Referer': url},
+        ),
+        ...subtitlesFromHtml(page, baseUrl: url, headers: {'Referer': url}),
+      ];
+      final streams = parseLinks(links.cast<dynamic, dynamic>()).map(
+        (key, stream) => MapEntry(key, stream.copyWith(subtitles: subtitles)),
+      );
       if (streams.isEmpty) return null;
 
       final key = pickQuality(streams.keys, requested: quality);

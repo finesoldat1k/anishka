@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 import '../yani_models.dart';
+import '../../models/translation.dart';
 import 'source_provider.dart';
 import 'unified_source.dart';
 
@@ -145,12 +146,17 @@ class Yani implements SourceProvider {
     int animeId,
   ) {
     final grouped = <String, Map<int, List<YaniVideo>>>{};
+    final names = <String, String>{};
     for (final video in videos) {
       if (!acceptsPlayerUrl(video.iframeUrl)) continue;
       final studio = _studioName(video.dubbing);
       if (studio == null || studio.isEmpty) continue;
+      final key = video.translation.identity == const TranslationInfo().identity
+          ? studio
+          : '$studio::${video.translation.identity}';
+      names[key] = studio;
       grouped
-          .putIfAbsent(studio, () => <int, List<YaniVideo>>{})
+          .putIfAbsent(key, () => <int, List<YaniVideo>>{})
           .putIfAbsent(video.ordinal, () => <YaniVideo>[])
           .add(video);
     }
@@ -204,9 +210,10 @@ class Yani implements SourceProvider {
         UnifiedSource(
           id: '$id:$animeId:${_stableId(entry.key)}',
           providerId: id,
-          title: entry.key,
+          title: names[entry.key]!,
           subtitle: '$id · ${players.join(', ')}',
-          logoUrl: _studioLogo(entry.key),
+          logoUrl: _studioLogo(names[entry.key]!),
+          translation: entry.value.values.first.first.translation,
           episodeCount: episodes.length,
           episodes: episodes,
           hasDirectStreams: false,
@@ -311,9 +318,6 @@ class Yani implements SourceProvider {
     var value = (raw ?? '').trim();
     if (value.isEmpty) return null;
     final lower = value.toLowerCase();
-    if (lower.startsWith('субтитры') || lower.startsWith('subtitle')) {
-      return null;
-    }
     for (final prefix in const ['озвучка ', 'озвучка:', 'дубляж ']) {
       if (lower.startsWith(prefix)) {
         value = value.substring(prefix.length).trim();

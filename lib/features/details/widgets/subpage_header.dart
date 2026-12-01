@@ -128,37 +128,62 @@ class SubpageHeaderSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => SkeletonRegion(
     child: Padding(
       padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
-      child: Row(
-        children: [
-          if (leading) ...[
-            SkeletonBox(
-              width: compact ? 42 : 50,
-              height: compact ? 50 : 64,
-              borderRadius: 12,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaler = MediaQuery.textScalerOf(context);
+          final stacked = constraints.maxWidth < 640 * (scaler.scale(14) / 14);
+          final summaryBox = ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth * (stacked ? 0.8 : 0.4),
             ),
-            SizedBox(width: compact ? 12 : 16),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SkeletonLine(fraction: 0.4, height: 8),
-                const SizedBox(height: 7),
-                SkeletonLine(
-                  fraction: 0.72,
-                  height: MediaQuery.textScalerOf(context)
-                      .scale(compact ? 19 : 24),
-                ),
-                const SizedBox(height: 8),
-                const SkeletonLine(fraction: 0.56, height: 10),
+            child: SkeletonBox(
+              width: 160,
+              height: scaler.scale(11) * 1.5 + 16,
+              borderRadius: 9,
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (leading) ...[
+                    SkeletonBox(
+                      width: compact ? 42 : 50,
+                      height: (compact ? 42 : 50) * (summary ? 1.0 : 1.5),
+                      borderRadius: 12,
+                    ),
+                    SizedBox(width: compact ? 12 : 16),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SkeletonLine(fraction: 0.4, height: 8),
+                        const SizedBox(height: 7),
+                        SkeletonLine(
+                          fraction: 0.72,
+                          height: MediaQuery.textScalerOf(context)
+                              .scale(compact ? 19 : 24),
+                        ),
+                        const SizedBox(height: 8),
+                        const SkeletonLine(fraction: 0.56, height: 10),
+                      ],
+                    ),
+                  ),
+                  if (summary && !stacked) ...[
+                    const SizedBox(width: 18),
+                    summaryBox,
+                  ],
+                ],
+              ),
+              if (summary && stacked) ...[
+                const SizedBox(height: 12),
+                Align(alignment: Alignment.centerRight, child: summaryBox),
               ],
-            ),
-          ),
-          if (summary && !compact) ...[
-            const SizedBox(width: 18),
-            const SkeletonBox(width: 160, height: 30, borderRadius: 9),
-          ],
-        ],
+            ],
+          );
+        },
       ),
     ),
   );

@@ -17,6 +17,7 @@ import '../../core/utils/layout.dart';
 import '../../ui/widgets/anime_card.dart';
 import '../../ui/widgets/anime_list_tile.dart';
 import '../../ui/widgets/app_image.dart';
+import '../../ui/widgets/app_ink_well.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/view_toggle.dart';
 import '../../ui/widgets/app_back_button.dart';
@@ -181,6 +182,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_query.isEmpty) return 'поиск по каталогу';
     final query = _query.toLowerCase();
     if (_loading) return 'ищем «$query»';
+    if (_error != null) return 'не удалось выполнить поиск';
     return '${releasesLabel(_results.length)} по запросу «$query»';
   }
 
@@ -337,8 +339,8 @@ class _SearchScreenState extends State<SearchScreen> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 1.8),
                 ),
-              )
-            else if (_controller.text.isNotEmpty)
+              ),
+            if (_controller.text.isNotEmpty)
               IconButton(
                 tooltip: 'очистить',
                 onPressed: _clear,
@@ -385,7 +387,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return ErrorState(
         key: const ValueKey('error'),
         message: _error!,
-        onRetry: () => _run(_query, ++_request),
+        onRetry: () => _submit(_query),
       );
     }
     if (_loading) {
@@ -405,7 +407,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     return CustomScrollView(
-      key: ValueKey('results-${_mode.name}'),
+      key: PageStorageKey('results-$_query-${_mode.name}'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
@@ -565,7 +567,7 @@ class _HistoryChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         side: const BorderSide(color: AppColors.border),
       ),
-      child: InkWell(
+      child: AppInkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
@@ -587,7 +589,8 @@ class _HistoryChip extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              InkWell(
+              AppInkWell(
+                label: 'удалить «$label» из истории',
                 onTap: onRemove,
                 borderRadius: BorderRadius.circular(999),
                 child: SizedBox(
@@ -612,7 +615,7 @@ class _VisitedChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return AppInkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
@@ -694,7 +697,7 @@ class _SuggestionChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         side: const BorderSide(color: AppColors.border),
       ),
-      child: InkWell(
+      child: AppInkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(

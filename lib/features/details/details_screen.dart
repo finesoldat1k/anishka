@@ -226,6 +226,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                   color: AppColors.accentBright,
                   backgroundColor: AppColors.surfaceHigh,
                   child: CustomScrollView(
+                    key: PageStorageKey('details-${widget.shikimoriId}'),
                     physics: const AlwaysScrollableScrollPhysics(
                       parent: BouncingScrollPhysics(),
                     ),

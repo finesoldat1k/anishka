@@ -1,5 +1,6 @@
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/features/details/widgets/details_skeleton.dart';
+import 'package:anishka/features/details/widgets/subpage_header.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/skeleton.dart';
@@ -44,7 +45,7 @@ void main() {
         await tester.pump();
         final cards = grid
             ? find.byType(AnimeCardSkeleton)
-            : find.byType(SkeletonRow);
+            : find.byType(AnimeListTileSkeleton);
         final bottom = List.generate(
           cards.evaluate().length,
           (index) => tester.getBottomRight(cards.at(index)).dy,
@@ -79,6 +80,57 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(SkeletonRail), findsNWidgets(2));
     });
+
+    testWidgets(
+      'translation loading includes filters and tags at ${viewport.size}',
+      (tester) async {
+        tester.view.physicalSize = viewport.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(viewport.scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: SubpageHeaderSkeleton(
+                      compact: viewport.size.width < 760,
+                      summary: true,
+                    ),
+                  ),
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: TranslationFiltersSkeleton(),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverSkeletonList(
+                      itemExtent: 144 * viewport.scale,
+                      itemBuilder: (context, index) =>
+                          VoiceTileSkeleton(compact: viewport.size.width < 760),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(TranslationFiltersSkeleton), findsOneWidget);
+        expect(find.byType(VoiceTileSkeleton), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('reduced motion leaves no loading ticker running', (

@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/description.dart';
 import 'stills_viewer.dart';
 import '../../../ui/widgets/skeleton.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 
 /// Below-hero content: a calm, typographic layout.
 ///
@@ -204,20 +205,25 @@ class _PlainMetaLine extends StatelessWidget {
             ),
           ),
           if (long)
-            GestureDetector(
-              onTap: onToggle,
-              behavior: HitTestBehavior.opaque,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    expanded ? 'свернуть' : 'читать дальше',
-                    style: const TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontWeight: FontWeight.w500,
-                      fontSize: 12,
-                      color: AppColors.textMuted,
+            Material(
+              color: Colors.transparent,
+              child: AppInkWell(
+                onTap: onToggle,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 14,
+                      horizontal: 4,
+                    ),
+                    child: Text(
+                      expanded ? 'свернуть' : 'читать дальше',
+                      style: const TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ),
                 ),

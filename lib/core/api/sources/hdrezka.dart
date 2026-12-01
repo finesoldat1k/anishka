@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:html/parser.dart' as html_parser;
 
 import 'embed/embed_http.dart';
+import 'embed/subtitle_parser.dart';
 import 'resolved_stream.dart';
 import 'source_provider.dart';
 import 'unified_source.dart';
@@ -178,7 +179,14 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
       if (decoded is! Map) return null;
       if (decoded['success'] == false) return null;
       final raw = decoded['url']?.toString() ?? '';
-      final streams = parseStreams(raw);
+      final subtitles = parseSubtitles(
+        decoded['subtitle'] ?? decoded['subtitles'],
+        baseUrl: payload.pageUrl,
+        headers: const {'Referer': _streamReferer},
+      );
+      final streams = parseStreams(raw).map(
+        (key, stream) => MapEntry(key, stream.copyWith(subtitles: subtitles)),
+      );
       if (streams.isEmpty) return null;
       final key = pickQuality(streams.keys, requested: quality);
       if (key == null) return null;

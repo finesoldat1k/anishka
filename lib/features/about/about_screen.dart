@@ -14,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_back_button.dart';
+import '../../ui/widgets/app_ink_well.dart';
 import '../../ui/widgets/brand_mark.dart';
 import '../../ui/widgets/playback_preferences.dart';
 import '../../ui/widgets/playback_settings_footer.dart';
@@ -122,6 +123,7 @@ class _AboutScreenState extends State<AboutScreen>
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1100),
               child: SingleChildScrollView(
+                key: const PageStorageKey('settings'),
                 physics: const BouncingScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(
                   compact ? 16 : 32,
@@ -467,7 +469,7 @@ class _ServiceTile extends StatelessWidget {
       ),
     ),
     clipBehavior: Clip.antiAlias,
-    child: InkWell(
+    child: AppInkWell(
       onTap: () => onChanged(!value),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
@@ -974,7 +976,7 @@ class _SourceRow extends StatelessWidget {
         side: const BorderSide(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: AppInkWell(
         onTap: _open,
         child: Padding(
           padding: const EdgeInsets.all(14),

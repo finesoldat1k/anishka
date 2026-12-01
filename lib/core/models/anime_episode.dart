@@ -1,6 +1,7 @@
 import '../api/api_config.dart';
 import '../api/json_utils.dart';
 import '../utils/format.dart';
+import 'translation.dart';
 
 class AnimeEpisode {
   const AnimeEpisode({
@@ -22,6 +23,7 @@ class AnimeEpisode {
     this.embedUrl,
     this.embedLabel,
     this.streamHeaders = const {},
+    this.subtitles = const [],
   });
 
   final String id;
@@ -53,6 +55,7 @@ class AnimeEpisode {
 
   /// Headers required by direct CDN URLs (Referer/Origin/User-Agent).
   final Map<String, String> streamHeaders;
+  final List<SubtitleSource> subtitles;
 
   factory AnimeEpisode.fromJson(Map<String, dynamic> json) {
     final opening = asMap(json['opening']);
@@ -78,6 +81,7 @@ class AnimeEpisode {
       embedUrl: asString(json['embed_url']),
       embedLabel: asString(json['embed_label']),
       streamHeaders: asStringMap(json['stream_headers']),
+      subtitles: SubtitleSource.listFromJson(json['subtitles']),
     );
   }
 
@@ -99,6 +103,7 @@ class AnimeEpisode {
     String? hls720,
     String? hls1080,
     Map<String, String>? streamHeaders,
+    List<SubtitleSource>? subtitles,
   }) {
     return AnimeEpisode(
       id: id,
@@ -119,6 +124,7 @@ class AnimeEpisode {
       embedUrl: embedUrl,
       embedLabel: embedLabel,
       streamHeaders: streamHeaders ?? this.streamHeaders,
+      subtitles: subtitles ?? this.subtitles,
     );
   }
 
@@ -164,5 +170,7 @@ class AnimeEpisode {
     'embed_url': embedUrl,
     'embed_label': embedLabel,
     if (streamHeaders.isNotEmpty) 'stream_headers': streamHeaders,
+    if (subtitles.isNotEmpty)
+      'subtitles': subtitles.map((track) => track.toJson()).toList(),
   };
 }

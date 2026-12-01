@@ -69,6 +69,7 @@ class LibraryView extends StatelessWidget {
     final items = entries.map((entry) => entry.anime).toList();
     final count = entries.length;
     return CustomScrollView(
+      key: PageStorageKey('library-${tab.name}-${grid ? 'grid' : 'list'}'),
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),

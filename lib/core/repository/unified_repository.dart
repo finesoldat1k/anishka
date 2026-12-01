@@ -21,6 +21,7 @@ import '../models/anime_release.dart';
 import '../models/anime_source.dart';
 import '../models/shikimori_anime.dart';
 import '../models/voiceover.dart';
+import '../models/translation.dart';
 
 /// TTL constants.
 const _detailsTtl = Duration(minutes: 30);
@@ -1066,12 +1067,15 @@ class UnifiedRepository {
       );
 
       final voiceover = GenericVoiceover(
-        id: '${source.providerId}_${_stableId(source.title)}',
+        id:
+            '${source.providerId}_${_stableId(source.title)}'
+            '${source.translation.identity == const TranslationInfo().identity ? '' : '_${source.translation.identity}'}',
         title: source.title,
         subtitle: source.subtitle ?? '${source.providerId} · ${source.title}',
         source: source.providerId,
         logoUrl: source.logoUrl,
         episodeCount: episodes.length,
+        translation: source.translation,
       );
 
       animeSources.add(
@@ -1096,7 +1100,8 @@ class UnifiedRepository {
       // Include sourceType in key so voiceovers with same name from different
       // providers are both shown (e.g., "анидуб" from anilibria vs animevost).
       final key =
-          '${source.sourceType}:${_normalizeTitle(source.voiceover.title)}';
+          '${source.sourceType}:${_normalizeTitle(source.voiceover.title)}:'
+          '${source.voiceover.translation.identity}';
       if (seen.add(key.isEmpty ? source.id : key)) {
         result.add(source);
       }
@@ -1443,6 +1448,7 @@ class UnifiedRepository {
       embedUrl: e.embedUrl,
       embedLabel: e.embedLabel,
       streamHeaders: e.streamHeaders,
+      subtitles: e.subtitles,
     );
   }
 }

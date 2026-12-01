@@ -194,6 +194,9 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
         child: SafeArea(
           bottom: false,
           child: CustomScrollView(
+            key: PageStorageKey(
+              'episodes-${widget.shikimoriId}-${widget.voiceId}',
+            ),
             controller: _scrollController,
             physics: const BouncingScrollPhysics(),
             slivers: [
@@ -288,13 +291,10 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                         const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       if (_loadingMore && index >= _visibleCount) {
-                        return const Center(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 16),
-                            child: CircularProgressIndicator(
-                              color: AppColors.accentBright,
-                              strokeWidth: 2,
-                            ),
+                        return SizedBox(
+                          height: episodeCardExtent(context, compact: compact),
+                          child: const SkeletonRegion(
+                            child: EpisodeCardSkeleton(),
                           ),
                         );
                       }
@@ -387,13 +387,29 @@ class _VoiceBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(9),
         border: Border.all(color: AppColors.border),
       ),
-      child: Text(
-        parts.join(' · ').toLowerCase(),
-        style: const TextStyle(
-          fontFamily: AppFonts.body,
-          fontSize: 10,
-          color: AppColors.textMuted,
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            parts.join(' · ').toLowerCase(),
+            style: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: 10,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            voice.translation.label,
+            style: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontSize: 10,
+              height: 1.4,
+              color: AppColors.textSoft,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -108,6 +108,14 @@ extension ExtensionHls on Hls {
   external void loadSource(String src);
   external void attachMedia(web.HTMLVideoElement video);
   external void destroy();
+  external JSArray<JSObject> get audioTracks;
+  external JSArray<JSObject> get subtitleTracks;
+  external int get audioTrack;
+  external set audioTrack(int value);
+  external int get subtitleTrack;
+  external set subtitleTrack(int value);
+  external set subtitleDisplay(bool value);
+  external void on(String event, JSFunction callback);
 }
 
 // --------------------------------------------------

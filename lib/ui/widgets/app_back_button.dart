@@ -11,23 +11,29 @@ class AppBackScope extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      child,
-      Positioned(
-        top: 0,
-        left: 0,
-        child: SafeArea(
-          right: false,
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 16, top: 12),
-            child: AppBackButton(onPressed: onBack),
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    policy: OrderedTraversalPolicy(),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        FocusTraversalOrder(order: const NumericFocusOrder(1), child: child),
+        Positioned(
+          top: 0,
+          left: 0,
+          child: SafeArea(
+            right: false,
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16, top: 12),
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: AppBackButton(onPressed: onBack),
+              ),
+            ),
           ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -44,6 +50,7 @@ class AppBackButton extends StatelessWidget {
       fixedSize: const Size(48, 48),
       backgroundColor: AppColors.backgroundLift.withValues(alpha: 0.94),
       foregroundColor: AppColors.text,
+      focusColor: AppColors.accentBright.withValues(alpha: 0.24),
       side: const BorderSide(color: AppColors.borderStrong),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),

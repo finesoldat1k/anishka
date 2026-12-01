@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../json_utils.dart';
+import '../../models/translation.dart';
 import 'embed/embed_http.dart';
+import 'embed/subtitle_parser.dart';
 import 'source_provider.dart';
 import 'unified_source.dart';
 
@@ -168,10 +170,17 @@ class AnilibMe implements SourceProvider {
       for (final player in detail) {
         final playerName = player.player.toLowerCase();
         final teamName = player.team;
-        final key = '$playerName::$teamName';
+        final identity = player.translation.identity;
+        final key =
+            '$playerName::$teamName'
+            '${identity == const TranslationInfo().identity ? '' : '::$identity'}';
         final group = groups.putIfAbsent(
           key,
-          () => _AnilibGroup(player: playerName, team: teamName),
+          () => _AnilibGroup(
+            player: playerName,
+            team: teamName,
+            translation: player.translation,
+          ),
         );
 
         if (playerName == 'kodik') {
@@ -187,6 +196,7 @@ class AnilibMe implements SourceProvider {
               embedLabel: teamName,
               resolverSource: 'kodik',
               resolverId: url,
+              subtitles: player.subtitles,
             ),
           );
         } else if (playerName == 'animelib') {
@@ -201,6 +211,7 @@ class AnilibMe implements SourceProvider {
               hls480: qualities[480] ?? qualities[360],
               hls720: qualities[720],
               hls1080: qualities[1080],
+              subtitles: player.subtitles,
               streamHeaders: const {
                 'Referer': 'https://v3.animelib.org',
                 'User-Agent': embedUserAgent,
@@ -218,7 +229,12 @@ class AnilibMe implements SourceProvider {
       final title = group.team.isEmpty ? group.player : group.team;
       sources.add(
         UnifiedSource(
-          id: _sourceId(slug, group.player, group.team),
+          id: _sourceId(
+            slug,
+            group.player,
+            '${group.team}'
+            '${group.translation.identity == const TranslationInfo().identity ? '' : '::${group.translation.identity}'}',
+          ),
           providerId: 'anilibme',
           title: title,
           subtitle: 'anilibme · ${group.player}',
@@ -226,6 +242,7 @@ class AnilibMe implements SourceProvider {
           episodes: group.episodes,
           hasDirectStreams: group.player == 'animelib',
           requiresResolution: group.player != 'animelib',
+          translation: group.translation,
         ),
       );
     }
@@ -268,6 +285,18 @@ class AnilibMe implements SourceProvider {
           team: team,
           src: player['src']?.toString() ?? '',
           qualities: qualities,
+          translation: TranslationInfo.fromProvider(
+            title: team,
+            type: player['translation_type'] ?? video['translation_type'],
+            audioLanguage: player['audio_language'] ?? video['audio_language'],
+            subtitleLanguage:
+                player['subtitle_language'] ?? video['subtitle_language'],
+          ),
+          subtitles: parseSubtitles(
+            video['subtitles'] ?? player['subtitles'],
+            baseUrl: _animelibVideoBase,
+            headers: const {'Referer': 'https://v3.animelib.org'},
+          ),
         ),
       );
     }
@@ -342,10 +371,15 @@ class AnilibMe implements SourceProvider {
 }
 
 class _AnilibGroup {
-  _AnilibGroup({required this.player, required this.team});
+  _AnilibGroup({
+    required this.player,
+    required this.team,
+    required this.translation,
+  });
 
   final String player;
   final String team;
+  final TranslationInfo translation;
   final List<UnifiedEpisode> episodes = [];
 }
 
@@ -355,10 +389,14 @@ class _AnilibPlayer {
     required this.team,
     required this.src,
     required this.qualities,
+    required this.translation,
+    required this.subtitles,
   });
 
   final String player;
   final String team;
   final String src;
   final Map<int, String> qualities;
+  final TranslationInfo translation;
+  final List<SubtitleSource> subtitles;
 }

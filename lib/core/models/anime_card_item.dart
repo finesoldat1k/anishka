@@ -15,7 +15,7 @@ abstract class AnimeCardItem {
   String? get statusLabel;
   bool get isOngoing;
 
-  /// For library: the AniLibria release ID (for status/progress lookup)
+  /// Canonical library key: the catalog ID when it is known.
   int? get libraryId => id;
 
   /// Whether this item has playback sources available
@@ -44,7 +44,7 @@ extension AnimeReleaseCardItem on AnimeRelease {
 
   bool get cardIsOngoing => isOngoing;
 
-  int? get cardLibraryId => id;
+  int? get cardLibraryId => libraryId;
 
   bool get cardHasSources => episodes.isNotEmpty;
 }

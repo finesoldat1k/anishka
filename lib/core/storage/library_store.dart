@@ -10,7 +10,7 @@ import '../models/anime_release.dart';
 enum CollectionStatus {
   planned('в планах'),
   watching('смотрю'),
-  completed('просмотренно');
+  completed('просмотрено');
 
   const CollectionStatus(this.label);
 

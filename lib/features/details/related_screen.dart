@@ -14,6 +14,7 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/layout.dart';
 import '../../ui/widgets/app_image.dart';
+import '../../ui/widgets/app_ink_well.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/app_back_button.dart';
@@ -106,6 +107,7 @@ class _RelatedScreenState extends State<RelatedScreen> {
             color: AppColors.accentBright,
             backgroundColor: AppColors.surfaceHigh,
             child: CustomScrollView(
+              key: PageStorageKey('related-${widget.shikimoriId}'),
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
@@ -317,7 +319,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
         scale: _pressAnimation,
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
+          child: AppInkWell(
             onTap: widget.onTap,
             onTapDown: _handleTapDown,
             onTapUp: _handleTapUp,

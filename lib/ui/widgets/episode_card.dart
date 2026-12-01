@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import '../icons/app_icons.dart';
+import 'app_ink_well.dart';
 
 double episodeCardExtent(BuildContext context, {required bool compact}) {
   final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -97,7 +98,7 @@ class _EpisodeCardState extends State<EpisodeCard>
         scale: _pressAnimation,
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
+          child: AppInkWell(
             onTap: widget.onTap,
             onTapDown: _handleTapDown,
             onTapUp: _handleTapUp,

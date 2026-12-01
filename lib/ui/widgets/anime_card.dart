@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +8,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import 'app_image.dart';
+import 'app_ink_well.dart';
+import 'anime_layout.dart';
 import 'skeleton.dart';
 
 /// Keep poster proportions and reserve room for two lines at the user's scale.
@@ -18,12 +18,7 @@ double animeCardExtent(
   double width, {
   bool dense = false,
 }) {
-  final scaler = MediaQuery.textScalerOf(context);
-  return width * 1.5 +
-      (dense ? 7 : 9) +
-      scaler.scale(dense ? 11.5 : 12.5) * 2.5 +
-      4 +
-      math.max(12, scaler.scale(11) * 1.55);
+  return AnimeCardMetrics(width, dense: dense).extent(context, width);
 }
 
 SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(
@@ -34,8 +29,10 @@ SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(
 }) {
   final spacing = width < 600 ? 12.0 : 18.0;
   final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  final growth = ((width - 600) / 1000).clamp(0.0, 1.0);
   final minWidth =
-      (width < 600 ? 136 : (dense ? 156 : 172)) * textScale.clamp(1.0, 1.5);
+      (width < 600 ? 136 : (dense ? 156 : 172 + 72 * growth)) *
+      textScale.clamp(1.0, 1.5);
   final columns = ((width + spacing) / (minWidth + spacing)).floor().clamp(
     1,
     maxColumns,
@@ -75,7 +72,9 @@ class _AnimeCardState extends State<AnimeCard> {
     final libraryId = adapter.libraryId;
     final status = libraryId != null ? library.statusOf(libraryId) : null;
     final favorite = libraryId != null ? library.isFavorite(libraryId) : false;
-    final progress = libraryId != null ? library.progressFor(libraryId) : null;
+    final progress =
+        library.progressFor(adapter.id) ??
+        (libraryId != null ? library.progressFor(libraryId) : null);
 
     final pillLabel = status != null
         ? (status == CollectionStatus.watching && progress != null
@@ -84,168 +83,186 @@ class _AnimeCardState extends State<AnimeCard> {
         : (adapter.isOngoing ? 'онгоинг' : null);
     final isOngoingPill = status == null && adapter.isOngoing;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedScale(
-          scale: _hovered ? 1.02 : 1,
-          duration: const Duration(milliseconds: 190),
-          curve: Curves.easeOutCubic,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 190),
-                  curve: Curves.easeOut,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: _hovered
-                          ? AppColors.accent.withValues(alpha: 0.55)
-                          : AppColors.border,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = AnimeCardMetrics(
+          constraints.maxWidth,
+          dense: widget.dense,
+        );
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: Material(
+            color: Colors.transparent,
+            child: AppInkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(16),
+              child: AnimatedScale(
+                scale: _hovered ? 1.02 : 1,
+                duration: const Duration(milliseconds: 190),
+                curve: Curves.easeOutCubic,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 190),
+                        curve: Curves.easeOut,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _hovered
+                                ? AppColors.accent.withValues(alpha: 0.55)
+                                : AppColors.border,
+                          ),
+                          boxShadow: _hovered
+                              ? [
+                                  BoxShadow(
+                                    color: AppColors.accent.withValues(
+                                      alpha: 0.18,
+                                    ),
+                                    blurRadius: 30,
+                                    spreadRadius: 2,
+                                    offset: const Offset(0, 12),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(15),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              AnimatedScale(
+                                scale: _hovered ? 1.045 : 1,
+                                duration: const Duration(milliseconds: 420),
+                                curve: Curves.easeOutCubic,
+                                child: AppImage(
+                                  url: adapter.posterUrl,
+                                  memCacheWidth: 520,
+                                ),
+                              ),
+                              const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0x1A000000),
+                                      Color(0x00000000),
+                                      Color(0x99000000),
+                                    ],
+                                    stops: [0, 0.55, 1],
+                                  ),
+                                ),
+                              ),
+                              if (_hovered) const Center(child: _HoverPlay()),
+                              if (pillLabel != null)
+                                Positioned(
+                                  left: 8,
+                                  right: favorite ? 42 : 8,
+                                  top: 8,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: _GlassPill(
+                                      label: pillLabel,
+                                      accent: !isOngoingPill && status == null,
+                                      muted: false,
+                                      ongoing: isOngoingPill,
+                                    ),
+                                  ),
+                                ),
+                              if (favorite)
+                                const Positioned(
+                                  right: 8,
+                                  top: 8,
+                                  child: _FavoriteMark(),
+                                ),
+                              if (adapter.ageRating != null)
+                                Positioned(
+                                  left: 8,
+                                  bottom: 8,
+                                  child: _GlassPill(
+                                    label: adapter.ageRating!,
+                                    muted: true,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                    boxShadow: _hovered
-                        ? [
-                            BoxShadow(
-                              color: AppColors.accent.withValues(alpha: 0.18),
-                              blurRadius: 30,
-                              spreadRadius: 2,
-                              offset: const Offset(0, 12),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        AnimatedScale(
-                          scale: _hovered ? 1.045 : 1,
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutCubic,
-                          child: AppImage(
-                            url: adapter.posterUrl,
-                            memCacheWidth: 520,
-                          ),
+                    SizedBox(height: metrics.gap),
+                    SizedBox(
+                      height: metrics.titleHeight(context),
+                      child: Text(
+                        adapter.displayTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppFonts.display,
+                          fontWeight: FontWeight.w500,
+                          fontSize: metrics.titleSize,
+                          height: 1.25,
+                          letterSpacing: -0.2,
+                          color: AppColors.text,
                         ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Color(0x1A000000),
-                                Color(0x00000000),
-                                Color(0x99000000),
-                              ],
-                              stops: [0, 0.55, 1],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: metrics.metaHeight(context),
+                      child: Row(
+                        children: [
+                          if (adapter.score != null) ...[
+                            Icon(
+                              AppIcons.star,
+                              size: metrics.metaSize + 1,
+                              color: AppColors.gold,
                             ),
-                          ),
-                        ),
-                        if (_hovered) const Center(child: _HoverPlay()),
-                        if (pillLabel != null)
-                          Positioned(
-                            left: 8,
-                            right: favorite ? 42 : 8,
-                            top: 8,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: _GlassPill(
-                                label: pillLabel,
-                                accent: !isOngoingPill && status == null,
-                                muted: false,
-                                ongoing: isOngoingPill,
+                            const SizedBox(width: 3),
+                            Text(
+                              formatScore(adapter.score),
+                              style: TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: metrics.metaSize,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSoft,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              [
+                                if (adapter.year != null) '${adapter.year}',
+                                if (adapter.episodeCount != null)
+                                  '${adapter.episodeCount} сер.',
+                                if (adapter.score == null &&
+                                    adapter.year == null)
+                                  adapter.statusLabel,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: metrics.metaSize,
+                                fontWeight: FontWeight.w400,
+                                color: AppColors.textMuted,
                               ),
                             ),
                           ),
-                        if (favorite)
-                          const Positioned(
-                            right: 8,
-                            top: 8,
-                            child: _FavoriteMark(),
-                          ),
-                        if (adapter.ageRating != null)
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: _GlassPill(
-                              label: adapter.ageRating!,
-                              muted: true,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: widget.dense ? 7 : 9),
-              SizedBox(
-                height:
-                    MediaQuery.textScalerOf(context)
-                        .scale(widget.dense ? 11.5 : 12.5) *
-                    2.5,
-                child: Text(
-                  adapter.displayTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppFonts.display,
-                    fontWeight: FontWeight.w500,
-                    fontSize: widget.dense ? 11.5 : 12.5,
-                    height: 1.25,
-                    letterSpacing: -0.2,
-                    color: AppColors.text,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  if (adapter.score != null) ...[
-                    const Icon(AppIcons.star, size: 12, color: AppColors.gold),
-                    const SizedBox(width: 3),
-                    Text(
-                      formatScore(adapter.score),
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSoft,
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 6),
                   ],
-                  Expanded(
-                    child: Text(
-                      [
-                        if (adapter.year != null) '${adapter.year}',
-                        if (adapter.episodeCount != null)
-                          '${adapter.episodeCount} сер.',
-                        if (adapter.score == null && adapter.year == null)
-                          adapter.statusLabel,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -393,10 +410,16 @@ class SliverAnimeGrid<T extends Object> extends StatelessWidget {
 }
 
 class SliverAnimeGridSkeleton extends StatelessWidget {
-  const SliverAnimeGridSkeleton({super.key, this.count, this.dense = false});
+  const SliverAnimeGridSkeleton({
+    super.key,
+    this.count,
+    this.dense = false,
+    this.maxColumns = 8,
+  });
 
   final int? count;
   final bool dense;
+  final int maxColumns;
 
   @override
   Widget build(BuildContext context) {
@@ -407,6 +430,7 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
             context,
             constraints.crossAxisExtent,
             dense: dense,
+            maxColumns: maxColumns,
           );
           final rows = skeletonItemCount(
             constraints.remainingPaintExtent,

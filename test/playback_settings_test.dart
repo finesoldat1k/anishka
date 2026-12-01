@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:anishka/core/storage/playback_settings_store.dart';
+import 'package:anishka/core/models/translation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +27,33 @@ void main() {
     expect(store.cacheSeconds, 10);
     expect(store.volume, 100);
     expect(store.skipDuration, const Duration(seconds: 90));
+    expect(store.audioLanguage, AudioLanguagePreference.auto);
+    expect(store.subtitles, SubtitlePreference.auto);
   });
+
+  test(
+    'language preferences survive restarts, sort translations and reset',
+    () async {
+      final store = await createStore();
+      store.setAudioLanguage(AudioLanguagePreference.japanese);
+      store.setSubtitles(SubtitlePreference.english);
+      final prefs = await SharedPreferences.getInstance();
+      final restored = PlaybackSettingsStore(prefs);
+      expect(restored.audioLanguage, AudioLanguagePreference.japanese);
+      expect(restored.subtitles, SubtitlePreference.english);
+      final original = TranslationInfo.fromProvider(title: 'English subtitles');
+      expect(
+        restored.translationPriority(original),
+        lessThan(restored.translationPriority(const TranslationInfo())),
+      );
+      restored.reset();
+      expect(
+        PlaybackSettingsStore(prefs).audioLanguage,
+        AudioLanguagePreference.auto,
+      );
+      expect(PlaybackSettingsStore(prefs).subtitles, SubtitlePreference.auto);
+    },
+  );
 
   test('persists every preset and restores it', () async {
     final store = await createStore();

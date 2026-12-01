@@ -10,6 +10,7 @@ import '../../../core/utils/errors.dart';
 import '../../../core/utils/format.dart';
 import '../../../ui/widgets/anime_card.dart';
 import '../../../ui/widgets/anime_list_tile.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 import '../../../ui/widgets/section_header.dart';
 import '../../../ui/widgets/skeleton.dart';
 import '../../../ui/widgets/state_views.dart';
@@ -166,6 +167,7 @@ class _OngoingViewState extends State<OngoingView> {
           backgroundColor: AppColors.surfaceHigh,
           displacement: 20,
           child: CustomScrollView(
+            key: PageStorageKey('ongoing-${widget.grid ? 'grid' : 'list'}'),
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
@@ -219,7 +221,8 @@ class _RefreshButton extends StatelessWidget {
       child: Material(
         color: AppColors.surface.withValues(alpha: 0.8),
         shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
-        child: InkWell(
+        child: AppInkWell(
+          label: 'обновить',
           customBorder: const CircleBorder(),
           onTap: busy ? null : onTap,
           child: SizedBox(

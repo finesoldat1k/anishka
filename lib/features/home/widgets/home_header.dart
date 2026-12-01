@@ -3,6 +3,7 @@ import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 
 /// Compact home header: search and application settings.
 class HomeHeader extends StatelessWidget {
@@ -26,7 +27,7 @@ class HomeHeader extends StatelessWidget {
             message: 'открыть поиск',
             child: Material(
               color: Colors.transparent,
-              child: InkWell(
+              child: AppInkWell(
                 onTap: onSearchTap,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
@@ -83,7 +84,8 @@ class HomeHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: AppColors.border),
             ),
-            child: InkWell(
+            child: AppInkWell(
+              label: 'настройки',
               onTap: onAboutTap,
               borderRadius: BorderRadius.circular(16),
               child: const SizedBox(

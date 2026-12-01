@@ -23,6 +23,7 @@ import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/keyboard.dart';
 import '../../ui/widgets/embed_frame.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/video_surface.dart';
@@ -38,6 +39,8 @@ import 'player_seek_bar.dart';
 import 'player_controls.dart';
 import 'player_settings_panel.dart';
 import 'player_speed_panel.dart';
+import 'playback_tracks.dart';
+import 'player_tracks_panel.dart';
 
 typedef _SeekFeedbackData = ({Duration delta, Duration target});
 
@@ -68,10 +71,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   late final UnifiedRepository _repository;
   late final LibraryStore _library;
   late final PlaybackSettingsStore _playbackSettings;
-  final _focusNode = FocusNode(debugLabel: 'player');
+  final _focusNode = FocusNode(debugLabel: 'player', skipTraversal: true);
 
   Player? _player;
   VideoController? _controller;
+  PlaybackTracksController? _tracks;
   final _subscriptions = <StreamSubscription<dynamic>>[];
 
   AnimeRelease? _release;
@@ -199,6 +203,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_onPlayerFocusChanged);
     _repository = context.read<AppServices>().repository;
     _library = context.read<LibraryStore>();
     _playbackSettings = context.read<PlaybackSettingsStore>();
@@ -234,11 +239,13 @@ class _PlayerScreenState extends State<PlayerScreen>
   void dispose() {
     _playbackSettings.removeListener(_syncPlaybackPreferences);
     WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_onPlayerFocusChanged);
     _playbackToken++;
     _recovery.dispose();
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
     _preview?.dispose();
+    _tracks?.dispose();
     _focusNode.dispose();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -392,6 +399,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
     _player = player;
+    _tracks = PlaybackTracksController(player, _playbackSettings);
     _controller = VideoController(
       player,
       configuration: VideoControllerConfiguration(
@@ -562,6 +570,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }) async {
     final token = ++_playbackToken;
     _preview?.dispose();
+    _tracks?.suspend();
     _preview = null;
     _seekBarHovered = false;
     if (!retry) _recovery.reset();
@@ -687,6 +696,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       });
 
       final player = _ensurePlayer();
+      _tracks!.prepare(voice.translation, [
+        ...episode.subtitles,
+        ...stream.subtitles,
+      ]);
       await player.setVolume(_volume);
       if (!_isCurrentPlayback(token)) return;
       await player.setRate(_rate);
@@ -704,6 +717,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           )
           .timeout(const Duration(seconds: 30));
       if (!_isCurrentPlayback(token)) return;
+      _tracks!.activate();
       if (_backgrounded) {
         await player.pause();
         _recovery.schedule();
@@ -746,6 +760,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     int? token,
   }) async {
     token ??= ++_playbackToken;
+    _tracks?.suspend();
     _preview?.dispose();
     _preview = null;
     _recovery.reset();
@@ -1131,6 +1146,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       icon: AppIcons.gear,
       builder: (context) => PlayerSettingsPanel(
         settings: _playbackSettings,
+        tracksPanel: _tracks == null
+            ? null
+            : PlayerTracksPanel(controller: _tracks!),
         onChanged: () => unawaited(_applyPlaybackProperties()),
       ),
     );
@@ -1224,6 +1242,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     _focusNode.requestFocus();
   }
 
+  Future<void> _openTracksMenu() async {
+    final tracks = _tracks;
+    if (tracks == null || _isEmbedPlayback) return;
+    _hideTimer?.cancel();
+    _menuOpen = true;
+    await showAppSheet<void>(
+      context,
+      title: 'аудио и субтитры',
+      icon: AppIcons.subtitles,
+      subtitle: 'выбор языка сохраняется для следующих серий',
+      builder: (context) => PlayerTracksPanel(controller: tracks),
+    );
+    if (!mounted) return;
+    _menuOpen = false;
+    _revealControls();
+    _focusNode.requestFocus();
+  }
+
   Future<void> _toggleMute() async {
     if (_volume > 0.01) {
       _lastVolume = _volume;
@@ -1267,6 +1303,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         _completed ||
         _buffering ||
         _openingStream ||
+        (_focusNode.hasFocus &&
+            !_focusNode.hasPrimaryFocus &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional) ||
         _recovery.recovering) {
       return;
     }
@@ -1275,6 +1315,15 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!_playing) return;
       setState(() => _controlsVisible = false);
     });
+  }
+
+  void _onPlayerFocusChanged() {
+    if (!mounted ||
+        !_focusNode.hasFocus ||
+        FocusManager.instance.highlightMode != FocusHighlightMode.traditional) {
+      return;
+    }
+    _revealControls();
   }
 
   void _prepareToLeave() {
@@ -1325,17 +1374,38 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent ||
+        isEditingText ||
+        hasShortcutModifier ||
+        _menuOpen) {
+      return KeyEventResult.ignored;
+    }
     final repeat = event is KeyRepeatEvent;
     final key = event.logicalKey;
 
+    if (key == LogicalKeyboardKey.tab) {
+      _revealControls();
+      return KeyEventResult.ignored;
+    }
+
     if (key == LogicalKeyboardKey.escape) {
+      if (repeat) return KeyEventResult.handled;
       if (_immersive) {
         unawaited(_toggleImmersive());
       } else {
         _goBack();
       }
       return KeyEventResult.handled;
+    }
+
+    // Let focused controls activate and adjust themselves with their own keys.
+    if (!_focusNode.hasPrimaryFocus &&
+        (key == LogicalKeyboardKey.space ||
+            key == LogicalKeyboardKey.arrowLeft ||
+            key == LogicalKeyboardKey.arrowRight ||
+            key == LogicalKeyboardKey.arrowUp ||
+            key == LogicalKeyboardKey.arrowDown)) {
+      return KeyEventResult.ignored;
     }
 
     if (key == LogicalKeyboardKey.space ||
@@ -1476,6 +1546,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   onQuality: () => unawaited(_openQualityMenu()),
                   onEpisodes: _openEpisodePicker,
                   onSettings: () => unawaited(_openPlaybackSettings()),
+                  onTracks: () => unawaited(_openTracksMenu()),
                 ),
                 _BottomBar(
                   onActivity: _revealControls,
@@ -1685,6 +1756,7 @@ class _TopBar extends StatelessWidget {
     required this.onQuality,
     required this.onEpisodes,
     required this.onSettings,
+    required this.onTracks,
   });
 
   final bool visible;
@@ -1698,6 +1770,7 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onQuality;
   final VoidCallback onEpisodes;
   final VoidCallback onSettings;
+  final VoidCallback onTracks;
 
   @override
   Widget build(BuildContext context) {
@@ -1776,6 +1849,14 @@ class _TopBar extends StatelessWidget {
                         icon: AppIcons.highDefinition,
                         label: compact ? null : _qualityLabel(quality),
                         onPressed: onQuality,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    if (!compact) ...[
+                      PlayerControlButton(
+                        icon: AppIcons.subtitles,
+                        tooltip: 'аудио и субтитры',
+                        onPressed: onTracks,
                       ),
                       const SizedBox(width: 8),
                     ],

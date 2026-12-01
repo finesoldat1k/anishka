@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +8,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format.dart';
 import 'app_image.dart';
+import 'app_ink_well.dart';
+import 'anime_layout.dart';
 import 'skeleton.dart';
 
 /// Compact, scannable list rendering of anime entries.
@@ -21,12 +21,18 @@ class SliverAnimeList<T extends Object> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SliverList.separated(
-      itemCount: items.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final anime = items[index];
-        return AnimeListTile(anime: anime, onTap: () => onTap(anime));
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = AnimeListMetrics(constraints.crossAxisExtent);
+        return SliverList.separated(
+          itemCount: items.length,
+          separatorBuilder: (context, index) =>
+              SizedBox(height: metrics.spacing),
+          itemBuilder: (context, index) {
+            final anime = items[index];
+            return AnimeListTile(anime: anime, onTap: () => onTap(anime));
+          },
+        );
       },
     );
   }
@@ -52,7 +58,9 @@ class _AnimeListTileState extends State<AnimeListTile> {
     final libraryId = adapter.libraryId;
     final status = libraryId != null ? library.statusOf(libraryId) : null;
     final favorite = libraryId != null && library.isFavorite(libraryId);
-    final progress = libraryId != null ? library.progressFor(libraryId) : null;
+    final progress =
+        library.progressFor(adapter.id) ??
+        (libraryId != null ? library.progressFor(libraryId) : null);
 
     final meta = <String>[
       if (adapter.year != null) '${adapter.year}',
@@ -61,150 +69,164 @@ class _AnimeListTileState extends State<AnimeListTile> {
       if (adapter.statusLabel.isNotEmpty) adapter.statusLabel,
     ];
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 170),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: _hovered
-              ? AppColors.surfaceHigh.withValues(alpha: 0.9)
-              : AppColors.surface.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _hovered
-                ? AppColors.accent.withValues(alpha: 0.42)
-                : AppColors.border,
-          ),
-          boxShadow: _hovered
-              ? [
-                  BoxShadow(
-                    color: AppColors.accent.withValues(alpha: 0.10),
-                    blurRadius: 22,
-                    spreadRadius: 1,
-                  ),
-                ]
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 58,
-                    child: AspectRatio(
-                      aspectRatio: 2 / 3,
-                      child: AppImage(
-                        url: adapter.posterUrl,
-                        borderRadius: BorderRadius.circular(10),
-                        memCacheWidth: 240,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = AnimeListMetrics(constraints.maxWidth);
+        return ConstrainedBox(
+          constraints: BoxConstraints(minHeight: metrics.extent(context)),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 170),
+              curve: Curves.easeOutCubic,
+              decoration: BoxDecoration(
+                color: _hovered
+                    ? AppColors.surfaceHigh.withValues(alpha: 0.9)
+                    : AppColors.surface.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: _hovered
+                      ? AppColors.accent.withValues(alpha: 0.42)
+                      : AppColors.border,
+                ),
+                boxShadow: _hovered
+                    ? [
+                        BoxShadow(
+                          color: AppColors.accent.withValues(alpha: 0.10),
+                          blurRadius: 22,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: AppInkWell(
+                  onTap: widget.onTap,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: EdgeInsets.all(metrics.padding),
+                    child: Row(
                       children: [
-                        Text(
-                          adapter.displayTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppFonts.display,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 13.5,
-                            height: 1.2,
-                            letterSpacing: -0.25,
-                            color: AppColors.text,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Row(
-                          children: [
-                            if (adapter.score != null &&
-                                adapter.score! > 0) ...[
-                              const Icon(
-                                AppIcons.star,
-                                size: 13,
-                                color: AppColors.gold,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                formatScore(adapter.score),
-                                style: const TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSoft,
-                                ),
-                              ),
-                              const SizedBox(width: 9),
-                            ],
-                            Expanded(
-                              child: Text(
-                                meta.join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 11,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
+                        SizedBox(
+                          width: metrics.posterWidth,
+                          child: AspectRatio(
+                            aspectRatio: 2 / 3,
+                            child: AppImage(
+                              url: adapter.posterUrl,
+                              borderRadius: BorderRadius.circular(10),
+                              memCacheWidth: (metrics.posterWidth * 3).ceil(),
                             ),
-                            if (favorite)
-                              const Padding(
-                                padding: EdgeInsets.only(left: 8),
-                                child: Icon(
-                                  AppIcons.heart,
-                                  size: 14,
-                                  color: AppColors.accentBright,
+                          ),
+                        ),
+                        SizedBox(width: metrics.gap),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                adapter.displayTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppFonts.display,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: metrics.titleSize,
+                                  height: 1.2,
+                                  letterSpacing: -0.25,
+                                  color: AppColors.text,
                                 ),
                               ),
-                          ],
-                        ),
-                        if (status != null) ...[
-                          const SizedBox(height: 8),
-                          _StatusPill(
-                            status: status,
-                            episode: progress?.episode,
+                              const SizedBox(height: 7),
+                              Row(
+                                children: [
+                                  if (adapter.score != null &&
+                                      adapter.score! > 0) ...[
+                                    Icon(
+                                      AppIcons.star,
+                                      size: metrics.metaSize + 2,
+                                      color: AppColors.gold,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      formatScore(adapter.score),
+                                      style: TextStyle(
+                                        fontFamily: AppFonts.body,
+                                        fontSize: metrics.metaSize,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSoft,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 9),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      meta.join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppFonts.body,
+                                        fontSize: metrics.metaSize,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  if (favorite)
+                                    const Padding(
+                                      padding: EdgeInsets.only(left: 8),
+                                      child: Icon(
+                                        AppIcons.heart,
+                                        size: 14,
+                                        color: AppColors.accentBright,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              if (status != null) ...[
+                                const SizedBox(height: 8),
+                                _StatusPill(
+                                  status: status,
+                                  episode: progress?.episode,
+                                  fontSize: metrics.statusSize,
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(
+                          AppIcons.caretRight,
+                          size: metrics.iconSize,
+                          color: _hovered
+                              ? AppColors.accentBright
+                              : AppColors.textFaint,
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Icon(
-                    AppIcons.caretRight,
-                    size: 20,
-                    color: _hovered
-                        ? AppColors.accentBright
-                        : AppColors.textFaint,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.status, this.episode});
+  const _StatusPill({
+    required this.status,
+    this.episode,
+    required this.fontSize,
+  });
 
   final CollectionStatus status;
   final int? episode;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -225,9 +247,12 @@ class _StatusPill extends StatelessWidget {
       ),
       child: Text(
         label.toLowerCase(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontFamily: AppFonts.body,
-          fontSize: 9.5,
+          fontSize: fontSize,
+          height: 1.3,
           fontWeight: FontWeight.w600,
           color: color,
         ),
@@ -243,11 +268,16 @@ class SliverAnimeListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return SliverSkeletonList(
-      count: count,
-      itemExtent: math.max(87, 66 * scale) + 26,
-      itemBuilder: (context, index) => const SkeletonRow(),
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = AnimeListMetrics(constraints.crossAxisExtent);
+        return SliverSkeletonList(
+          count: count,
+          itemExtent: metrics.extent(context),
+          spacing: metrics.spacing,
+          itemBuilder: (context, index) => const AnimeListTileSkeleton(),
+        );
+      },
     );
   }
 }

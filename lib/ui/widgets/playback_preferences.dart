@@ -6,11 +6,17 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/format.dart';
 import '../icons/app_icons.dart';
 import 'preference_card.dart';
+import 'language_preferences.dart';
 
 /// The same persisted controls in application settings and the player's sheet.
 class PlaybackPreferences extends StatefulWidget {
-  const PlaybackPreferences({super.key, required this.settings});
+  const PlaybackPreferences({
+    super.key,
+    required this.settings,
+    this.showLanguages = true,
+  });
   final PlaybackSettingsStore settings;
+  final bool showLanguages;
 
   @override
   State<PlaybackPreferences> createState() => _PlaybackPreferencesState();
@@ -176,6 +182,10 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
             ],
           ),
         ),
+        if (widget.showLanguages) ...[
+          const SizedBox(height: 12),
+          LanguagePreferences(settings: settings),
+        ],
       ],
     );
   }

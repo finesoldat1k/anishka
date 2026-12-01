@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -29,30 +31,47 @@ class DetailsSkeleton extends StatelessWidget {
         const SkeletonLine(fraction: 0.7, height: 11),
       ],
     );
-    final actions = compact
-        ? const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SkeletonBox(height: 49, borderRadius: 14),
-              SizedBox(height: 9),
-              Row(
-                children: [
-                  Expanded(child: SkeletonBox(height: 49, borderRadius: 14)),
-                  SizedBox(width: 9),
-                  Expanded(child: SkeletonBox(height: 49, borderRadius: 14)),
-                ],
-              ),
-            ],
-          )
-        : const Wrap(
+    final actionHeight = math.max(
+      49.0,
+      MediaQuery.textScalerOf(context).scale(13) * 1.55 + 24,
+    );
+    Widget action({double? width}) =>
+        SkeletonBox(width: width, height: actionHeight, borderRadius: 14);
+    final actions = LayoutBuilder(
+      builder: (context, constraints) {
+        if (!compact) {
+          return Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
-              SkeletonBox(width: 170, height: 49, borderRadius: 14),
-              SkeletonBox(width: 140, height: 49, borderRadius: 14),
-              SkeletonBox(width: 152, height: 49, borderRadius: 14),
+              action(width: 170 * scale),
+              action(width: 140 * scale),
+              action(width: 152 * scale),
             ],
           );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            action(),
+            const SizedBox(height: 9),
+            if (constraints.maxWidth >= 320 * scale)
+              Row(
+                children: [
+                  Expanded(child: action()),
+                  const SizedBox(width: 9),
+                  Expanded(child: action()),
+                ],
+              )
+            else ...[
+              action(),
+              const SizedBox(height: 9),
+              action(),
+            ],
+          ],
+        );
+      },
+    );
     final cardWidth = compact ? 138.0 : 156.0;
     final stillHeight = compact ? 118.0 : 172.0;
 
@@ -130,17 +149,18 @@ class DetailsSkeleton extends StatelessWidget {
                         const SizedBox(height: 10),
                       ],
                       const SizedBox(height: 12),
-                      const Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          SkeletonBox(width: 98, height: 26, borderRadius: 13),
-                          SkeletonBox(width: 74, height: 26, borderRadius: 13),
-                          SkeletonBox(width: 90, height: 26, borderRadius: 13),
-                        ],
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: SkeletonBox(
+                          width: 100,
+                          height: 40,
+                          borderRadius: 8,
+                        ),
                       ),
+                      const SizedBox(height: 18),
+                      SkeletonLine(fraction: 0.74, height: 12 * scale),
                       const SizedBox(height: 14),
-                      const SkeletonLine(fraction: 0.22, height: 10),
+                      SkeletonLine(fraction: 0.42, height: 12 * scale),
                       const SizedBox(height: 30),
                       const _SectionTitle(),
                       const SizedBox(height: 16),
@@ -150,7 +170,13 @@ class DetailsSkeleton extends StatelessWidget {
                         itemBuilder: (context, index) => const SkeletonBox(),
                       ),
                       const SizedBox(height: 30),
-                      const _SectionTitle(),
+                      const Row(
+                        children: [
+                          Expanded(child: _SectionTitle()),
+                          SizedBox(width: 16),
+                          SkeletonBox(width: 100, height: 42, borderRadius: 8),
+                        ],
+                      ),
                       const SizedBox(height: 16),
                       SkeletonRail(
                         itemWidth: cardWidth,
@@ -174,10 +200,33 @@ class DetailsSkeleton extends StatelessWidget {
                           ),
                           child: const AspectRatio(
                             aspectRatio: 16 / 9,
-                            child: SkeletonBox(borderRadius: 14),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                SkeletonBox(borderRadius: 14),
+                                Center(
+                                  child: SkeletonBox(
+                                    width: 56,
+                                    height: 56,
+                                    borderRadius: 28,
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 14,
+                                  right: 14,
+                                  bottom: 14,
+                                  child: SkeletonLine(
+                                    fraction: 0.7,
+                                    height: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 36),
+                      const SkeletonLine(fraction: 0.56, height: 10),
                     ],
                   ),
                 ),

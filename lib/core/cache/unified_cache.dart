@@ -326,14 +326,14 @@ class CacheKeys {
       'source:$sourceId:search:${query.toLowerCase().trim()}';
 
   static String sourceDetails(String sourceId, String externalId) =>
-      'source:$sourceId:details:$externalId';
+      'source:$sourceId:details:translations-v2:$externalId';
 
   // Unified
   static String animeWithSources(int shikimoriId) =>
       'unified:anime:$shikimoriId';
 
   static String sourcesByShikimori(int shikimoriId) =>
-      'unified:sources:$shikimoriId';
+      'unified:sources:translations-v2:$shikimoriId';
 
   // Resolved streams
   static String resolvedStream(

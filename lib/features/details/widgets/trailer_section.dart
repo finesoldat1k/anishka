@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart' show AppFonts;
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/app_image.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 
 /// Trailer section below related releases.
 class TrailerSection extends StatefulWidget {
@@ -143,7 +144,8 @@ class _TrailerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: AppInkWell(
+        label: playing ? 'приостановить трейлер' : 'смотреть трейлер',
         onTap: playing ? onPause : onPlay,
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(

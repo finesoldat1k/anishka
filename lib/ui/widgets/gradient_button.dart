@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import 'app_ink_well.dart';
 
 /// Semantic colour of an action. Grey is the resting state; the tone only
 /// becomes visible when the action is active or hovered.
@@ -204,7 +205,7 @@ class _GradientButtonState extends State<GradientButton>
             scale: _pressAnimation,
             child: Material(
               color: Colors.transparent,
-              child: InkWell(
+              child: AppInkWell(
                 onTap: widget.onTap,
                 onTapDown: _handleTapDown,
                 onTapUp: _handleTapUp,

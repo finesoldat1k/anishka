@@ -3,6 +3,7 @@ import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/storage/app_settings_store.dart';
+import 'app_ink_well.dart';
 
 export '../../core/storage/app_settings_store.dart' show AnimeViewMode;
 
@@ -62,7 +63,9 @@ class _ToggleButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: AppInkWell(
+          label: tooltip,
+          selected: selected,
           onTap: onTap,
           borderRadius: BorderRadius.circular(9),
           child: AnimatedContainer(

@@ -3,6 +3,43 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/translation.dart';
+
+enum AudioLanguagePreference {
+  auto('авто', MediaLanguage.unknown),
+  russian('русский', MediaLanguage.russian),
+  english('английский', MediaLanguage.english),
+  japanese('японский', MediaLanguage.japanese);
+
+  const AudioLanguagePreference(this.label, this.language);
+  final String label;
+  final MediaLanguage language;
+
+  static AudioLanguagePreference fromStorage(Object? value) =>
+      values.firstWhere((item) => item.name == value, orElse: () => auto);
+
+  static AudioLanguagePreference forLanguage(MediaLanguage language) =>
+      values.firstWhere((item) => item.language == language);
+}
+
+enum SubtitlePreference {
+  auto('авто', MediaLanguage.unknown),
+  off('выключены', MediaLanguage.unknown),
+  russian('русский', MediaLanguage.russian),
+  english('английский', MediaLanguage.english),
+  japanese('японский', MediaLanguage.japanese);
+
+  const SubtitlePreference(this.label, this.language);
+  final String label;
+  final MediaLanguage language;
+
+  static SubtitlePreference fromStorage(Object? value) =>
+      values.firstWhere((item) => item.name == value, orElse: () => auto);
+
+  static SubtitlePreference forLanguage(MediaLanguage language) =>
+      values.firstWhere((item) => item.language == language);
+}
+
 /// How libmpv should decode video.
 ///
 /// `auto` lets mpv pick a hardware decoder, `safe` only enables hardware
@@ -120,6 +157,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
   static const _qualityKey = 'anishka.playback.quality.v1';
   static const _volumeKey = 'anishka.playback.volume.v1';
   static const _skipKey = 'anishka.playback.skip.seconds.v1';
+  static const _audioLanguageKey = 'anishka.playback.audio.language.v1';
+  static const _subtitleKey = 'anishka.playback.subtitles.v1';
 
   final SharedPreferences _prefs;
 
@@ -128,6 +167,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
   VideoQualityPreference _quality = VideoQualityPreference.auto;
   double _volume = 100;
   int _skipSeconds = 90;
+  AudioLanguagePreference _audioLanguage = AudioLanguagePreference.auto;
+  SubtitlePreference _subtitles = SubtitlePreference.auto;
 
   VideoDecoderPreset get decoder => _decoder;
   VideoBufferPreset get buffer => _buffer;
@@ -135,6 +176,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
   double get volume => _volume;
   int get skipSeconds => _skipSeconds;
   Duration get skipDuration => Duration(seconds: _skipSeconds);
+  AudioLanguagePreference get audioLanguage => _audioLanguage;
+  SubtitlePreference get subtitles => _subtitles;
 
   int get bufferBytes => _buffer.bytes;
   int get cacheSeconds => _buffer.cacheSeconds;
@@ -142,6 +185,10 @@ class PlaybackSettingsStore extends ChangeNotifier {
   String get hwdec => _decoder.hwdec;
 
   void _load() {
+    _audioLanguage = AudioLanguagePreference.fromStorage(
+      _prefs.get(_audioLanguageKey),
+    );
+    _subtitles = SubtitlePreference.fromStorage(_prefs.get(_subtitleKey));
     _decoder = VideoDecoderPreset.fromStorage(_prefs.getString(_decoderKey));
     _buffer = VideoBufferPreset.fromStorage(_prefs.getString(_bufferKey));
     _quality = VideoQualityPreference.fromStorage(
@@ -193,6 +240,36 @@ class PlaybackSettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAudioLanguage(AudioLanguagePreference value) {
+    if (_audioLanguage == value) return;
+    _audioLanguage = value;
+    unawaited(_prefs.setString(_audioLanguageKey, value.name));
+    notifyListeners();
+  }
+
+  void setSubtitles(SubtitlePreference value) {
+    if (_subtitles == value) return;
+    _subtitles = value;
+    unawaited(_prefs.setString(_subtitleKey, value.name));
+    notifyListeners();
+  }
+
+  /// Prefer matching translations without hiding alternatives when unavailable.
+  int translationPriority(TranslationInfo translation) {
+    final audio =
+        _audioLanguage == AudioLanguagePreference.auto ||
+            _audioLanguage.language == translation.audioLanguage
+        ? 0
+        : 10;
+    final subtitles = switch (_subtitles) {
+      SubtitlePreference.auto => 0,
+      SubtitlePreference.off =>
+        translation.kind == TranslationKind.subtitles ? 1 : 0,
+      _ => translation.subtitleLanguage == _subtitles.language ? 0 : 1,
+    };
+    return audio + subtitles;
+  }
+
   /// Pick the preferred quality from the options offered by an episode.
   ///
   /// `auto` keeps the source order (highest first). An explicit preference
@@ -220,11 +297,15 @@ class PlaybackSettingsStore extends ChangeNotifier {
     _quality = VideoQualityPreference.auto;
     _volume = 100;
     _skipSeconds = 90;
+    _audioLanguage = AudioLanguagePreference.auto;
+    _subtitles = SubtitlePreference.auto;
     unawaited(_prefs.remove(_decoderKey));
     unawaited(_prefs.remove(_bufferKey));
     unawaited(_prefs.remove(_qualityKey));
     unawaited(_prefs.remove(_volumeKey));
     unawaited(_prefs.remove(_skipKey));
+    unawaited(_prefs.remove(_audioLanguageKey));
+    unawaited(_prefs.remove(_subtitleKey));
     notifyListeners();
   }
 }

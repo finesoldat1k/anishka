@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../icons/app_icons.dart';
+import 'app_ink_well.dart';
 
 /// A whole card is a single accessible choice, including its description.
 class SelectionCard extends StatelessWidget {
@@ -58,7 +59,8 @@ class SelectionCard extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: AppInkWell(
+          borderRadius: BorderRadius.circular(16),
           onTap: enabled ? onTap : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 60),

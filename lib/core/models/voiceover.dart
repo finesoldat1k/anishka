@@ -1,5 +1,6 @@
 // Common interface for voiceover/dub information across all sources.
 import 'anime_release.dart';
+import 'translation.dart';
 
 /// Base interface for voiceover/dub information.
 abstract class VoiceoverInfo {
@@ -23,6 +24,8 @@ abstract class VoiceoverInfo {
 
   /// Number of episodes available for this voiceover, when known.
   int get episodeCount => 0;
+
+  TranslationInfo get translation;
 }
 
 /// AniLibria voiceover: one studio track for a release, with the cast names
@@ -68,6 +71,9 @@ class AniLibriaVoiceover implements VoiceoverInfo {
   @override
   int get episodeCount => episodes;
 
+  @override
+  TranslationInfo get translation => const TranslationInfo();
+
   /// Access to original ReleaseMember for AniLibria-specific data.
   ReleaseMember? get releaseMember => members.isEmpty ? null : members.first;
 }
@@ -82,6 +88,7 @@ class GenericVoiceover implements VoiceoverInfo {
     this.logoUrl,
     this.participants = const [],
     this.episodeCount = 0,
+    this.translation = const TranslationInfo(),
   });
 
   @override
@@ -104,6 +111,9 @@ class GenericVoiceover implements VoiceoverInfo {
 
   @override
   final int episodeCount;
+
+  @override
+  final TranslationInfo translation;
 }
 
 /// Legacy compatibility: AnimeVoiceover used by the in-player quick picker.
@@ -120,6 +130,7 @@ class AnimeVoiceover implements VoiceoverInfo {
     this.logoUrl,
     this.participants = const [],
     this.episodeCount = 0,
+    this.translation = const TranslationInfo(),
   });
 
   @override
@@ -142,6 +153,9 @@ class AnimeVoiceover implements VoiceoverInfo {
 
   @override
   final int episodeCount;
+
+  @override
+  final TranslationInfo translation;
 
   String get displayName => title;
 

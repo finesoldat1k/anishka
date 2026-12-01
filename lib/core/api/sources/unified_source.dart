@@ -1,6 +1,7 @@
 // Unified source model that all video source providers map to.
 // This is the single type used throughout the app for video sources.
 import '../json_utils.dart';
+import '../../models/translation.dart';
 
 class UnifiedSource {
   const UnifiedSource({
@@ -13,7 +14,14 @@ class UnifiedSource {
     this.episodes = const [],
     this.hasDirectStreams = false,
     this.requiresResolution = false,
-  });
+    TranslationInfo? translation,
+    // Preserve the public parameter while inferring metadata for old caches.
+    // ignore: prefer_initializing_formals
+  }) : _translation = translation;
+
+  final TranslationInfo? _translation;
+  TranslationInfo get translation =>
+      _translation ?? TranslationInfo.fromProvider(title: title);
 
   /// Unique source identifier
   final String id;
@@ -53,6 +61,7 @@ class UnifiedSource {
     List<UnifiedEpisode>? episodes,
     bool? hasDirectStreams,
     bool? requiresResolution,
+    TranslationInfo? translation,
   }) {
     return UnifiedSource(
       id: id ?? this.id,
@@ -64,6 +73,7 @@ class UnifiedSource {
       episodes: episodes ?? this.episodes,
       hasDirectStreams: hasDirectStreams ?? this.hasDirectStreams,
       requiresResolution: requiresResolution ?? this.requiresResolution,
+      translation: translation ?? this.translation,
     );
   }
 
@@ -79,6 +89,7 @@ class UnifiedSource {
     'episodes': episodes.map((e) => e.toJson()).toList(),
     'hasDirectStreams': hasDirectStreams,
     'requiresResolution': requiresResolution,
+    'translation': translation.toJson(),
   };
 
   factory UnifiedSource.fromJson(Map<String, dynamic> json) {
@@ -95,6 +106,9 @@ class UnifiedSource {
       episodes: episodes,
       hasDirectStreams: asBool(json['hasDirectStreams']),
       requiresResolution: asBool(json['requiresResolution']),
+      translation: json['translation'] is Map
+          ? TranslationInfo.fromJson(asMap(json['translation']))
+          : null,
     );
   }
 }
@@ -118,6 +132,7 @@ class UnifiedEpisode {
     this.resolverSource,
     this.resolverId,
     this.streamHeaders = const {},
+    this.subtitles = const [],
   });
 
   /// Unique episode identifier
@@ -156,6 +171,7 @@ class UnifiedEpisode {
 
   /// Headers required by direct CDN URLs (Referer/Origin/User-Agent).
   final Map<String, String> streamHeaders;
+  final List<SubtitleSource> subtitles;
 
   /// Get best available stream URL for quality
   String? hlsForQuality(String quality) {
@@ -197,6 +213,7 @@ class UnifiedEpisode {
     String? resolverSource,
     String? resolverId,
     Map<String, String>? streamHeaders,
+    List<SubtitleSource>? subtitles,
   }) {
     return UnifiedEpisode(
       id: id ?? this.id,
@@ -216,6 +233,7 @@ class UnifiedEpisode {
       resolverSource: resolverSource ?? this.resolverSource,
       resolverId: resolverId ?? this.resolverId,
       streamHeaders: streamHeaders ?? this.streamHeaders,
+      subtitles: subtitles ?? this.subtitles,
     );
   }
 
@@ -239,6 +257,8 @@ class UnifiedEpisode {
     if (resolverSource != null) 'resolverSource': resolverSource,
     if (resolverId != null) 'resolverId': resolverId,
     if (streamHeaders.isNotEmpty) 'streamHeaders': streamHeaders,
+    if (subtitles.isNotEmpty)
+      'subtitles': subtitles.map((track) => track.toJson()).toList(),
   };
 
   factory UnifiedEpisode.fromJson(Map<String, dynamic> json) {
@@ -260,6 +280,7 @@ class UnifiedEpisode {
       resolverSource: asString(json['resolverSource']),
       resolverId: asString(json['resolverId']),
       streamHeaders: asStringMap(json['streamHeaders']),
+      subtitles: SubtitleSource.listFromJson(json['subtitles']),
     );
   }
 }

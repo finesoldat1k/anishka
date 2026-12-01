@@ -6,6 +6,7 @@
 // silently failing with a 403.
 
 import '../json_utils.dart';
+import '../../models/translation.dart';
 
 /// Container/transport kind of a resolved stream.
 enum StreamKind {
@@ -49,6 +50,7 @@ class ResolvedStream {
     this.kind = StreamKind.auto,
     this.quality,
     this.variants = const {},
+    this.subtitles = const [],
   });
 
   /// Absolute, directly playable URL.
@@ -69,6 +71,7 @@ class ResolvedStream {
   /// only one URL is needed for playback. Keeping the rest lets the player
   /// show the real quality menu and switch without another network request.
   final Map<String, ResolvedStream> variants;
+  final List<SubtitleSource> subtitles;
 
   bool get isPlayable {
     final uri = Uri.tryParse(url.trim());
@@ -104,6 +107,7 @@ class ResolvedStream {
     StreamKind? kind,
     String? quality,
     Map<String, ResolvedStream>? variants,
+    List<SubtitleSource>? subtitles,
   }) {
     return ResolvedStream(
       url: url ?? this.url,
@@ -111,6 +115,7 @@ class ResolvedStream {
       kind: kind ?? this.kind,
       quality: quality ?? this.quality,
       variants: variants ?? this.variants,
+      subtitles: subtitles ?? this.subtitles,
     );
   }
 
@@ -119,6 +124,8 @@ class ResolvedStream {
     if (headers.isNotEmpty) 'headers': headers,
     'kind': kind.wireName,
     if (quality != null) 'quality': quality,
+    if (subtitles.isNotEmpty)
+      'subtitles': subtitles.map((track) => track.toJson()).toList(),
     if (variants.isNotEmpty)
       'variants': variants.map(
         (key, value) =>
@@ -140,6 +147,7 @@ class ResolvedStream {
       headers: asStringMap(json['headers']),
       kind: StreamKind.fromWire(asString(json['kind'])),
       quality: asString(json['quality']),
+      subtitles: SubtitleSource.listFromJson(json['subtitles']),
       variants: includeVariants && rawVariants is Map
           ? {
               for (final entry in rawVariants.entries)

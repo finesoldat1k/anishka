@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart' show AppFonts;
 import '../../../core/utils/format.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/anime_card.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 import '../../../ui/widgets/skeleton.dart';
 
 /// Related releases rail.
@@ -126,32 +127,43 @@ class RelatedReleases extends StatelessWidget {
               ),
             ),
             if (hasItems)
-              GestureDetector(
-                onTap: onViewAll,
-                behavior: HitTestBehavior.opaque,
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12, bottom: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'смотреть все',
-                          style: TextStyle(
-                            fontFamily: AppFonts.body,
-                            fontWeight: FontWeight.w500,
-                            fontSize: compact ? 11.5 : 12,
-                            color: AppColors.textSoft,
-                          ),
+              Flexible(
+                child: Material(
+                  color: Colors.transparent,
+                  child: AppInkWell(
+                    onTap: onViewAll,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
                         ),
-                        const SizedBox(width: 5),
-                        const Icon(
-                          AppIcons.arrowRight,
-                          size: 13,
-                          color: AppColors.textMuted,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'смотреть все',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppFonts.body,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: compact ? 11.5 : 12,
+                                  color: AppColors.textSoft,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const Icon(
+                              AppIcons.arrowRight,
+                              size: 13,
+                              color: AppColors.textMuted,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

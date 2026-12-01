@@ -6,7 +6,7 @@ enum HomeTab {
   favorites('избранное', AppIcons.heart),
   watching('смотрю', AppIcons.eye),
   planned('в планах', AppIcons.bookmarkSimple),
-  completed('просмотренно', AppIcons.checkCircle);
+  completed('просмотрено', AppIcons.checkCircle);
 
   const HomeTab(this.label, this.icon);
 

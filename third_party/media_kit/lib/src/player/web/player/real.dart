@@ -49,6 +49,12 @@ class WebPlayer extends PlatformPlayer {
       id = int.parse(idProperty.toString());
     }
     element = web.HTMLVideoElement();
+    element.onLoadedMetadata.listen((_) => _refreshWebTracks());
+    element.textTracks.addEventListener(
+        'addtrack',
+        ((web.Event _) {
+          _refreshWebTracks();
+        }).toJS);
 
     lock.synchronized(() async {
       element
@@ -1300,6 +1306,23 @@ class WebPlayer extends PlatformPlayer {
         if (!trackController.isClosed) {
           trackController.add(state.track);
         }
+      } else if (track.id == 'auto' ||
+          track.id == 'no' ||
+          track.id.startsWith('hls:audio:')) {
+        element.muted = track.id == 'no';
+        if (track.id.startsWith('hls:audio:')) {
+          final index = int.tryParse(track.id.substring('hls:audio:'.length));
+          final hls = _hls;
+          if (hls == null ||
+              index == null ||
+              index < 0 ||
+              index >= hls.audioTracks.toDart.length) {
+            throw ArgumentError('Audio track is no longer available');
+          }
+          hls.audioTrack = index;
+        }
+        state = state.copyWith(track: state.track.copyWith(audio: track));
+        if (!trackController.isClosed) trackController.add(state.track);
       } else {
         throw UnsupportedError(
           '[Player.setAudioTrack] is only supported with [AudioTrack.uri] on web',
@@ -1332,95 +1355,69 @@ class WebPlayer extends PlatformPlayer {
         subtitleController.add(state.subtitle);
       }
 
-      if (['no', 'auto'].contains(track.id)) {
-        // No action needed for these tracks.
+      _clearExternalSubtitle();
+      for (var i = 0; i < element.textTracks.length; i++) {
+        element.textTracks[i].mode = 'disabled';
+      }
+      final hls = _hls;
+      if (hls != null) {
+        hls.subtitleDisplay = false;
+        hls.subtitleTrack = -1;
+      }
+      if (track.id == 'auto') {
+        final available = state.tracks.subtitle
+            .where((item) => item.id != 'auto' && item.id != 'no');
+        track = available.isEmpty ? SubtitleTrack.no() : available.first;
+      }
+      if (track.id == 'no') {
+        // Disabling must remove the old track and update the selected state.
+      } else if (track.id.startsWith('hls:subtitle:')) {
+        final index = int.tryParse(track.id.substring('hls:subtitle:'.length));
+        if (hls == null ||
+            index == null ||
+            index < 0 ||
+            index >= hls.subtitleTracks.toDart.length) {
+          throw ArgumentError('Subtitle track is no longer available');
+        }
+        hls.subtitleTrack = index;
+        hls.subtitleDisplay = true;
+      } else if (track.id.startsWith('text:')) {
+        final index = int.tryParse(track.id.substring(5));
+        if (index == null || index < 0 || index >= element.textTracks.length) {
+          throw ArgumentError('Subtitle track is no longer available');
+        }
+        element.textTracks[index].mode = 'showing';
       } else if (track.uri || track.data) {
         final String uri;
         if (track.uri) {
           uri = track.id;
         } else if (track.data) {
-          var array = JSArray();
-          final blobParts = [track.id];
-          for (var i = 0; i < blobParts.length; i++) {
-            array.add(blobParts[i].toJS);
-          }
-          // Create object URL from subtitle data using modern web API.
-          final blob = web.Blob(array as JSArray<web.BlobPart>);
+          final blob = web.Blob(<web.BlobPart>[track.id.toJS].toJS,
+              web.BlobPropertyBag(type: 'text/vtt'));
           final src = web.URL.createObjectURL(blob);
 
-          // Revoke the object URL upon disposal.
-          release.add(() async {
-            web.URL.revokeObjectURL(src);
-          });
+          _subtitleObjectUrl = src;
           uri = src;
         } else {
           return;
         }
 
         final child = web.HTMLTrackElement();
+        _externalSubtitle = child;
         child.src = uri;
         child.kind = 'subtitles';
         child.label = track.title ?? "";
         child.srclang = track.language ?? "";
+        child.default_ = true;
         element.appendChild(child);
-
-        state = state.copyWith(track: state.track.copyWith(subtitle: track));
-        if (!trackController.isClosed) {
-          trackController.add(state.track);
-        }
-
-        // To match NativePlayer behavior.
-        state = state.copyWith(subtitle: ['', '']);
-        if (!subtitleController.isClosed) {
-          subtitleController.add(['', '']);
-        }
-
-        final tracks = element.textTracks;
-        if (tracks.length > 0) {
-          final firstTrack = tracks[0];
-          firstTrack.mode = 'hidden';
-
-          // Use modern event listener for cue changes.
-          firstTrack.oncuechange = (event) {
-            try {
-              // UNTESTED! I have no idea if this works. ~Eric Apostal
-              // it's pretty sketchy, so it has a very good chance of not working.
-              final activeCues = firstTrack.activeCues;
-              if (activeCues != null) {
-                final data = List<String>.from(
-                  (activeCues.dartify as dynamic).map((cue) {
-                    final text = (cue as dynamic).text as String;
-                    return text
-                        .replaceAll(RegExp('<[^>]*>'), ' ')
-                        .replaceAll(RegExp('\\s+'), ' ')
-                        .trim();
-                  }),
-                );
-
-                final subtitle = ['', ''];
-                if (data.length == 1) {
-                  subtitle[0] = data[0];
-                } else if (data.length >= 2) {
-                  subtitle[0] = data[0];
-                  subtitle[1] = data.skip(1).join('\n');
-                }
-
-                state = state.copyWith(subtitle: subtitle);
-                if (!subtitleController.isClosed) {
-                  subtitleController.add(subtitle);
-                }
-              }
-            } catch (exception, stacktrace) {
-              print(exception);
-              print(stacktrace);
-            }
-          } as dynamic;
-        }
+        child.track.mode = 'showing';
       } else {
         throw UnsupportedError(
           '[Player.setSubtitleTrack] is only supported with [SubtitleTrack.uri] & [SubtitleTrack.data] on web',
         );
       }
+      state = state.copyWith(track: state.track.copyWith(subtitle: track));
+      if (!trackController.isClosed) trackController.add(state.track);
     }
 
     if (synchronized) {
@@ -1491,8 +1488,61 @@ class WebPlayer extends PlatformPlayer {
   }
 
   Hls? _hls;
+  web.HTMLTrackElement? _externalSubtitle;
+  String? _subtitleObjectUrl;
+
+  void _clearExternalSubtitle() {
+    final child = _externalSubtitle;
+    if (child != null) {
+      child.track.mode = 'disabled';
+      child.remove();
+      _externalSubtitle = null;
+    }
+    final url = _subtitleObjectUrl;
+    if (url != null) web.URL.revokeObjectURL(url);
+    _subtitleObjectUrl = null;
+  }
+
+  void _refreshWebTracks() {
+    if (disposed) return;
+    final hls = _hls;
+    String? text(JSObject track, String name) {
+      final value = track.getProperty<JSAny?>(name.toJS);
+      return value.isUndefinedOrNull ? null : value.toString();
+    }
+
+    final audio = <AudioTrack>[AudioTrack.auto(), AudioTrack.no()];
+    final subtitles = <SubtitleTrack>[SubtitleTrack.auto(), SubtitleTrack.no()];
+    if (hls != null) {
+      final tracks = hls.audioTracks.toDart;
+      for (var i = 0; i < tracks.length; i++) {
+        audio.add(AudioTrack(
+            'hls:audio:$i', text(tracks[i], 'name'), text(tracks[i], 'lang')));
+      }
+      final captions = hls.subtitleTracks.toDart;
+      for (var i = 0; i < captions.length; i++) {
+        subtitles.add(SubtitleTrack('hls:subtitle:$i',
+            text(captions[i], 'name'), text(captions[i], 'lang')));
+      }
+    }
+    if (subtitles.length == 2) {
+      for (var i = 0; i < element.textTracks.length; i++) {
+        final track = element.textTracks[i];
+        if (track == _externalSubtitle?.track ||
+            !['subtitles', 'captions'].contains(track.kind)) {
+          continue;
+        }
+        subtitles.add(SubtitleTrack('text:$i', track.label, track.language));
+      }
+    }
+    final tracks = Tracks(audio: audio, subtitle: subtitles);
+    if (state.tracks == tracks) return;
+    state = state.copyWith(tracks: tracks);
+    if (!tracksController.isClosed) tracksController.add(tracks);
+  }
 
   void _destroyHls() {
+    _clearExternalSubtitle();
     _hls?.destroy();
     _hls = null;
   }
@@ -1517,6 +1567,13 @@ class WebPlayer extends PlatformPlayer {
                 : null,
           ),
         );
+
+        final refresh = ((JSAny? _, JSAny? __) {
+          if (!disposed && identical(_hls, hls)) _refreshWebTracks();
+        }).toJS;
+        hls.on('hlsManifestParsed', refresh);
+        hls.on('hlsAudioTracksUpdated', refresh);
+        hls.on('hlsSubtitleTracksUpdated', refresh);
 
         hls.loadSource(media.uri);
         hls.attachMedia(element);

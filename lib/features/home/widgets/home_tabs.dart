@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../home_tab.dart';
+import '../../../ui/widgets/app_ink_well.dart';
 
 /// Responsive tab bar: equal-width segments on desktop, scrollable pills on
 /// mobile. The selected tab is kept in view automatically.
@@ -138,7 +139,8 @@ class _TabButtonState extends State<_TabButton> {
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: AppInkWell(
+          selected: selected,
           onTap: widget.onTap,
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(

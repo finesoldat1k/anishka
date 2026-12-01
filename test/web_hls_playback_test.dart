@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit/src/player/web/player/real.dart' as backend;
 import 'package:media_kit/src/player/web/utils/hls.dart';
+import 'package:web/web.dart' as web;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,9 +79,16 @@ globalThis.Hls = class {
   constructor(options) {
     this.options = options;
     this.destroyed = false;
+    this.audioTracks = [];
+    this.subtitleTracks = [];
+    this.audioTrack = -1;
+    this.subtitleTrack = -1;
+    this.handlers = {};
     globalThis.__anishkaHlsInstances.push(this);
   }
   loadSource(url) { this.url = url; }
+  on(event, handler) { this.handlers[event] = handler; }
+  emit(event) { this.handlers[event]?.(event, {}); }
   attachMedia(element) { this.element = element; }
   destroy() { this.destroyed = true; this.element = null; }
 };
@@ -142,6 +150,72 @@ globalThis.Hls = class {
       expect(third.getProperty<JSBoolean>('destroyed'.toJS).toDart, isTrue);
     },
   );
+
+  test('web exposes HLS languages and switches audio and subtitles', () async {
+    final player = backend.WebPlayer(
+      configuration: const PlayerConfiguration(),
+    );
+    addTearDown(player.dispose);
+    await player.open(Media('https://cdn.example/languages.m3u8'), play: false);
+    final hls = _instances.toDart.last;
+    hls.setProperty(
+      'audioTracks'.toJS,
+      [
+        {'name': 'Original', 'lang': 'ja'},
+        {'name': 'English dub', 'lang': 'en'},
+      ].jsify(),
+    );
+    hls.setProperty(
+      'subtitleTracks'.toJS,
+      [
+        {'name': 'Русские', 'lang': 'ru'},
+        {'name': 'English', 'lang': 'en'},
+      ].jsify(),
+    );
+    hls.callMethod<JSAny?>('emit'.toJS, 'hlsManifestParsed'.toJS);
+    expect(
+      player.state.tracks.audio.map((track) => track.language),
+      containsAll(['ja', 'en']),
+    );
+    expect(
+      player.state.tracks.subtitle.map((track) => track.language),
+      containsAll(['ru', 'en']),
+    );
+    await player.setAudioTrack(player.state.tracks.audio.last);
+    expect(hls.getProperty<JSNumber>('audioTrack'.toJS).toDartInt, 1);
+    await player.setSubtitleTrack(player.state.tracks.subtitle.last);
+    expect(hls.getProperty<JSNumber>('subtitleTrack'.toJS).toDartInt, 1);
+    expect(hls.getProperty<JSBoolean>('subtitleDisplay'.toJS).toDart, isTrue);
+    await player.setSubtitleTrack(SubtitleTrack.no());
+    expect(hls.getProperty<JSNumber>('subtitleTrack'.toJS).toDartInt, -1);
+    expect(hls.getProperty<JSBoolean>('subtitleDisplay'.toJS).toDart, isFalse);
+    expect(player.state.track.subtitle.id, 'no');
+  });
+
+  test('external web subtitles are replaced and actually disabled', () async {
+    final player = backend.WebPlayer(
+      configuration: const PlayerConfiguration(),
+    );
+    addTearDown(player.dispose);
+    await player.open(Media('https://cdn.example/episode.mp4'), play: false);
+    web.document.body!.append(player.element);
+    const captions = 'WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nhello\n';
+    await player.setSubtitleTrack(
+      SubtitleTrack.data(captions, title: 'English', language: 'en'),
+    );
+    final first =
+        player.element.querySelector('track')! as web.HTMLTrackElement;
+    expect(first.track.mode, 'showing');
+    expect(player.element.querySelectorAll('track').length, 1);
+    await player.setSubtitleTrack(
+      SubtitleTrack.data(captions, title: 'Русские', language: 'ru'),
+    );
+    expect(player.element.querySelectorAll('track').length, 1);
+    expect(first.isConnected, isFalse);
+    await player.setSubtitleTrack(SubtitleTrack.no());
+    expect(player.element.querySelectorAll('track').length, 0);
+    expect(player.state.track.subtitle.id, 'no');
+  });
 
   testWidgets(
     'player shows loading and automatically resumes after a stream error',

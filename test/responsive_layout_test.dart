@@ -35,6 +35,7 @@ import 'package:anishka/ui/widgets/episode_card.dart';
 import 'package:anishka/ui/widgets/selection_card.dart';
 import 'package:anishka/features/player/player_controls.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -524,6 +525,23 @@ void main() {
       await tester.tap(buffer);
       await tester.pump();
       expect(fixture.playback.buffer, VideoBufferPreset.increased);
+      final previousErrorHandler = FlutterError.onError!;
+      FlutterError.onError = (details) {
+        FlutterError.dumpErrorToConsole(details, forceReport: true);
+        previousErrorHandler(details);
+      };
+      addTearDown(() => FlutterError.onError = previousErrorHandler);
+      final languages = find.text('аудио и субтитры');
+      await tester.ensureVisible(languages);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(languages);
+      await tester.pump(const Duration(milliseconds: 350));
+      final japanese = find.byKey(const ValueKey('preferred-audio-japanese'));
+      await tester.ensureVisible(japanese);
+      await tester.pump();
+      await tester.tap(japanese);
+      await tester.pump();
+      expect(fixture.playback.audioLanguage, AudioLanguagePreference.japanese);
       await tester.tap(find.byTooltip('закрыть'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -545,7 +563,24 @@ void main() {
       );
       expect(restored.volume, rememberedVolume);
       expect(restored.skipSeconds, 123);
+      expect(restored.audioLanguage, AudioLanguagePreference.japanese);
       restored.dispose();
+      // Space activates the focused control rather than the player's shortcut.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      final muteIcon = find
+          .descendant(
+            of: find.byTooltip('выключить звук'),
+            matching: find.byType(Icon),
+          )
+          .first;
+      Focus.of(tester.element(muteIcon)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(fixture.playback.volume, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(fixture.playback.volume, rememberedVolume);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

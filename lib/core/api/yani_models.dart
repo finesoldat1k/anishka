@@ -1,4 +1,5 @@
 // Shared Yani models used by both metadata and source providers.
+import '../models/translation.dart';
 
 class YaniBundle {
   const YaniBundle({
@@ -119,7 +120,14 @@ class YaniVideo {
     this.openingStop,
     this.endingStart,
     this.endingStop,
-  });
+    TranslationInfo? translation,
+    // Directly constructed videos can infer metadata from their dubbing label.
+    // ignore: prefer_initializing_formals
+  }) : _translation = translation;
+
+  final TranslationInfo? _translation;
+  TranslationInfo get translation =>
+      _translation ?? TranslationInfo.fromProvider(title: dubbing);
 
   final int ordinal;
   final String iframeUrl;
@@ -145,6 +153,12 @@ class YaniVideo {
       iframeUrl: _normalizeUrl(json['iframe_url']) ?? '',
       player: (map['player'] as String? ?? '').trim(),
       dubbing: (map['dubbing'] as String? ?? '').trim(),
+      translation: TranslationInfo.fromProvider(
+        title: (map['dubbing'] as String? ?? '').trim(),
+        type: map['translation_type'],
+        audioLanguage: map['audio_language'],
+        subtitleLanguage: map['subtitle_language'],
+      ),
       durationSeconds: _asInt(json['duration']),
       openingStart: _asInt(openingMap['time']),
       openingStop: _skipStop(openingMap),

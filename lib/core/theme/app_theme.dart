@@ -30,6 +30,7 @@ ThemeData buildAppTheme() {
     scaffoldBackgroundColor: Colors.transparent,
     canvasColor: AppColors.surface,
     splashFactory: InkRipple.splashFactory,
+    focusColor: AppColors.accentBright.withValues(alpha: 0.24),
   );
 
   const display = TextStyle(
