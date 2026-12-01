@@ -22,6 +22,7 @@ class PlayerSurfaceGestures extends StatefulWidget {
     super.key,
     required this.mobile,
     required this.controlsVisible,
+    required this.onSurfaceTap,
     required this.onReveal,
     required this.onTogglePlay,
     required this.onDoubleTap,
@@ -33,6 +34,7 @@ class PlayerSurfaceGestures extends StatefulWidget {
 
   final bool mobile;
   final bool controlsVisible;
+  final bool Function() onSurfaceTap;
   final VoidCallback onReveal;
   final VoidCallback onTogglePlay;
   final ValueChanged<Offset> onDoubleTap;
@@ -47,10 +49,11 @@ class PlayerSurfaceGestures extends StatefulWidget {
 
 class _PlayerSurfaceGesturesState extends State<PlayerSurfaceGestures> {
   bool _revealOnly = false;
+  bool _surfaceTapConsumed = false;
   Offset _doubleTapPosition = Offset.zero;
 
   void _togglePlay() {
-    if (!_revealOnly) widget.onTogglePlay();
+    if (!_revealOnly && !_surfaceTapConsumed) widget.onTogglePlay();
   }
 
   Widget _tapZone({required String name, double? seekOffset}) {
@@ -78,6 +81,7 @@ class _PlayerSurfaceGesturesState extends State<PlayerSurfaceGestures> {
     builder: (context, constraints) => Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
+        _surfaceTapConsumed = widget.onSurfaceTap();
         // Capture visibility before revealing: rebuilding on pointer down
         // must not turn this same touch into a pause on pointer up.
         _revealOnly =

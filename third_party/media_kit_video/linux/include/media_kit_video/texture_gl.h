@@ -22,6 +22,12 @@ G_DECLARE_FINAL_TYPE(TextureGL, texture_gl, TEXTURE_GL, TEXTURE_GL, FlTextureGL)
 
 TextureGL* texture_gl_new(VideoOutput* video_output);
 
+// Serializes teardown with populate, including restoring Flutter's context.
+void texture_gl_lock(TextureGL* self);
+void texture_gl_unlock(TextureGL* self);
+// Called with the lock held and mpv's EGL context current.
+void texture_gl_release(TextureGL* self);
+
 /**
  * @brief Populates texture with video frame.
  */

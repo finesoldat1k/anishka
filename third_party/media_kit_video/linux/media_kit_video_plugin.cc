@@ -71,7 +71,8 @@ static void media_kit_video_plugin_handle_method_call(
     data->handle = handle_value;
     video_output_manager_create(
         self->video_output_manager, handle_value, configuration_value,
-        [](gint64 id, gint64 width, gint64 height, gpointer context) {
+        [](gint64 id, gint64 width, gint64 height, gboolean ready,
+           gpointer context) {
           auto data = (VideoOutputTextureUpdateCallbackData*)context;
           FlMethodChannel* channel = data->channel;
           gint64 handle = data->handle;
@@ -84,6 +85,7 @@ static void media_kit_video_plugin_handle_method_call(
           fl_value_set_string_take(result, "handle", fl_value_new_int(handle));
           fl_value_set_string_take(result, "id", fl_value_new_int(id));
           fl_value_set_string_take(result, "rect", rect);
+          fl_value_set_string_take(result, "ready", fl_value_new_bool(ready));
           
           typedef struct {
             FlMethodChannel* channel;

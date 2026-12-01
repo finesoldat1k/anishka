@@ -67,6 +67,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     with WidgetsBindingObserver {
   static const _hideDelay = Duration(seconds: 3);
   static const _seekStep = Duration(seconds: 10);
+  static const _seekCoalesceDelay = Duration(milliseconds: 450);
 
   late final UnifiedRepository _repository;
   late final LibraryStore _library;
@@ -89,6 +90,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _shouldPlay = true;
   bool _openingStream = false;
   bool _backgrounded = false;
+  bool _leaving = false;
 
   bool _playing = false;
   bool _buffering = true;
@@ -126,6 +128,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _dragPosition = ValueNotifier<Duration?>(null);
   final _seekFeedback = ValueNotifier<_SeekFeedbackData?>(null);
   Timer? _seekFeedbackTimer;
+  Timer? _seekCommitTimer;
+  Duration? _pendingSeekBase;
+  Duration? _pendingSeekTarget;
   Duration? _seekGestureStart;
   double _seekGestureSeconds = 0;
 
@@ -161,7 +166,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// Whether the completion of an async playback step still belongs to the
   /// latest request.
-  bool _isCurrentPlayback(int token) => mounted && token == _playbackToken;
+  bool _isCurrentPlayback(int token) =>
+      mounted && !_leaving && token == _playbackToken;
 
   /// Whether this platform can render the provider player in-app.
   bool _canEmbed(AnimeEpisode episode) =>
@@ -214,7 +220,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       onRetry: () =>
           _episode == null ? _bootstrap(refresh: true) : _retryPlayback(),
       onChanged: () {
-        if (mounted) setState(() => _controlsVisible = true);
+        if (mounted && !_leaving) setState(() => _controlsVisible = true);
       },
     );
     if (_isMobile) {
@@ -230,13 +236,16 @@ class _PlayerScreenState extends State<PlayerScreen>
       _immersive = true;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
+      if (!mounted || _leaving) return;
+      _focusNode.requestFocus();
+      // Bootstrap can update the shared library, after route widgets have built.
+      unawaited(_bootstrap());
     });
-    unawaited(_bootstrap());
   }
 
   @override
   void dispose() {
+    _leaving = true;
     _playbackSettings.removeListener(_syncPlaybackPreferences);
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_onPlayerFocusChanged);
@@ -244,6 +253,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _recovery.dispose();
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
+    _seekCommitTimer?.cancel();
     _preview?.dispose();
     _tracks?.dispose();
     _focusNode.dispose();
@@ -366,9 +376,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         return;
       }
 
-      final voice = voiceoverById(
-        release,
-        widget.voiceId ?? _library.voiceFor(release.id),
+      final voice = AniLibriaVoiceover(
+        releaseId: release.id,
+        members: release.members,
+        episodes: release.episodes.length,
       );
       final qualities = _qualityOptions(episode);
       final quality = _playbackSettings.preferredQuality(qualities);
@@ -569,6 +580,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     bool retry = false,
   }) async {
     final token = ++_playbackToken;
+    _seekCommitTimer?.cancel();
+    _pendingSeekBase = null;
+    _pendingSeekTarget = null;
     _preview?.dispose();
     _tracks?.suspend();
     _preview = null;
@@ -703,6 +717,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       await player.setVolume(_volume);
       if (!_isCurrentPlayback(token)) return;
       await player.setRate(_rate);
+      if (!_isCurrentPlayback(token)) return;
+      await _controller!.waitUntilInitialized.timeout(
+        const Duration(seconds: 30),
+      );
       if (!_isCurrentPlayback(token)) return;
       final resumePosition = _checkpoint.position;
       _acceptPlayerEvents = true;
@@ -1007,6 +1025,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _seekTo(Duration target) async {
+    _seekCommitTimer?.cancel();
+    _pendingSeekBase = null;
+    _pendingSeekTarget = null;
     final player = _player;
     final resolved = _clampSeekTarget(target);
     _checkpoint.restore(resolved);
@@ -1021,12 +1042,43 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _seekRelative(Duration delta) async {
-    final current = _position.value;
+    final current = _pendingSeekTarget ?? _position.value;
     final target = _clampSeekTarget(current + delta);
     if (target == current) return;
-    _showSeekFeedback(target - current, target);
-    await _seekTo(target);
+    _queueSeekTarget(target);
     _revealControls();
+  }
+
+  void _queueSeekTarget(Duration target) {
+    final base = _pendingSeekBase ?? _position.value;
+    final resolved = _clampSeekTarget(target);
+    if (resolved == (_pendingSeekTarget ?? base)) {
+      if (_pendingSeekTarget != null) _schedulePendingSeekCommit();
+      return;
+    }
+    _pendingSeekBase = base;
+    _pendingSeekTarget = resolved;
+    _showSeekFeedback(resolved - base, resolved);
+    _schedulePendingSeekCommit();
+  }
+
+  void _schedulePendingSeekCommit() {
+    _seekCommitTimer?.cancel();
+    _seekCommitTimer = Timer(_seekCoalesceDelay, () {
+      unawaited(_commitPendingSeek());
+    });
+  }
+
+  Future<void> _commitPendingSeek() async {
+    final target = _pendingSeekTarget;
+    final base = _pendingSeekBase;
+    _seekCommitTimer?.cancel();
+    _seekCommitTimer = null;
+    if (target == null || base == null) return;
+    _pendingSeekBase = null;
+    _pendingSeekTarget = null;
+    if (target == base) return;
+    await _seekTo(target);
   }
 
   void _showSeekFeedback(
@@ -1053,13 +1105,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_player == null) return;
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
-    _seekGestureStart = _position.value;
+    _seekCommitTimer?.cancel();
+    _seekGestureStart = _pendingSeekTarget ?? _position.value;
     _seekGestureSeconds = 0;
-    _dragPosition.value = _position.value;
+    _dragPosition.value = _seekGestureStart;
     if (!_controlsVisible) {
       setState(() => _controlsVisible = true);
     }
-    _showSeekFeedback(Duration.zero, _position.value, autoHide: false);
+    final pendingBase = _pendingSeekBase;
+    _showSeekFeedback(
+      pendingBase == null ? Duration.zero : _seekGestureStart! - pendingBase,
+      _seekGestureStart!,
+      autoHide: false,
+    );
   }
 
   void _handleSeekDragUpdate(DragUpdateDetails details, double width) {
@@ -1090,9 +1148,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _revealControls();
       return;
     }
-    final delta = target - start;
-    _showSeekFeedback(delta, target);
-    unawaited(_seekTo(target));
+    _queueSeekTarget(target);
     _revealControls();
   }
 
@@ -1100,7 +1156,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     _seekGestureStart = null;
     _seekGestureSeconds = 0;
     _dragPosition.value = null;
-    _seekFeedback.value = null;
+    if (_pendingSeekTarget != null) {
+      _schedulePendingSeekCommit();
+    } else {
+      _seekFeedback.value = null;
+    }
     _revealControls();
   }
 
@@ -1287,7 +1347,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _revealControls() {
     _hideTimer?.cancel();
-    if (!mounted) return;
+    if (!mounted || _leaving) return;
     if (!_controlsVisible) {
       setState(() => _controlsVisible = true);
     }
@@ -1327,6 +1387,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _prepareToLeave() {
+    if (_leaving) return;
+    _leaving = true;
     _playbackToken++;
     _acceptPlayerEvents = false;
     _recovery.reset();
@@ -1339,22 +1401,48 @@ class _PlayerScreenState extends State<PlayerScreen>
       );
     }
     _hideTimer?.cancel();
-  }
-
-  void _returnToAnime() {
-    _prepareToLeave();
-    final id = widget.source?.shikimoriAnime.id ?? _release?.shikimoriId ?? 0;
-    context.go(id > 0 ? '/anime/shikimori/$id' : '/');
+    _seekFeedbackTimer?.cancel();
+    _seekCommitTimer?.cancel();
   }
 
   void _goBack() {
+    if (_leaving) return;
     _prepareToLeave();
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      final shikimoriId = widget.source?.shikimoriAnime.id ?? 0;
+    final source = widget.source;
+    final shikimoriId = source?.shikimoriAnime.id ?? _release?.shikimoriId ?? 0;
+    final voiceId = _voice?.id ?? source?.voiceover.id ?? widget.voiceId;
+    if (shikimoriId <= 0 || voiceId == null) {
       context.go(shikimoriId > 0 ? '/anime/shikimori/$shikimoriId' : '/');
+      return;
     }
+    final ordinal = _episode?.ordinal ?? widget.episodeOrdinal;
+    context.go(
+      '/anime/shikimori/$shikimoriId/voices/${Uri.encodeComponent(voiceId)}'
+      '/episodes?episode=$ordinal',
+      extra: source == null
+          ? null
+          : AnimeWithSources(
+              shikimoriAnime: source.shikimoriAnime,
+              sources: [
+                AnimeSource(
+                  id: source.id,
+                  shikimoriAnime: source.shikimoriAnime,
+                  release: _release ?? source.release,
+                  voiceover: _voice ?? source.voiceover,
+                  sourceType: source.sourceType,
+                ),
+              ],
+            ),
+    );
+  }
+
+  bool _dismissOpenMenu() {
+    if (!_menuOpen) return false;
+    Navigator.of(context).maybePop();
+    _menuOpen = false;
+    _revealControls();
+    _focusNode.requestFocus();
+    return true;
   }
 
   Future<void> _openExternal() async {
@@ -1373,11 +1461,20 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  Widget _guardPlayerRoute(Widget child) => PopScope<void>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, result) {
+      if (didPop) {
+        _prepareToLeave();
+      } else {
+        _goBack();
+      }
+    },
+    child: child,
+  );
+
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent ||
-        isEditingText ||
-        hasShortcutModifier ||
-        _menuOpen) {
+    if (event is KeyUpEvent || isEditingText || hasShortcutModifier) {
       return KeyEventResult.ignored;
     }
     final repeat = event is KeyRepeatEvent;
@@ -1390,11 +1487,12 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     if (key == LogicalKeyboardKey.escape) {
       if (repeat) return KeyEventResult.handled;
-      if (_immersive) {
-        unawaited(_toggleImmersive());
-      } else {
-        _goBack();
+      if (clearKeyboardNavigationFocus()) {
+        _focusNode.requestFocus();
+        return KeyEventResult.handled;
       }
+      if (_dismissOpenMenu()) return KeyEventResult.handled;
+      _goBack();
       return KeyEventResult.handled;
     }
 
@@ -1470,164 +1568,169 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     if (_isEmbedPlayback && !_loadingRelease) {
       final embedEpisode = episode!;
-      return _EmbedPlayerScaffold(
-        title: release?.displayTitle ?? '',
-        episodeLabel:
-            '${embedEpisode.displayName} · ${_voice?.title ?? 'озвучка'}',
-        playerLabel: embedEpisode.embedLabel ?? '',
-        embedUrl: embedEpisode.embedUrl!,
-        onBack: _goBack,
-        onEpisodes: _openEpisodePicker,
+      return _guardPlayerRoute(
+        _EmbedPlayerScaffold(
+          title: release?.displayTitle ?? '',
+          episodeLabel:
+              '${embedEpisode.displayName} · ${_voice?.title ?? 'озвучка'}',
+          playerLabel: embedEpisode.embedLabel ?? '',
+          embedUrl: embedEpisode.embedUrl!,
+          onBack: _goBack,
+          onEpisodes: _openEpisodePicker,
+        ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Focus(
-        focusNode: _focusNode,
-        autofocus: true,
-        onKeyEvent: _onKeyEvent,
-        child: MouseRegion(
-          onHover: (_) => _revealControls(),
-          cursor: _controlsVisible
-              ? SystemMouseCursors.basic
-              : SystemMouseCursors.none,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Colors.black),
-              if (controller != null && !_loadingRelease)
-                Center(child: VideoSurface(controller: controller)),
-              if (_loadingRelease) ...[
-                const _PlayerLoading(),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: SafeArea(
-                    right: false,
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 16, top: 12),
-                      child: PlayerControlButton(
-                        tooltip: 'назад',
-                        icon: AppIcons.arrowLeft,
-                        onPressed: _goBack,
+    return _guardPlayerRoute(
+      Scaffold(
+        backgroundColor: Colors.black,
+        body: Focus(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _onKeyEvent,
+          child: MouseRegion(
+            onHover: (_) => _revealControls(),
+            cursor: _controlsVisible
+                ? SystemMouseCursors.basic
+                : SystemMouseCursors.none,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                if (controller != null && !_loadingRelease)
+                  Center(child: VideoSurface(controller: controller)),
+                if (_loadingRelease) ...[
+                  const _PlayerLoading(),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: SafeArea(
+                      right: false,
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 16, top: 12),
+                        child: PlayerControlButton(
+                          tooltip: 'назад',
+                          icon: AppIcons.arrowLeft,
+                          onPressed: _goBack,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ] else ...[
-                Positioned.fill(
-                  child: PlayerSurfaceGestures(
-                    mobile: _isMobile,
-                    controlsVisible: _controlsVisible,
-                    onReveal: _revealControls,
-                    onTogglePlay: () => unawaited(_togglePlay()),
-                    onDoubleTap: _handleDoubleTap,
-                    onSeekStart: _handleSeekDragStart,
-                    onSeekUpdate: _handleSeekDragUpdate,
-                    onSeekEnd: _handleSeekDragEnd,
-                    onSeekCancel: _handleSeekDragCancel,
+                ] else ...[
+                  Positioned.fill(
+                    child: PlayerSurfaceGestures(
+                      mobile: _isMobile,
+                      controlsVisible: _controlsVisible,
+                      onSurfaceTap: _dismissOpenMenu,
+                      onReveal: _revealControls,
+                      onTogglePlay: () => unawaited(_togglePlay()),
+                      onDoubleTap: _handleDoubleTap,
+                      onSeekStart: _handleSeekDragStart,
+                      onSeekUpdate: _handleSeekDragUpdate,
+                      onSeekEnd: _handleSeekDragEnd,
+                      onSeekCancel: _handleSeekDragCancel,
+                    ),
                   ),
-                ),
-                _TopBar(
-                  onBack: _goBack,
-                  onActivity: _revealControls,
-                  visible: _controlsVisible,
-                  compact: compact,
-                  title: release?.displayTitle ?? '',
-                  episodeLabel: episode == null
-                      ? ''
-                      : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
-                  quality: _displayQuality,
-                  qualities: episode == null || _isEmbedPlayback
-                      ? const []
-                      : _qualityMenuOptions(episode),
-                  onQuality: () => unawaited(_openQualityMenu()),
-                  onEpisodes: _openEpisodePicker,
-                  onSettings: () => unawaited(_openPlaybackSettings()),
-                  onTracks: () => unawaited(_openTracksMenu()),
-                ),
-                _BottomBar(
-                  onActivity: _revealControls,
-                  visible: _controlsVisible,
-                  preview: _preview,
-                  onHoverChanged: (value) {
-                    _seekBarHovered = value;
-                    if (value) {
+                  _TopBar(
+                    onBack: _goBack,
+                    onActivity: _revealControls,
+                    visible: _controlsVisible,
+                    compact: compact,
+                    title: release?.displayTitle ?? '',
+                    episodeLabel: episode == null
+                        ? ''
+                        : '${episode.displayName} · ${_voice?.title ?? 'озвучка'}',
+                    quality: _displayQuality,
+                    qualities: episode == null || _isEmbedPlayback
+                        ? const []
+                        : _qualityMenuOptions(episode),
+                    onQuality: () => unawaited(_openQualityMenu()),
+                    onEpisodes: _openEpisodePicker,
+                    onSettings: () => unawaited(_openPlaybackSettings()),
+                    onTracks: () => unawaited(_openTracksMenu()),
+                  ),
+                  _BottomBar(
+                    onActivity: _revealControls,
+                    visible: _controlsVisible,
+                    preview: _preview,
+                    onHoverChanged: (value) {
+                      _seekBarHovered = value;
+                      if (value) {
+                        _hideTimer?.cancel();
+                      } else {
+                        _scheduleHide();
+                      }
+                    },
+                    compact: compact,
+                    playing: _openingStream || _recovery.recovering
+                        ? _shouldPlay
+                        : _playing,
+                    completed: _completed,
+                    onFinished: _goBack,
+                    hasPrevious: _previousEpisode != null,
+                    hasNext: _nextEpisode != null,
+                    volume: _volume,
+                    rate: _rate,
+                    immersive: _immersive,
+                    showImmersive: _isMobile,
+                    position: _position,
+                    duration: _duration,
+                    buffer: _buffer,
+                    dragPosition: _dragPosition,
+                    fallbackDuration: episode?.duration ?? Duration.zero,
+                    onTogglePlay: _togglePlay,
+                    onPrevious: _previousEpisode == null
+                        ? null
+                        : () => unawaited(_playEpisode(_previousEpisode!)),
+                    onNext: _nextEpisode == null
+                        ? null
+                        : () => unawaited(_playEpisode(_nextEpisode!)),
+                    onSeekBack: () => _seekRelative(-_seekStep),
+                    onSeekForward: () => _seekRelative(_seekStep),
+                    skipDuration: _playbackSettings.skipDuration,
+                    onSkip: _skipOpening,
+                    onVolume: (value) => unawaited(_setVolume(value)),
+                    onToggleMute: _toggleMute,
+                    onRate: () => unawaited(_openSpeedMenu()),
+                    onImmersive: _toggleImmersive,
+                    onSeekStart: () {
                       _hideTimer?.cancel();
-                    } else {
-                      _scheduleHide();
-                    }
-                  },
-                  compact: compact,
-                  playing: _openingStream || _recovery.recovering
-                      ? _shouldPlay
-                      : _playing,
-                  completed: _completed,
-                  onFinished: _returnToAnime,
-                  hasPrevious: _previousEpisode != null,
-                  hasNext: _nextEpisode != null,
-                  volume: _volume,
-                  rate: _rate,
-                  immersive: _immersive,
-                  showImmersive: _isMobile,
-                  position: _position,
-                  duration: _duration,
-                  buffer: _buffer,
-                  dragPosition: _dragPosition,
-                  fallbackDuration: episode?.duration ?? Duration.zero,
-                  onTogglePlay: _togglePlay,
-                  onPrevious: _previousEpisode == null
-                      ? null
-                      : () => unawaited(_playEpisode(_previousEpisode!)),
-                  onNext: _nextEpisode == null
-                      ? null
-                      : () => unawaited(_playEpisode(_nextEpisode!)),
-                  onSeekBack: () => _seekRelative(-_seekStep),
-                  onSeekForward: () => _seekRelative(_seekStep),
-                  skipDuration: _playbackSettings.skipDuration,
-                  onSkip: _skipOpening,
-                  onVolume: (value) => unawaited(_setVolume(value)),
-                  onToggleMute: _toggleMute,
-                  onRate: () => unawaited(_openSpeedMenu()),
-                  onImmersive: _toggleImmersive,
-                  onSeekStart: () {
-                    _hideTimer?.cancel();
-                  },
-                  onSeekChanged: (value) {
-                    _dragPosition.value = value;
-                  },
-                  onSeekEnd: (value) async {
-                    await _seekTo(value);
-                    _dragPosition.value = null;
-                    _revealControls();
-                  },
-                ),
-                _CenterOverlay(
-                  playing: _playing,
-                  buffering:
-                      _buffering || _openingStream || _recovery.recovering,
-                  recovering: _recovery.recovering,
-                  completed: _completed,
-                  controlsVisible: _controlsVisible,
-                  onPlay: _togglePlay,
-                  onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
-                      ? () {
-                          if (_canEmbed(episode!) && _voice != null) {
-                            unawaited(_startEmbed(episode, _voice!));
-                          } else {
-                            unawaited(_openExternal());
+                    },
+                    onSeekChanged: (value) {
+                      _dragPosition.value = value;
+                    },
+                    onSeekEnd: (value) async {
+                      await _seekTo(value);
+                      _dragPosition.value = null;
+                      _revealControls();
+                    },
+                  ),
+                  _CenterOverlay(
+                    playing: _playing,
+                    buffering:
+                        _buffering || _openingStream || _recovery.recovering,
+                    recovering: _recovery.recovering,
+                    completed: _completed,
+                    controlsVisible: _controlsVisible,
+                    onPlay: _togglePlay,
+                    onAlternativePlayer: episode?.embedUrl?.isNotEmpty == true
+                        ? () {
+                            if (_canEmbed(episode!) && _voice != null) {
+                              unawaited(_startEmbed(episode, _voice!));
+                            } else {
+                              unawaited(_openExternal());
+                            }
                           }
-                        }
-                      : null,
-                  alternativePlayerLabel: EmbedFrame.isEmbedSupported
-                      ? 'встроенный плеер'
-                      : 'открыть в браузере',
-                ),
-                _SeekFeedback(feedback: _seekFeedback),
+                        : null,
+                    alternativePlayerLabel: EmbedFrame.isEmbedSupported
+                        ? 'встроенный плеер'
+                        : 'открыть в браузере',
+                  ),
+                  _SeekFeedback(feedback: _seekFeedback),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

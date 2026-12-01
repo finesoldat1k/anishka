@@ -108,43 +108,58 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
           final preview = extra is ShikimoriAnime ? extra : null;
           return DetailsScreen(shikimoriId: id, preview: preview);
         },
-      ),
-      GoRoute(
-        path: '/anime/shikimori/:id/voices',
-        name: 'anime-voices',
-        pageBuilder: (context, state) {
-          final id = int.tryParse(state.pathParameters['id'] ?? '');
-          if (id == null || id <= 0) return const _RouteError().asPage(state);
-          final anime = state.extra is AnimeWithSources
-              ? state.extra as AnimeWithSources
-              : null;
-          return _subpage(
-            state,
-            VoiceoverScreen(animeWithSources: anime, shikimoriId: id),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/anime/shikimori/:id/voices/:voiceId/episodes',
-        name: 'anime-episodes',
-        pageBuilder: (context, state) {
-          final id = int.tryParse(state.pathParameters['id'] ?? '');
-          final voiceId = state.pathParameters['voiceId'] ?? '';
-          if (id == null || id <= 0 || voiceId.isEmpty) {
-            return const _RouteError().asPage(state);
-          }
-          final anime = state.extra is AnimeWithSources
-              ? state.extra as AnimeWithSources
-              : null;
-          return _subpage(
-            state,
-            EpisodesScreen(
-              voiceId: voiceId,
-              animeWithSources: anime,
-              shikimoriId: id,
-            ),
-          );
-        },
+        // A player return uses go(), so these parents must remain in the
+        // declarative stack even when there is no previous route to pop to.
+        routes: [
+          GoRoute(
+            path: 'voices',
+            name: 'anime-voices',
+            pageBuilder: (context, state) {
+              final id = int.tryParse(state.pathParameters['id'] ?? '');
+              if (id == null || id <= 0) {
+                return const _RouteError().asPage(state);
+              }
+              // A return to episodes may carry only the playing source.
+              // Load all translations for the parent voice selection page.
+              final anime =
+                  state.matchedLocation == state.uri.path &&
+                      state.extra is AnimeWithSources
+                  ? state.extra as AnimeWithSources
+                  : null;
+              return _subpage(
+                state,
+                VoiceoverScreen(animeWithSources: anime, shikimoriId: id),
+              );
+            },
+            routes: [
+              GoRoute(
+                path: ':voiceId/episodes',
+                name: 'anime-episodes',
+                pageBuilder: (context, state) {
+                  final id = int.tryParse(state.pathParameters['id'] ?? '');
+                  final voiceId = state.pathParameters['voiceId'] ?? '';
+                  if (id == null || id <= 0 || voiceId.isEmpty) {
+                    return const _RouteError().asPage(state);
+                  }
+                  final anime = state.extra is AnimeWithSources
+                      ? state.extra as AnimeWithSources
+                      : null;
+                  return _subpage(
+                    state,
+                    EpisodesScreen(
+                      voiceId: voiceId,
+                      animeWithSources: anime,
+                      shikimoriId: id,
+                      initialEpisodeOrdinal: int.tryParse(
+                        state.uri.queryParameters['episode'] ?? '',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/anime/shikimori/:id/related',

@@ -22,6 +22,7 @@ import 'package:anishka/features/details/related_screen.dart';
 import 'package:anishka/features/details/voiceover_screen.dart';
 import 'package:anishka/features/details/widgets/subpage_header.dart';
 import 'package:anishka/features/details/widgets/details_hero.dart';
+import 'package:anishka/features/details/widgets/related_releases.dart';
 import 'package:anishka/features/details/widgets/trailer_section.dart';
 import 'package:anishka/features/home/home_screen.dart';
 import 'package:anishka/features/player/episode_picker_sheet.dart';
@@ -30,6 +31,7 @@ import 'package:anishka/features/search/search_screen.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/app_image.dart';
+import 'package:anishka/ui/widgets/app_ink_well.dart';
 import 'package:anishka/ui/widgets/gradient_button.dart';
 import 'package:anishka/ui/widgets/episode_card.dart';
 import 'package:anishka/ui/widgets/selection_card.dart';
@@ -69,6 +71,54 @@ void main() {
     final label =
         '${viewport.size.width}×${viewport.size.height}, '
         'text ${viewport.scale}';
+
+    testWidgets(
+      'related releases align the action and clip the rail at $label',
+      (tester) async {
+        final fixture = await _Fixture.create(
+          tester,
+          viewport.size,
+          viewport.scale,
+        );
+        var opened = false;
+        await fixture.pump(
+          tester,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: RelatedReleases(
+                  items: await fixture.services.repository.getPopular(),
+                  compact: viewport.size.width < 760,
+                  onOpen: (_) {},
+                  onViewAll: () => opened = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        final section = tester.getRect(find.byType(RelatedReleases));
+        final heading = tester.getRect(find.text('связанные релизы'));
+        final action = find.widgetWithText(AppInkWell, 'смотреть все');
+        final button = tester.getRect(action);
+        expect(button.right, closeTo(section.right, 0.1));
+        expect(button.center.dy, closeTo(heading.center.dy, 0.1));
+        expect(button.left, greaterThanOrEqualTo(heading.right));
+        final rail = find.descendant(
+          of: find.byType(RelatedReleases),
+          matching: find.byType(ListView),
+        );
+        expect(tester.widget<ListView>(rail).clipBehavior, Clip.hardEdge);
+        await tester.drag(rail, const Offset(-180, 0));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(action).right, closeTo(section.right, 0.1));
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pump();
+        expect(opened, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('details actions fit and remain usable at $label', (
       tester,
@@ -418,6 +468,7 @@ void main() {
       await tester.tap(find.byTooltip('вперёд 10 секунд'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('+10 с'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
         tester
             .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
@@ -427,8 +478,10 @@ void main() {
       await tester.tap(find.byTooltip('назад 10 секунд'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('−10 с'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(skip);
       await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
         tester
             .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
@@ -440,11 +493,24 @@ void main() {
       expect(find.text('+1:45'), findsOneWidget);
       await tester.tap(skip);
       await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(
         tester
             .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
             .value,
         195000,
+      );
+      await tester.tap(find.byTooltip('вперёд 10 секунд'));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(find.byTooltip('вперёд 10 секунд'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('+20 с'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester
+            .widget<Slider>(find.byKey(const ValueKey('player-seek-slider')))
+            .value,
+        215000,
       );
 
       await tester.tap(find.byTooltip('скорость'));
@@ -639,6 +705,66 @@ void main() {
           expect(episode.center.dx, closeTo(viewport.size.width / 2, 0.1));
         }
       }
+    });
+
+    testWidgets('episodes reveal a watched row beyond pagination at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      final release = AnimeRelease.fromShikimoriDetails(_details).copyWith(
+        episodes: [
+          for (var index = 100; index >= 1; index--)
+            AnimeEpisode.fromJson({
+              'id': 'episode-$index',
+              'ordinal': index * 2,
+              'hls_1080': 'https://example.com/$index.m3u8',
+            }),
+        ],
+      );
+      const voice = GenericVoiceover(
+        id: 'test',
+        title: 'тестовая озвучка',
+        subtitle: '',
+        source: 'test',
+      );
+      fixture.library.saveProgress(
+        releaseId: release.id,
+        episode: 148,
+        voice: voice.id,
+      );
+      await fixture.pump(
+        tester,
+        EpisodesScreen(
+          voiceId: voice.id,
+          initialEpisodeOrdinal: 148,
+          animeWithSources: AnimeWithSources(
+            shikimoriAnime: _details,
+            sources: [
+              AnimeSource(
+                id: 'test',
+                shikimoriAnime: _details,
+                release: release,
+                voiceover: voice,
+                sourceType: 'test',
+              ),
+            ],
+          ),
+        ),
+      );
+      final current = find.byWidgetPredicate(
+        (widget) => widget is EpisodeCard && widget.current,
+      );
+      expect(current.hitTestable(), findsOneWidget);
+      expect(tester.widget<EpisodeCard>(current).episode.ordinal, 148);
+      expect(
+        tester.getCenter(current).dy,
+        closeTo(viewport.size.height / 2, 1),
+      );
+      expect(tester.takeException(), isNull);
     });
   }
 }

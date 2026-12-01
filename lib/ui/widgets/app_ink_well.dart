@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
-
 /// Native activation and traversal with a focus ring above decorated children.
 class AppInkWell extends StatefulWidget {
   const AppInkWell({
@@ -60,8 +58,8 @@ class _AppInkWellState extends State<AppInkWell> {
         _focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final side = BorderSide(
-      color: showFocus ? AppColors.accentBright : Colors.transparent,
-      width: 2,
+      color: showFocus ? Colors.white : Colors.transparent,
+      width: showFocus ? 3 : 2,
     );
     final result = Semantics(
       button: true,
@@ -77,6 +75,15 @@ class _AppInkWellState extends State<AppInkWell> {
                       widget.borderRadius ?? BorderRadius.circular(12),
                   side: side,
                 ),
+          shadows: showFocus
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 0,
+                    spreadRadius: 3,
+                  ),
+                ]
+              : const [],
         ),
         child: InkWell(
           onTap: widget.onTap,

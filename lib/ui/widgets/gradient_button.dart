@@ -30,6 +30,7 @@ class GradientButton extends StatefulWidget {
     this.active = false,
     this.height = 48,
     this.badge,
+    this.autofocus = false,
   });
 
   final String label;
@@ -44,6 +45,7 @@ class GradientButton extends StatefulWidget {
   final bool active;
   final double height;
   final Widget? badge;
+  final bool autofocus;
 
   @override
   State<GradientButton> createState() => _GradientButtonState();
@@ -211,6 +213,7 @@ class _GradientButtonState extends State<GradientButton>
                 onTapUp: _handleTapUp,
                 onTapCancel: _handleTapCancel,
                 borderRadius: BorderRadius.circular(14),
+                autofocus: widget.autofocus,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,

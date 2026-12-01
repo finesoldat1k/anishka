@@ -161,4 +161,11 @@ class VideoController {
     final instance = await platform.future;
     return instance.waitUntilFirstFrameRendered;
   }
+
+  /// Waits until the output can accept media, after the initial texture has
+  /// mounted. This is separate from receiving its texture ID on Linux.
+  Future<void> get waitUntilInitialized async {
+    final instance = await platform.future;
+    return instance.waitUntilInitialized;
+  }
 }

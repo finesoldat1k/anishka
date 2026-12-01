@@ -1,30 +1,42 @@
+import 'dart:async';
+
 import 'package:anishka/app.dart';
 import 'package:anishka/core/api/service_registry.dart';
+import 'package:anishka/core/api/sources/resolved_stream.dart';
 import 'package:anishka/core/cache/unified_cache.dart';
+import 'package:anishka/core/models/anime_episode.dart';
 import 'package:anishka/core/models/anime_release.dart';
 import 'package:anishka/core/models/anime_source.dart';
 import 'package:anishka/core/models/shikimori_anime.dart';
+import 'package:anishka/core/models/voiceover.dart';
 import 'package:anishka/core/repository/unified_repository.dart';
 import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/storage/app_settings_store.dart';
 import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/storage/search_store.dart';
-import 'package:anishka/core/theme/app_colors.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/utils/keyboard.dart';
 import 'package:anishka/features/details/details_screen.dart';
+import 'package:anishka/features/details/episodes_screen.dart';
+import 'package:anishka/features/details/voiceover_screen.dart';
 import 'package:anishka/features/details/widgets/stills_viewer.dart';
 import 'package:anishka/features/home/home_screen.dart';
 import 'package:anishka/features/home/widgets/library_view.dart';
 import 'package:anishka/features/home/widgets/ongoing_view.dart';
+import 'package:anishka/features/player/player_screen.dart';
 import 'package:anishka/features/search/search_screen.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/app_back_button.dart';
 import 'package:anishka/ui/widgets/app_ink_well.dart';
+import 'package:anishka/ui/widgets/episode_card.dart';
+import 'package:anishka/ui/widgets/gradient_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,8 +75,10 @@ void main() {
               as ShapeDecoration;
       expect(
         (decoration.shape as RoundedRectangleBorder).side.color,
-        AppColors.accentBright,
+        Colors.white,
       );
+      expect((decoration.shape as RoundedRectangleBorder).side.width, 3);
+      expect(decoration.shadows, isNotEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(activated, ['first']);
@@ -158,6 +172,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(find.byType(StillsViewer), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     expect(find.byType(StillsViewer), findsNothing);
     expect(find.text('open'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -185,6 +202,337 @@ void main() {
     focus.unfocus();
     await tester.pump();
     expect(isEditingText, isFalse);
+  });
+
+  testWidgets('Escape clears focus before back and home exit confirmation', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('хочешь выйти?'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('хочешь выйти?'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('хочешь выйти?'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('хочешь выйти?'), findsNothing);
+  });
+
+  testWidgets('wheel in the side gutter scrolls the home catalog', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final catalog = find.descendant(
+      of: find.byType(OngoingView),
+      matching: find.byType(CustomScrollView),
+    );
+    final position = _position(tester, catalog);
+    expect(position.pixels, 0);
+
+    await tester.sendEventToBinding(
+      const PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: Offset(10, 430),
+        scrollDelta: Offset(0, 240),
+      ),
+    );
+    await tester.pump();
+    expect(position.pixels, greaterThan(0));
+  });
+
+  for (final recovering in [false, true]) {
+    for (final exit in ['Escape', 'back button', 'system back']) {
+      testWidgets(
+        'interface remains usable after leaving player via $exit, recovering=$recovering',
+        (tester) async {
+          debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+          final highlightStrategy = FocusManager.instance.highlightStrategy;
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.alwaysTraditional;
+          addTearDown(
+            () => FocusManager.instance.highlightStrategy = highlightStrategy,
+          );
+          final fixture = await _Fixture.create(tester, grid: true);
+          if (recovering) fixture.repository.stream.complete(null);
+          await tester.pumpWidget(fixture.app);
+          await tester.pumpAndSettle();
+          final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+          await tester.tap(find.byType(AnimeCard).hitTestable().first);
+          await tester.pumpAndSettle();
+
+          final anime = _items.first.toDetailsPreview();
+          final release = AnimeRelease.fromJson({
+            'id': 42,
+            'name': {'main': anime.displayTitle},
+            'shikimori': {'id': anime.id},
+            'episodes': [
+              for (var ordinal = 1; ordinal <= 80; ordinal++)
+                {
+                  'id': 'episode-$ordinal',
+                  'ordinal': ordinal,
+                  'duration': 1440,
+                  'resolver_source': 'test',
+                  'resolver_id': '$ordinal',
+                },
+            ],
+          });
+          const voice = GenericVoiceover(
+            id: 'test:озвучка / dub',
+            title: 'тестовая озвучка',
+            subtitle: 'тест',
+            source: 'test',
+          );
+          unawaited(
+            router.push<void>(
+              '/watch/42/64',
+              extra: AnimeSource(
+                id: 'test',
+                shikimoriAnime: anime,
+                release: release,
+                voiceover: voice,
+                sourceType: 'test',
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.byType(PlayerScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          if (recovering) {
+            expect(find.text('восстанавливаем видео'), findsOneWidget);
+          }
+          await tester.tap(find.byTooltip('следующая серия'));
+          await tester.pump();
+
+          await _navigateBack(tester, exit);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(tester.takeException(), isNull);
+          await tester.pumpAndSettle();
+          expect(find.byType(PlayerScreen), findsNothing);
+          expect(find.byType(EpisodesScreen), findsOneWidget);
+          expect(
+            router.state.uri.path,
+            '/anime/shikimori/${anime.id}/voices/'
+            '${Uri.encodeComponent(voice.id)}/episodes',
+          );
+          expect(router.state.uri.queryParameters['episode'], '65');
+          final current = find.byWidgetPredicate(
+            (widget) => widget is EpisodeCard && widget.current,
+          );
+          expect(current, findsOneWidget);
+          expect(tester.widget<EpisodeCard>(current).episode.ordinal, 65);
+          expect(current.hitTestable(), findsOneWidget);
+          expect(tester.getCenter(current).dy, closeTo(450, 1));
+          expect(fixture.library.progressFor(42)?.episode, 65);
+          expect(fixture.library.progressFor(42)?.voice, voice.id);
+          if (!recovering) {
+            fixture.repository.stream.complete(null);
+            await tester.pump();
+          }
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(hasKeyboardNavigationFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          expect(hasKeyboardNavigationFocus, isFalse);
+          expect(find.byType(EpisodesScreen), findsOneWidget);
+          await tester.tap(current, kind: PointerDeviceKind.mouse);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(find.byType(PlayerScreen), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(find.byType(EpisodesScreen), findsOneWidget);
+          expect(current.hitTestable(), findsOneWidget);
+
+          await _navigateBack(tester, exit);
+          await tester.pumpAndSettle();
+          expect(find.byType(VoiceoverScreen), findsOneWidget);
+          expect(router.state.uri.path, '/anime/shikimori/${anime.id}/voices');
+          await _navigateBack(tester, exit);
+          await tester.pumpAndSettle();
+          expect(find.byType(DetailsScreen), findsOneWidget);
+          expect(
+            tester
+                .widget<DetailsScreen>(find.byType(DetailsScreen))
+                .shikimoriId,
+            anime.id,
+          );
+          expect(router.state.uri.path, '/anime/shikimori/${anime.id}');
+          final favorite = find.widgetWithText(GradientButton, 'в избранном');
+          await tester.ensureVisible(favorite);
+          await tester.tap(favorite);
+          await tester.pumpAndSettle();
+          expect(
+            find.widgetWithText(GradientButton, 'в избранное'),
+            findsOneWidget,
+          );
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(hasKeyboardNavigationFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          expect(hasKeyboardNavigationFocus, isFalse);
+          await tester.tap(find.byTooltip('назад'));
+          await tester.pumpAndSettle();
+          expect(find.byType(HomeScreen), findsOneWidget);
+          await tester.tap(find.byTooltip('открыть поиск'));
+          await tester.pumpAndSettle();
+          expect(find.byType(SearchScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  testWidgets('direct player link returns to its voice and a late episode', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    final anime = _items.first.toDetailsPreview();
+    const voice = AniLibriaVoiceover(releaseId: 42, members: []);
+    final release = AnimeRelease.fromJson({
+      'id': 42,
+      'shikimori': {'id': anime.id},
+      'episodes': [
+        for (var index = 1; index <= 100; index++)
+          {
+            'id': 'episode-$index',
+            'ordinal': index * 2,
+            'resolver_source': 'test',
+            'resolver_id': '$index',
+          },
+      ],
+    });
+    fixture.repository.playbackSource = AnimeSource(
+      id: 'test',
+      shikimoriAnime: anime,
+      release: release,
+      voiceover: voice,
+      sourceType: 'test',
+    );
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    router.go('/watch/42/148?voice=${Uri.encodeComponent(voice.id)}');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(router.canPop(), isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.byType(EpisodesScreen), findsOneWidget);
+    expect(
+      tester.widget<EpisodesScreen>(find.byType(EpisodesScreen)).voiceId,
+      voice.id,
+    );
+    expect(find.text('хочешь выйти?'), findsNothing);
+    final current = find.byWidgetPredicate(
+      (widget) => widget is EpisodeCard && widget.current,
+    );
+    expect(tester.widget<EpisodeCard>(current).episode.ordinal, 148);
+    expect(current.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(current).dy, closeTo(450, 1));
+    await _navigateBack(tester, 'system back');
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceoverScreen), findsOneWidget);
+    expect(router.state.uri.path, '/anime/shikimori/${anime.id}/voices');
+    await _navigateBack(tester, 'system back');
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+    expect(router.state.uri.path, '/anime/shikimori/${anime.id}');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('playback back chain retains all voices and the anime page', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    final anime = _items.first.toDetailsPreview();
+    final release = AnimeRelease.fromJson({
+      'id': 42,
+      'name': {'main': anime.displayTitle},
+      'shikimori': {'id': anime.id},
+      'episodes': [
+        {
+          'id': 'episode-1',
+          'ordinal': 1,
+          'resolver_source': 'test',
+          'resolver_id': '1',
+        },
+      ],
+    });
+    final sources = [
+      for (final title in ['первая студия', 'вторая студия'])
+        AnimeSource(
+          id: title,
+          shikimoriAnime: anime,
+          release: release,
+          voiceover: GenericVoiceover(
+            id: title,
+            title: title,
+            subtitle: 'тест',
+            source: 'test',
+          ),
+          sourceType: 'test',
+        ),
+    ];
+    fixture.repository.playbackSource = sources.first;
+    fixture.repository.additionalSources = [sources.last];
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    await tester.tap(find.byType(AnimeCard).hitTestable().first);
+    await tester.pumpAndSettle();
+    final play = find.widgetWithText(GradientButton, 'воспроизвести');
+    await tester.ensureVisible(play);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceoverScreen), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppInkWell, 'первая студия'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EpisodesScreen), findsOneWidget);
+    await tester.tap(find.byType(EpisodeCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(PlayerScreen), findsOneWidget);
+
+    await _navigateBack(tester, 'back button');
+    await tester.pumpAndSettle();
+    expect(find.byType(EpisodesScreen), findsOneWidget);
+    await _navigateBack(tester, 'back button');
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceoverScreen), findsOneWidget);
+    expect(find.text('первая студия'), findsOneWidget);
+    expect(find.text('вторая студия'), findsOneWidget);
+    await _navigateBack(tester, 'back button');
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+    expect(router.state.uri.path, '/anime/shikimori/${anime.id}');
+    await _navigateBack(tester, 'back button');
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final grid in [true, false]) {
@@ -272,6 +620,17 @@ void main() {
   }
 }
 
+Future<void> _navigateBack(WidgetTester tester, String action) async {
+  switch (action) {
+    case 'Escape':
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    case 'back button':
+      await tester.tap(find.byTooltip('назад'), kind: PointerDeviceKind.mouse);
+    case 'system back':
+      await tester.binding.handlePopRoute();
+  }
+}
+
 ScrollPosition _position(WidgetTester tester, Finder scrollView) => tester
     .state<ScrollableState>(
       find.descendant(of: scrollView, matching: find.byType(Scrollable)).first,
@@ -279,8 +638,10 @@ ScrollPosition _position(WidgetTester tester, Finder scrollView) => tester
     .position;
 
 class _Fixture {
-  _Fixture(this.app);
+  _Fixture(this.app, this.library, this.repository);
   final Widget app;
+  final LibraryStore library;
+  final _Repository repository;
 
   static Future<_Fixture> create(
     WidgetTester tester, {
@@ -315,6 +676,8 @@ class _Fixture {
         playback: playback,
         settings: settings,
       ),
+      library,
+      services._repository,
     );
   }
 }
@@ -360,6 +723,21 @@ class _Repository extends UnifiedRepository {
         cache: UnifiedCache(),
       );
 
+  // Render player controls without initializing native video or using the network.
+  final stream = Completer<ResolvedStream?>();
+  AnimeSource? playbackSource;
+  List<AnimeSource> additionalSources = [];
+
+  @override
+  Future<AnimeRelease> release(int id, {bool refresh = false}) async =>
+      playbackSource!.release;
+
+  @override
+  Future<ResolvedStream?> resolveStreamDetailed(
+    AnimeEpisode episode, {
+    String quality = 'auto',
+  }) => stream.future;
+
   @override
   Future<List<ShikimoriAnime>> getPopular({
     bool refresh = false,
@@ -386,7 +764,11 @@ class _Repository extends UnifiedRepository {
     shikimoriAnime: _items
         .firstWhere((item) => item.id == id)
         .toDetailsPreview(),
-    sources: const [],
+    sources: [
+      if (playbackSource case final source? when source.shikimoriAnime.id == id)
+        source,
+      ...additionalSources.where((source) => source.shikimoriAnime.id == id),
+    ],
     related: const [],
   );
 }

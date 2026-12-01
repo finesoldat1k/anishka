@@ -157,7 +157,6 @@ class _AnimeCardState extends State<AnimeCard> {
                                   ),
                                 ),
                               ),
-                              if (_hovered) const Center(child: _HoverPlay()),
                               if (pillLabel != null)
                                 Positioned(
                                   left: 8,
@@ -263,31 +262,6 @@ class _AnimeCardState extends State<AnimeCard> {
           ),
         );
       },
-    );
-  }
-}
-
-class _HoverPlay extends StatelessWidget {
-  const _HoverPlay();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: AppColors.accentGradient,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.accent.withValues(alpha: 0.55),
-            blurRadius: 22,
-            spreadRadius: 2,
-          ),
-        ],
-        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-      ),
-      child: const Icon(AppIcons.play, color: Colors.white, size: 26),
     );
   }
 }
@@ -423,7 +397,7 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SkeletonRegion(
+    return SkeletonRegion.sliver(
       child: SliverLayoutBuilder(
         builder: (context, constraints) {
           final delegate = _gridDelegate(

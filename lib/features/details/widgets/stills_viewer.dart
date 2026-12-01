@@ -98,7 +98,12 @@ class _StillsViewerState extends State<StillsViewer> {
     }
     switch (event.logicalKey) {
       case LogicalKeyboardKey.escape:
-        if (event is! KeyRepeatEvent) Navigator.of(context).maybePop();
+        if (event is KeyRepeatEvent) return KeyEventResult.handled;
+        if (clearKeyboardNavigationFocus()) {
+          _focusNode.requestFocus();
+          return KeyEventResult.handled;
+        }
+        Navigator.of(context).maybePop();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowLeft:
         _goTo(_currentIndex - 1);

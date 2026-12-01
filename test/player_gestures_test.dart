@@ -19,6 +19,7 @@ void main() {
                 child: PlayerSurfaceGestures(
                   mobile: mobile,
                   controlsVisible: visible,
+                  onSurfaceTap: () => false,
                   onReveal: () => setState(() => visible = true),
                   onTogglePlay: () => toggles++,
                   onDoubleTap: (_) => seeks++,
@@ -56,6 +57,7 @@ void main() {
               return PlayerSurfaceGestures(
                 mobile: true,
                 controlsVisible: visible,
+                onSurfaceTap: () => false,
                 onReveal: () => setState(() => visible = true),
                 onTogglePlay: () => toggles++,
                 onDoubleTap: (_) => fail('unexpected seek'),
@@ -85,6 +87,7 @@ void main() {
         home: PlayerSurfaceGestures(
           mobile: true,
           controlsVisible: false,
+          onSurfaceTap: () => false,
           onReveal: () {},
           onTogglePlay: () {},
           onDoubleTap: (_) {},
@@ -112,6 +115,7 @@ void main() {
           child: PlayerSurfaceGestures(
             mobile: false,
             controlsVisible: false,
+            onSurfaceTap: () => false,
             onReveal: () => reveals++,
             onTogglePlay: () => toggles++,
             onDoubleTap: (_) {},
@@ -145,6 +149,7 @@ void main() {
         home: PlayerSurfaceGestures(
           mobile: false,
           controlsVisible: true,
+          onSurfaceTap: () => false,
           onReveal: () {},
           onTogglePlay: () => toggles++,
           onDoubleTap: seeks.add,
@@ -176,6 +181,37 @@ void main() {
       surface.width * 0.2,
       surface.width * 0.8,
     ]);
+  });
+
+  testWidgets('surface tap dismisses an open menu without toggling playback', (
+    tester,
+  ) async {
+    var menuOpen = true;
+    var toggles = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayerSurfaceGestures(
+          mobile: false,
+          controlsVisible: true,
+          onSurfaceTap: () {
+            final wasOpen = menuOpen;
+            menuOpen = false;
+            return wasOpen;
+          },
+          onReveal: () {},
+          onTogglePlay: () => toggles++,
+          onDoubleTap: (_) {},
+          onSeekStart: (_) {},
+          onSeekUpdate: (_, _) {},
+          onSeekEnd: (_) {},
+          onSeekCancel: () {},
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(350, 280));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(menuOpen, isFalse);
+    expect(toggles, 0);
   });
 
   testWidgets(
