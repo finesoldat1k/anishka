@@ -49,10 +49,6 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
   bool _loading = false;
   String? _error;
 
-  // Pagination for episodes
-  static const int _episodesPerPage = 20;
-  int _visibleCount = _episodesPerPage;
-  bool _loadingMore = false;
   final ScrollController _scrollController = AppWheelScrollController();
 
   @override
@@ -61,41 +57,12 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
     _repository = context.read<AppServices>().repository;
     _anime = widget.animeWithSources;
     if (_anime == null) _load();
-    _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
-  }
-
-  int get _episodeTotal {
-    final anime = _anime;
-    if (anime == null) return 0;
-    final voice = _voiceFor(anime);
-    if (voice == null) return 0;
-    return _sourceFor(anime, voice)?.episodes.length ?? 0;
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    if (_scrollController.position.extentAfter > 420) return;
-    _loadMoreEpisodes();
-  }
-
-  Future<void> _loadMoreEpisodes() async {
-    if (_loadingMore || _visibleCount >= _episodeTotal) return;
-    setState(() => _loadingMore = true);
-    // A tiny pause keeps the reveal intentional instead of dumping every
-    // remaining episode in one frame while the finger is still moving.
-    await Future<void>.delayed(const Duration(milliseconds: 140));
-    if (!mounted) return;
-    setState(() {
-      _visibleCount += _episodesPerPage;
-      _loadingMore = false;
-    });
   }
 
   int? get _animeId => widget.shikimoriId ?? _anime?.shikimoriAnime.id;
@@ -115,8 +82,6 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
       if (!mounted) return;
       setState(() {
         _anime = anime;
-        _visibleCount = _episodesPerPage;
-        _loadingMore = false;
       });
     } catch (error) {
       if (!mounted) return;
@@ -285,20 +250,10 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                     0,
                   ),
                   sliver: SliverList.separated(
-                    itemCount: _visibleCount < episodes.length
-                        ? _visibleCount + (_loadingMore ? 1 : 0)
-                        : episodes.length,
+                    itemCount: episodes.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 8),
                     itemBuilder: (context, index) {
-                      if (_loadingMore && index >= _visibleCount) {
-                        return SizedBox(
-                          height: episodeCardExtent(context, compact: compact),
-                          child: const SkeletonRegion(
-                            child: EpisodeCardSkeleton(),
-                          ),
-                        );
-                      }
                       final episode = episodes[index];
                       final isCurrent =
                           progress != null &&
@@ -313,22 +268,6 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                             : null,
                       );
                     },
-                  ),
-                ),
-              if (!_loadingMore && _visibleCount < episodes.length)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text(
-                        'показано $_visibleCount из ${episodes.length} ${_episodesLabel(episodes.length)}',
-                        style: const TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontSize: 11,
-                          color: AppColors.textFaint,
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               SliverToBoxAdapter(

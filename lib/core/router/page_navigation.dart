@@ -15,8 +15,13 @@ class ModalRouteStack extends NavigatorObserver {
 
   bool get hasModal => _modals.isNotEmpty;
 
+  /// The modal currently on top, if any.
+  Route<dynamic>? get topModal => _modals.isEmpty ? null : _modals.last;
+
   bool _isModal(Route<dynamic>? route) =>
-      route != null && route.settings is! Page;
+      route != null &&
+      route.settings is! Page &&
+      (route is! PageRoute<dynamic> || !route.opaque);
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
