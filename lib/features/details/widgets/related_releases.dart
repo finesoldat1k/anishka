@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/shikimori_anime.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/theme/app_theme.dart' show AppFonts;
 import '../../../core/utils/format.dart';
 import '../../../ui/icons/app_icons.dart';
@@ -139,24 +140,27 @@ class RelatedReleases extends StatelessWidget {
         else
           SizedBox(
             height: railHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              clipBehavior: Clip.hardEdge,
-              itemCount: items.length,
-              separatorBuilder: (context, index) =>
-                  SizedBox(width: compact ? 10 : 14),
-              itemBuilder: (context, index) {
-                final anime = items[index];
-                return SizedBox(
-                  width: cardWidth,
-                  child: AnimeCard(
-                    anime: anime,
-                    dense: true,
-                    onTap: () => onOpen(anime),
-                  ),
-                );
-              },
+            child: AppWheelScroll(
+              axis: Axis.horizontal,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                clipBehavior: Clip.hardEdge,
+                itemCount: items.length,
+                separatorBuilder: (context, index) =>
+                    SizedBox(width: compact ? 10 : 14),
+                itemBuilder: (context, index) {
+                  final anime = items[index];
+                  return SizedBox(
+                    width: cardWidth,
+                    child: AnimeCard(
+                      anime: anime,
+                      dense: true,
+                      onTap: () => onOpen(anime),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
       ],

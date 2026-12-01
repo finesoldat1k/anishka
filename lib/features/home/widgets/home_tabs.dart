@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/theme/app_theme.dart';
 import '../home_tab.dart';
 import '../../../ui/widgets/app_ink_well.dart';
@@ -66,17 +67,20 @@ class _HomeTabsState extends State<HomeTabs> {
         ];
 
         final content = compact
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < tabs.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      tabs[i],
+            ? AppWheelScroll(
+                axis: Axis.horizontal,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < tabs.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        tabs[i],
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               )
             : Padding(

@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'core/services/app_services.dart';
 import 'core/repository/unified_repository.dart';
 import 'core/router/app_router.dart';
+import 'core/router/page_navigation.dart';
+import 'core/theme/keyboard_scroll.dart';
 import 'core/storage/library_store.dart';
 import 'core/storage/app_settings_store.dart';
 import 'core/storage/playback_settings_store.dart';
@@ -35,10 +37,16 @@ class AnishkaApp extends StatefulWidget {
 }
 
 class _AnishkaAppState extends State<AnishkaApp> {
-  late final GoRouter _router = createAppRouter();
+  late final ModalRouteStack _modals = ModalRouteStack();
+  late final GoRouter _router = createAppRouter(observers: [_modals]);
+  late final PageNavigation _navigation = PageNavigation(
+    router: _router,
+    modals: _modals,
+  );
 
   @override
   void dispose() {
+    _navigation.dispose();
     _router.dispose();
     super.dispose();
   }
@@ -58,29 +66,38 @@ class _AnishkaAppState extends State<AnishkaApp> {
       ],
       child: ListenableBuilder(
         listenable: widget.settings,
-        builder: (context, _) => MaterialApp.router(
-          title: 'анишка',
-          debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
-          darkTheme: buildAppTheme(),
-          themeMode: ThemeMode.dark,
-          scrollBehavior: const AppScrollBehavior(),
-          routerConfig: _router,
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            return MediaQuery(
-              data: media.copyWith(
-                textScaler: _AppTextScaler(
-                  media.textScaler,
-                  widget.settings.textSize.scale,
+        builder: (context, _) => KeyboardScroll(
+          modals: _modals,
+          child: MaterialApp.router(
+            title: 'анишка',
+            debugShowCheckedModeBanner: false,
+            theme: buildAppTheme(),
+            darkTheme: buildAppTheme(),
+            themeMode: ThemeMode.dark,
+            scrollBehavior: const AppScrollBehavior(),
+            shortcuts: KeyboardScroll.shortcuts,
+            actions: KeyboardScroll.actions,
+            routerConfig: _router,
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return _navigation.attach(
+                MediaQuery(
+                  data: media.copyWith(
+                    textScaler: _AppTextScaler(
+                      media.textScaler,
+                      widget.settings.textSize.scale,
+                    ),
+                  ),
+                  child: AppKeyboardScope(
+                    navigatorKey: _router.routerDelegate.navigatorKey,
+                    child: AppBackground(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
-              ),
-              child: AppKeyboardScope(
-                navigatorKey: _router.routerDelegate.navigatorKey,
-                child: AppBackground(child: child ?? const SizedBox.shrink()),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

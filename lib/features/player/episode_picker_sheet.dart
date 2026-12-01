@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/anime_episode.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_sheet.dart';
 import '../../ui/widgets/episode_card.dart';
@@ -48,7 +49,7 @@ class _EpisodePickerSheet extends StatefulWidget {
 }
 
 class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = AppWheelScrollController();
   bool _positioned = false;
 
   static const _separator = 8.0;

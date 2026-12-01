@@ -10,6 +10,7 @@ import '../../core/services/app_services.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../ui/icons/app_icons.dart';
@@ -122,111 +123,113 @@ class _AboutScreenState extends State<AboutScreen>
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1100),
-              child: SingleChildScrollView(
-                key: const PageStorageKey('settings'),
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  compact ? 16 : 32,
-                  16,
-                  compact ? 16 : 32,
-                  40,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(left: 60),
-                      child: Text(
-                        'настройки',
-                        style: TextStyle(
-                          fontFamily: AppFonts.display,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          letterSpacing: -0.4,
-                          color: AppColors.text,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 26),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: TabBar(
-                        controller: _tabController,
-                        isScrollable: compact,
-                        tabAlignment: compact ? TabAlignment.start : null,
-                        indicatorSize: TabBarIndicatorSize.tab,
-                        indicatorPadding: const EdgeInsets.all(4),
-                        indicator: BoxDecoration(
-                          color: AppColors.planned.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppColors.planned.withValues(alpha: 0.3),
+              child: AppWheelScroll(
+                child: SingleChildScrollView(
+                  key: const PageStorageKey('settings'),
+                  physics: const BouncingScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 16 : 32,
+                    16,
+                    compact ? 16 : 32,
+                    40,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(left: 60),
+                        child: Text(
+                          'настройки',
+                          style: TextStyle(
+                            fontFamily: AppFonts.display,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 18,
+                            letterSpacing: -0.4,
+                            color: AppColors.text,
                           ),
                         ),
-                        dividerColor: Colors.transparent,
-                        labelColor: AppColors.text,
-                        unselectedLabelColor: AppColors.textMuted,
-                        labelStyle: const TextStyle(
-                          fontFamily: AppFonts.body,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
+                      ),
+                      const SizedBox(height: 26),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: AppColors.border),
                         ),
-                        tabs: [
-                          for (final tab in const [
-                            (AppIcons.eye, 'внешний вид'),
-                            (AppIcons.video, 'плеер'),
-                            (AppIcons.plugs, 'источники'),
-                            (AppIcons.images, 'данные'),
-                            (AppIcons.info, 'о приложении'),
-                          ])
-                            Tab(
-                              height: 32 + 24 * textScale,
-                              icon: Icon(tab.$1, size: 16),
-                              text: tab.$2,
+                        child: TabBar(
+                          controller: _tabController,
+                          isScrollable: compact,
+                          tabAlignment: compact ? TabAlignment.start : null,
+                          indicatorSize: TabBarIndicatorSize.tab,
+                          indicatorPadding: const EdgeInsets.all(4),
+                          indicator: BoxDecoration(
+                            color: AppColors.planned.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.planned.withValues(alpha: 0.3),
                             ),
-                        ],
+                          ),
+                          dividerColor: Colors.transparent,
+                          labelColor: AppColors.text,
+                          unselectedLabelColor: AppColors.textMuted,
+                          labelStyle: const TextStyle(
+                            fontFamily: AppFonts.body,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                          tabs: [
+                            for (final tab in const [
+                              (AppIcons.eye, 'внешний вид'),
+                              (AppIcons.video, 'плеер'),
+                              (AppIcons.plugs, 'источники'),
+                              (AppIcons.images, 'данные'),
+                              (AppIcons.info, 'о приложении'),
+                            ])
+                              Tab(
+                                height: 32 + 24 * textScale,
+                                icon: Icon(tab.$1, size: 16),
+                                text: tab.$2,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    AnimatedBuilder(
-                      animation: _tabController,
-                      builder: (context, _) => [
-                        _AppearanceTab(settings: settings),
-                        _VideoTab(
-                          settings: context.watch<PlaybackSettingsStore>(),
-                        ),
-                        _ServicesTab(
-                          services: services,
-                          health: _health,
-                          checking: _checkingHealth,
-                          onCheckHealth: _checkHealth,
-                        ),
-                        _DataTab(
-                          settings: settings,
-                          stats: _stats,
-                          loading: _loadingStats,
-                          clearing: _clearing,
-                          onClearCache: _clearCache,
-                          apiCacheCount: services.persistentCacheCount,
-                        ),
-                        const _AboutTab(),
-                      ][_tabController.index],
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'анишка · версия 1.0.0',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AppFonts.body,
-                        fontSize: 10.5,
-                        color: AppColors.textFaint,
+                      const SizedBox(height: 16),
+                      AnimatedBuilder(
+                        animation: _tabController,
+                        builder: (context, _) => [
+                          _AppearanceTab(settings: settings),
+                          _VideoTab(
+                            settings: context.watch<PlaybackSettingsStore>(),
+                          ),
+                          _ServicesTab(
+                            services: services,
+                            health: _health,
+                            checking: _checkingHealth,
+                            onCheckHealth: _checkHealth,
+                          ),
+                          _DataTab(
+                            settings: settings,
+                            stats: _stats,
+                            loading: _loadingStats,
+                            clearing: _clearing,
+                            onClearCache: _clearCache,
+                            apiCacheCount: services.persistentCacheCount,
+                          ),
+                          const _AboutTab(),
+                        ][_tabController.index],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 20),
+                      const Text(
+                        'анишка · версия 1.0.0',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppFonts.body,
+                          fontSize: 10.5,
+                          color: AppColors.textFaint,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/utils/keyboard.dart';
 import '../../../ui/widgets/app_image.dart';
 import '../../../ui/widgets/app_ink_well.dart';
@@ -25,7 +26,7 @@ class StillsViewer extends StatefulWidget {
 class _StillsViewerState extends State<StillsViewer> {
   late PageController _pageController;
   late int _currentIndex;
-  final _railController = ScrollController();
+  final _railController = AppWheelScrollController();
   final _focusNode = FocusNode(
     debugLabel: 'stills viewer',
     skipTraversal: true,
@@ -360,86 +361,89 @@ class _StillsGalleryState extends State<StillsGallery> {
 
     return SizedBox(
       height: height,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        itemCount: widget.stills.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final url = widget.stills[index];
-          final isHovered = _hoveredIndex == index;
-          final isPressed = _pressedIndex == index;
+      child: AppWheelScroll(
+        axis: Axis.horizontal,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          itemCount: widget.stills.length,
+          separatorBuilder: (context, index) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final url = widget.stills[index];
+            final isHovered = _hoveredIndex == index;
+            final isPressed = _pressedIndex == index;
 
-          return MouseRegion(
-            onEnter: (_) => setState(() => _hoveredIndex = index),
-            onExit: (_) => setState(() => _hoveredIndex = null),
-            child: Material(
-              color: Colors.transparent,
-              child: AppInkWell(
-                label: 'открыть кадр ${index + 1} из ${widget.stills.length}',
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _openViewer(context, index),
-                onTapDown: (_) => setState(() => _pressedIndex = index),
-                onTapUp: (_) {
-                  setState(() => _pressedIndex = null);
-                },
-                onTapCancel: () => setState(() => _pressedIndex = null),
-                child: AnimatedScale(
-                  scale: isPressed ? 0.98 : 1.0,
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+            return MouseRegion(
+              onEnter: (_) => setState(() => _hoveredIndex = index),
+              onExit: (_) => setState(() => _hoveredIndex = null),
+              child: Material(
+                color: Colors.transparent,
+                child: AppInkWell(
+                  label: 'открыть кадр ${index + 1} из ${widget.stills.length}',
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _openViewer(context, index),
+                  onTapDown: (_) => setState(() => _pressedIndex = index),
+                  onTapUp: (_) {
+                    setState(() => _pressedIndex = null);
+                  },
+                  onTapCancel: () => setState(() => _pressedIndex = null),
+                  child: AnimatedScale(
+                    scale: isPressed ? 0.98 : 1.0,
+                    duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
-                    width: width,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: AppImage(
-                              url: url,
-                              fit: BoxFit.cover,
-                              memCacheWidth: 900,
-                            ),
-                          ),
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(12),
-                              ),
-                              border: Border.fromBorderSide(
-                                BorderSide(color: Color(0x1FFFFFFF)),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      width: width,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: AppImage(
+                                url: url,
+                                fit: BoxFit.cover,
+                                memCacheWidth: 900,
                               ),
                             ),
-                          ),
-                          if (isHovered)
-                            Positioned.fill(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.3),
-                                    ],
-                                  ),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(12),
+                                ),
+                                border: Border.fromBorderSide(
+                                  BorderSide(color: Color(0x1FFFFFFF)),
                                 ),
                               ),
                             ),
-                        ],
+                            if (isHovered)
+                              Positioned.fill(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.black.withValues(alpha: 0.3),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

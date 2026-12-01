@@ -3,6 +3,7 @@ import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../../core/models/anime_release.dart';
 import '../../../core/storage/library_store.dart';
+import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/utils/format.dart';
 import '../../../ui/widgets/anime_card.dart';
 import '../../../ui/widgets/anime_list_tile.dart';
@@ -68,31 +69,33 @@ class LibraryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = entries.map((entry) => entry.anime).toList();
     final count = entries.length;
-    return CustomScrollView(
-      key: PageStorageKey('library-${tab.name}-${grid ? 'grid' : 'list'}'),
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 18),
-            child: SectionHeader(
-              title: tab.label,
-              subtitle: count == 0
-                  ? 'здесь пока пусто'
-                  : '${releasesLabel(count)} в вашей библиотеке',
+    return AppWheelScroll(
+      child: CustomScrollView(
+        key: PageStorageKey('library-${tab.name}-${grid ? 'grid' : 'list'}'),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 18),
+              child: SectionHeader(
+                title: tab.label,
+                subtitle: count == 0
+                    ? 'здесь пока пусто'
+                    : '${releasesLabel(count)} в вашей библиотеке',
+              ),
             ),
           ),
-        ),
-        if (items.isEmpty)
-          SliverFillRemaining(hasScrollBody: false, child: _empty())
-        else if (grid)
-          SliverAnimeGrid(items: items, onTap: onOpen)
-        else
-          SliverAnimeList(items: items, onTap: onOpen),
-        const SliverToBoxAdapter(child: SizedBox(height: 28)),
-      ],
+          if (items.isEmpty)
+            SliverFillRemaining(hasScrollBody: false, child: _empty())
+          else if (grid)
+            SliverAnimeGrid(items: items, onTap: onOpen)
+          else
+            SliverAnimeList(items: items, onTap: onOpen),
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
+        ],
+      ),
     );
   }
 }

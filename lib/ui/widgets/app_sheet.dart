@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/keyboard.dart';
 import '../icons/app_icons.dart';
@@ -174,9 +175,11 @@ class _AppSheetState extends State<AppSheet> {
                           const Divider(),
                           Flexible(
                             child: widget.scrollable
-                                ? SingleChildScrollView(
-                                    padding: const EdgeInsets.all(20),
-                                    child: widget.child,
+                                ? AppWheelScroll(
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(20),
+                                      child: widget.child,
+                                    ),
                                   )
                                 : widget.child,
                           ),
