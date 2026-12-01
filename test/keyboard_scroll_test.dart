@@ -22,13 +22,14 @@ void main() {
   }) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final routeStack = modals ?? ModalRouteStack();
     await tester.pumpWidget(
       KeyboardScroll(
-        modals: modals,
+        modals: routeStack,
         child: MaterialApp(
           shortcuts: KeyboardScroll.shortcuts,
           actions: KeyboardScroll.actions,
-          navigatorObservers: [?modals],
+          navigatorObservers: [routeStack],
           home: Scaffold(body: body),
         ),
       ),
@@ -185,6 +186,59 @@ void main() {
     expect(page.offset, 0);
   });
 
+  testWidgets('a pushed page cannot scroll the offstage page behind it', (
+    tester,
+  ) async {
+    await pumpApp(tester, tallList(page));
+    final context = tester.element(find.byType(Scaffold));
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) => const Scaffold(
+          body: Focus(autofocus: true, child: Text('top page')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+
+    expect(page.offset, 0);
+  });
+
+  testWidgets('modified arrow shortcuts are not consumed as page scroll', (
+    tester,
+  ) async {
+    var sawControlArrow = false;
+    await pumpApp(
+      tester,
+      Column(
+        children: [
+          Focus(
+            autofocus: true,
+            onKeyEvent: (node, event) {
+              if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                sawControlArrow = HardwareKeyboard.instance.isControlPressed;
+                return KeyEventResult.ignored;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: const SizedBox(height: 40),
+          ),
+          Expanded(child: tallList(page)),
+        ],
+      ),
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    expect(sawControlArrow, isTrue);
+    expect(page.offset, 0);
+  });
+
   testWidgets('PageDown scrolls the open dialog, not the page behind it', (
     tester,
   ) async {
@@ -217,6 +271,51 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pump();
     expect(sheet.offset, sheet.position.maxScrollExtent);
+    expect(page.offset, 0);
+  });
+
+  testWidgets('a focused inner list in a modal gets the arrow key', (
+    tester,
+  ) async {
+    final modals = ModalRouteStack();
+    final outer = ScrollController();
+    final inner = ScrollController();
+    addTearDown(() {
+      if (outer.hasClients) outer.dispose();
+      if (inner.hasClients) inner.dispose();
+    });
+    await pumpApp(tester, tallList(page), modals: modals);
+
+    showDialog<void>(
+      context: tester.element(find.byType(Scaffold)),
+      builder: (context) => SizedBox(
+        height: 400,
+        child: ListView(
+          controller: outer,
+          children: [
+            SizedBox(
+              height: 150,
+              child: ListView.builder(
+                controller: inner,
+                itemCount: 40,
+                itemBuilder: (context, index) => Focus(
+                  autofocus: index == 0,
+                  child: SizedBox(height: 40, child: Text('nested $index')),
+                ),
+              ),
+            ),
+            const SizedBox(height: 1000),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+
+    expect(inner.offset, 50);
+    expect(outer.offset, 0);
     expect(page.offset, 0);
   });
 

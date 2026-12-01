@@ -62,6 +62,7 @@ class _KeyboardScrollState extends State<KeyboardScroll> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    if (_hasModifier) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (!_pageKeys.contains(key)) return KeyEventResult.ignored;
 
@@ -97,13 +98,18 @@ class _KeyboardScrollState extends State<KeyboardScroll> {
   }
 
   ScrollableState? _target(FocusNode node) {
-    final modalContext = _modalContext();
-    if (modalContext != null) return _screenScrollable(modalContext);
-
     final primary = FocusManager.instance.primaryFocus?.context;
+    final scope = _modalContext() ?? _pageContext();
+    if (scope != null) {
+      if (primary != null && _isDescendantOf(primary, scope)) {
+        final focused = Scrollable.maybeOf(primary, axis: Axis.vertical);
+        if (_canScroll(focused)) return focused;
+      }
+      return _screenScrollable(scope);
+    }
     if (primary != null) {
       final focused = Scrollable.maybeOf(primary, axis: Axis.vertical);
-      if (focused != null) return focused;
+      if (_canScroll(focused)) return focused;
     }
     final root = node.context;
     return root == null ? null : _screenScrollable(root);
@@ -131,6 +137,38 @@ class _KeyboardScrollState extends State<KeyboardScroll> {
   BuildContext? _modalContext() {
     final modal = widget.modals?.topModal;
     return modal is ModalRoute ? modal.subtreeContext : null;
+  }
+
+  BuildContext? _pageContext() {
+    final page = widget.modals?.topPage;
+    return page is ModalRoute ? page.subtreeContext : null;
+  }
+
+  bool get _hasModifier {
+    final keyboard = HardwareKeyboard.instance;
+    return keyboard.isShiftPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed;
+  }
+
+  bool _canScroll(ScrollableState? scrollable) =>
+      scrollable != null &&
+      scrollable.position.hasPixels &&
+      scrollable.position.maxScrollExtent > scrollable.position.minScrollExtent;
+
+  bool _isDescendantOf(BuildContext context, BuildContext ancestor) {
+    if (identical(context, ancestor)) return true;
+    if (context is! Element || ancestor is! Element) return false;
+    var found = false;
+    context.visitAncestorElements((element) {
+      if (identical(element, ancestor)) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
   }
 
   /// The largest visible vertical scrollable that can move; on equal sizes
@@ -189,8 +227,14 @@ class _KeyboardScrollAction extends ContextAction<ScrollIntent> {
       context?.findAncestorStateOfType<_KeyboardScrollState>();
 
   @override
-  bool isEnabled(ScrollIntent intent, [BuildContext? context]) =>
-      _state(context) != null;
+  bool isEnabled(ScrollIntent intent, [BuildContext? context]) {
+    final keyboard = HardwareKeyboard.instance;
+    return !keyboard.isShiftPressed &&
+        !keyboard.isControlPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isMetaPressed &&
+        _state(context) != null;
+  }
 
   @override
   void invoke(ScrollIntent intent, [BuildContext? context]) {

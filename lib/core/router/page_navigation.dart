@@ -12,11 +12,15 @@ const _sideButtonPlatforms = {TargetPlatform.linux, TargetPlatform.windows};
 /// viewer): they live in the same navigator but never change the page stack.
 class ModalRouteStack extends NavigatorObserver {
   final List<Route<dynamic>> _modals = [];
+  final List<Route<dynamic>> _pages = [];
 
   bool get hasModal => _modals.isNotEmpty;
 
   /// The modal currently on top, if any.
   Route<dynamic>? get topModal => _modals.isEmpty ? null : _modals.last;
+
+  /// The active routed page, excluding dialogs and other modal routes.
+  Route<dynamic>? get topPage => _pages.isEmpty ? null : _pages.last;
 
   bool _isModal(Route<dynamic>? route) =>
       route != null &&
@@ -25,23 +29,36 @@ class ModalRouteStack extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_isModal(route)) _modals.add(route);
+    if (_isModal(route)) {
+      _modals.add(route);
+    } else {
+      _pages.add(route);
+    }
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _modals.remove(route);
+    _pages.remove(route);
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _modals.remove(route);
+    _pages.remove(route);
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (oldRoute != null) _modals.remove(oldRoute);
-    if (_isModal(newRoute)) _modals.add(newRoute!);
+    if (oldRoute != null) _pages.remove(oldRoute);
+    if (newRoute != null) {
+      if (_isModal(newRoute)) {
+        _modals.add(newRoute);
+      } else {
+        _pages.add(newRoute);
+      }
+    }
   }
 }
 
