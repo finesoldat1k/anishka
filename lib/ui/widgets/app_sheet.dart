@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../icons/app_icons.dart';
 import 'preference_card.dart';
@@ -127,9 +128,11 @@ class AppSheet extends StatelessWidget {
                   const Divider(),
                   Flexible(
                     child: scrollable
-                        ? SingleChildScrollView(
-                            padding: const EdgeInsets.all(20),
-                            child: child,
+                        ? AppWheelScroll(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(20),
+                              child: child,
+                            ),
                           )
                         : child,
                   ),

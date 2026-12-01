@@ -10,6 +10,7 @@ import '../../core/services/app_services.dart';
 import '../../core/storage/search_store.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/format.dart';
@@ -406,19 +407,24 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    return CustomScrollView(
-      key: PageStorageKey('results-$_query-${_mode.name}'),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
+    final resultsId = 'results-$_query-${_mode.name}';
+    return AppWheelScroll(
+      // The switcher keeps both result panes mounted during a transition.
+      key: ValueKey(resultsId),
+      child: CustomScrollView(
+        key: PageStorageKey(resultsId),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          if (_mode == AnimeViewMode.grid)
+            SliverAnimeGrid(items: _results, onTap: _open)
+          else
+            SliverAnimeList(items: _results, onTap: _open),
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
+        ],
       ),
-      slivers: [
-        if (_mode == AnimeViewMode.grid)
-          SliverAnimeGrid(items: _results, onTap: _open)
-        else
-          SliverAnimeList(items: _results, onTap: _open),
-        const SliverToBoxAdapter(child: SizedBox(height: 28)),
-      ],
     );
   }
 }
@@ -449,60 +455,68 @@ class _SearchStart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _SectionHeader(label: 'попробуйте'),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final suggestion in suggestions)
-                  _SuggestionChip(
-                    label: suggestion,
-                    onTap: () => onSuggestion(suggestion),
-                  ),
-              ],
-            ),
-            if (history.isNotEmpty) ...[
-              const SizedBox(height: 28),
-              _SectionHeader(label: 'история поиска', onClear: onClearHistory),
+    return AppWheelScroll(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SectionHeader(label: 'попробуйте'),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final item in history)
-                    _HistoryChip(
-                      label: item,
-                      onTap: () => onHistoryTap(item),
-                      onRemove: () => onHistoryRemove(item),
+                  for (final suggestion in suggestions)
+                    _SuggestionChip(
+                      label: suggestion,
+                      onTap: () => onSuggestion(suggestion),
                     ),
                 ],
               ),
+              if (history.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                _SectionHeader(
+                  label: 'история поиска',
+                  onClear: onClearHistory,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in history)
+                      _HistoryChip(
+                        label: item,
+                        onTap: () => onHistoryTap(item),
+                        onRemove: () => onHistoryRemove(item),
+                      ),
+                  ],
+                ),
+              ],
+              if (visited.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                _SectionHeader(
+                  label: 'недавно посещённые',
+                  onClear: onClearVisited,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in visited)
+                      _VisitedChip(
+                        anime: item,
+                        onTap: () => onVisitedTap(item),
+                      ),
+                  ],
+                ),
+              ],
             ],
-            if (visited.isNotEmpty) ...[
-              const SizedBox(height: 28),
-              _SectionHeader(
-                label: 'недавно посещённые',
-                onClear: onClearVisited,
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final item in visited)
-                    _VisitedChip(anime: item, onTap: () => onVisitedTap(item)),
-                ],
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

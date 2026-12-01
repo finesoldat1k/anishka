@@ -11,6 +11,7 @@ import '../../core/services/app_services.dart';
 import '../../core/storage/library_store.dart';
 import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/layout.dart';
@@ -182,134 +183,98 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
             onRefresh: () => _load(refresh: true),
             color: AppColors.accentBright,
             backgroundColor: AppColors.surfaceHigh,
-            child: CustomScrollView(
-              key: PageStorageKey(
-                'voices-${widget.shikimoriId ?? anime?.shikimoriAnime.id}',
-              ),
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: _loading && anime == null
-                          ? SubpageHeaderSkeleton(compact: compact)
-                          : SubpageHeader(
-                              eyebrow: 'воспроизведение · шаг 1',
-                              title: title,
-                              subtitle: sources.isEmpty
-                                  ? 'озвучка, оригинал и субтитры'
-                                  : '${sources.length} ${_voicesLabel(sources.length)} · '
-                                        '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите перевод'}',
-                              compact: compact,
-                              leading: poster == null || poster.isEmpty
-                                  ? null
-                                  : SizedBox(
-                                      width: compact ? 42 : 50,
-                                      child: AspectRatio(
-                                        aspectRatio: 2 / 3,
-                                        child: AppImage(
-                                          url: poster,
-                                          borderRadius: BorderRadius.circular(
-                                            9,
-                                          ),
-                                          memCacheWidth: 150,
-                                        ),
-                                      ),
-                                    ),
-                            ),
-                    ),
-                  ),
+            child: AppWheelScroll(
+              child: CustomScrollView(
+                key: PageStorageKey(
+                  'voices-${widget.shikimoriId ?? anime?.shikimoriAnime.id}',
                 ),
-                if (_loading && sources.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        pageGutter(width, maxWidth: 980),
-                        18,
-                        pageGutter(width, maxWidth: 980),
-                        0,
-                      ),
-                      child: const TranslationFiltersSkeleton(),
-                    ),
-                  )
-                else if (sources.length > 1)
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                slivers: [
                   SliverToBoxAdapter(
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 980),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
-                          child: _TranslationFilters(
-                            sources: sources,
-                            language: _language,
-                            kind: _kind,
-                            onLanguageChanged: (value) =>
-                                setState(() => _language = value),
-                            onKindChanged: (value) =>
-                                setState(() => _kind = value),
-                            searchController: _searchController,
-                            onQueryChanged: (value) =>
-                                setState(() => _query = value),
-                            onReset: _resetFilters,
+                        child: _loading && anime == null
+                            ? SubpageHeaderSkeleton(compact: compact)
+                            : SubpageHeader(
+                                eyebrow: 'воспроизведение · шаг 1',
+                                title: title,
+                                subtitle: sources.isEmpty
+                                    ? 'озвучка, оригинал и субтитры'
+                                    : '${sources.length} ${_voicesLabel(sources.length)} · '
+                                          '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите перевод'}',
+                                compact: compact,
+                                leading: poster == null || poster.isEmpty
+                                    ? null
+                                    : SizedBox(
+                                        width: compact ? 42 : 50,
+                                        child: AspectRatio(
+                                          aspectRatio: 2 / 3,
+                                          child: AppImage(
+                                            url: poster,
+                                            borderRadius: BorderRadius.circular(
+                                              9,
+                                            ),
+                                            memCacheWidth: 150,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                      ),
+                    ),
+                  ),
+                  if (_loading && sources.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pageGutter(width, maxWidth: 980),
+                          18,
+                          pageGutter(width, maxWidth: 980),
+                          0,
+                        ),
+                        child: const TranslationFiltersSkeleton(),
+                      ),
+                    )
+                  else if (sources.length > 1)
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 980),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              padding,
+                              18,
+                              padding,
+                              0,
+                            ),
+                            child: _TranslationFilters(
+                              sources: sources,
+                              language: _language,
+                              kind: _kind,
+                              onLanguageChanged: (value) =>
+                                  setState(() => _language = value),
+                              onKindChanged: (value) =>
+                                  setState(() => _kind = value),
+                              searchController: _searchController,
+                              onQueryChanged: (value) =>
+                                  setState(() => _query = value),
+                              onReset: _resetFilters,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                if (_error != null)
-                  SliverToBoxAdapter(
-                    child: ErrorState(
-                      message: _error!,
-                      compact: true,
-                      onRetry: () => _load(refresh: true),
-                    ),
-                  )
-                else if (_loading && sources.isEmpty)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      pageGutter(width, maxWidth: 980),
-                      22,
-                      pageGutter(width, maxWidth: 980),
-                      0,
-                    ),
-                    sliver: SliverSkeletonList(
-                      itemExtent:
-                          (compact ? 144 : 152) *
-                          (MediaQuery.textScalerOf(context).scale(14) / 14)
-                              .clamp(1.0, double.infinity),
-                      itemBuilder: (context, index) =>
-                          VoiceTileSkeleton(compact: compact),
-                    ),
-                  )
-                else if (sources.isEmpty)
-                  SliverToBoxAdapter(
-                    child: EmptyState(
-                      icon: AppIcons.waveform,
-                      title: 'переводы пока не найдены',
-                      message:
-                          'для этого тайтла не нашлось доступных вариантов просмотра. '
-                          'попробуйте обновить страницу позже.',
-                      actionLabel: 'обновить',
-                      onAction: () => _load(refresh: true),
-                      compact: true,
-                    ),
-                  )
-                else ...[
-                  if (filtered.isEmpty)
+                  if (_error != null)
                     SliverToBoxAdapter(
-                      child: EmptyState(
-                        icon: AppIcons.magnifyingGlassMinus,
-                        title: 'ничего не найдено',
-                        message: 'попробуйте другой язык, тип перевода или поисковый запрос.',
-                        actionLabel: 'сбросить фильтры',
-                        onAction: _resetFilters,
+                      child: ErrorState(
+                        message: _error!,
                         compact: true,
+                        onRetry: () => _load(refresh: true),
                       ),
                     )
-                  else
+                  else if (_loading && sources.isEmpty)
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         pageGutter(width, maxWidth: 980),
@@ -317,43 +282,86 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                         pageGutter(width, maxWidth: 980),
                         0,
                       ),
-                      sliver: SliverList.separated(
-                        itemCount: filtered.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final source = filtered[index];
-                          final progress = library.progressFor(
-                            source.release.id,
-                          );
-                          final isCurrent =
-                              progress != null &&
-                              progress.voice == source.voiceover.id;
-                          return _VoiceTile(
-                            source: source,
-                            current: isCurrent,
-                            lastEpisode: isCurrent ? progress.episode : null,
-                            compact: compact,
-                            onTap: () => _openVoice(anime!, source.voiceover),
-                          );
-                        },
+                      sliver: SliverSkeletonList(
+                        itemExtent:
+                            (compact ? 144 : 152) *
+                            (MediaQuery.textScalerOf(context).scale(14) / 14)
+                                .clamp(1.0, double.infinity),
+                        itemBuilder: (context, index) =>
+                            VoiceTileSkeleton(compact: compact),
                       ),
-                    ),
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 980),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24),
-                          child: SourceNote(
-                            padding: EdgeInsets.only(top: 30, bottom: 30),
+                    )
+                  else if (sources.isEmpty)
+                    SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: AppIcons.waveform,
+                        title: 'переводы пока не найдены',
+                        message:
+                            'для этого тайтла не нашлось доступных вариантов просмотра. '
+                            'попробуйте обновить страницу позже.',
+                        actionLabel: 'обновить',
+                        onAction: () => _load(refresh: true),
+                        compact: true,
+                      ),
+                    )
+                  else ...[
+                    if (filtered.isEmpty)
+                      SliverToBoxAdapter(
+                        child: EmptyState(
+                          icon: AppIcons.magnifyingGlassMinus,
+                          title: 'ничего не найдено',
+                          message: 'попробуйте другой язык, тип перевода или поисковый запрос.',
+                          actionLabel: 'сбросить фильтры',
+                          onAction: _resetFilters,
+                          compact: true,
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          pageGutter(width, maxWidth: 980),
+                          22,
+                          pageGutter(width, maxWidth: 980),
+                          0,
+                        ),
+                        sliver: SliverList.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final source = filtered[index];
+                            final progress = library.progressFor(
+                              source.release.id,
+                            );
+                            final isCurrent =
+                                progress != null &&
+                                progress.voice == source.voiceover.id;
+                            return _VoiceTile(
+                              source: source,
+                              current: isCurrent,
+                              lastEpisode: isCurrent ? progress.episode : null,
+                              compact: compact,
+                              onTap: () => _openVoice(anime!, source.voiceover),
+                            );
+                          },
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 980),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 24),
+                            child: SourceNote(
+                              padding: EdgeInsets.only(top: 30, bottom: 30),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

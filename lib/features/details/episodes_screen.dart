@@ -10,6 +10,7 @@ import '../../core/repository/unified_repository.dart';
 import '../../core/services/app_services.dart';
 import '../../core/storage/library_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/format.dart';
@@ -52,7 +53,7 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
   static const int _episodesPerPage = 20;
   int _visibleCount = _episodesPerPage;
   bool _loadingMore = false;
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = AppWheelScrollController();
 
   @override
   void initState() {

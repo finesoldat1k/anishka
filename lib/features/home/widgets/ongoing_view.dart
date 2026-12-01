@@ -6,6 +6,7 @@ import '../../../core/models/shikimori_anime.dart';
 import '../../../core/repository/unified_repository.dart';
 import '../../../core/services/app_services.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/utils/errors.dart';
 import '../../../core/utils/format.dart';
 import '../../../ui/widgets/anime_card.dart';
@@ -29,7 +30,7 @@ class _OngoingViewState extends State<OngoingView> {
   static const int _pageSize = 30;
 
   late final UnifiedRepository _repository;
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = AppWheelScrollController();
   final List<ShikimoriAnime> _items = [];
   int _page = 1;
   bool _loading = true;
