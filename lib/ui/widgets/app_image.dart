@@ -17,6 +17,7 @@ class AppImage extends StatelessWidget {
     this.alignment = Alignment.center,
     this.memCacheWidth,
     this.fallbackLabel,
+    this.fallback,
     this.canvasOnly = false,
   });
 
@@ -28,6 +29,7 @@ class AppImage extends StatelessWidget {
   final Alignment alignment;
   final int? memCacheWidth;
   final String? fallbackLabel;
+  final Widget? fallback;
 
   /// On web, force a canvas-decoded image instead of an HTML `<img>`.
   ///
@@ -40,7 +42,7 @@ class AppImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final effectiveUrl = _resolveUrl(url);
     final image = effectiveUrl == null || effectiveUrl.isEmpty
-        ? _ImageFallback(label: fallbackLabel)
+        ? fallback ?? _ImageFallback(label: fallbackLabel)
         : kIsWeb
         ? _WebImage(
             url: effectiveUrl,
@@ -49,6 +51,7 @@ class AppImage extends StatelessWidget {
             width: width,
             height: height,
             fallbackLabel: fallbackLabel,
+            fallback: fallback,
           )
         : CachedNetworkImage(
             imageUrl: effectiveUrl,
@@ -59,9 +62,10 @@ class AppImage extends StatelessWidget {
             memCacheWidth: memCacheWidth,
             fadeInDuration: const Duration(milliseconds: 260),
             fadeOutDuration: const Duration(milliseconds: 120),
-            placeholder: (context, url) => const _ImagePlaceholder(),
+            placeholder: (context, url) =>
+                fallback ?? const _ImagePlaceholder(),
             errorWidget: (context, url, error) =>
-                _ImageFallback(label: fallbackLabel),
+                fallback ?? _ImageFallback(label: fallbackLabel),
           );
 
     if (borderRadius == null) return image;
@@ -86,6 +90,7 @@ class _WebImage extends StatelessWidget {
     this.width,
     this.height,
     this.fallbackLabel,
+    this.fallback,
   });
 
   final String url;
@@ -94,6 +99,7 @@ class _WebImage extends StatelessWidget {
   final double? width;
   final double? height;
   final String? fallbackLabel;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -104,11 +110,13 @@ class _WebImage extends StatelessWidget {
       width: width,
       height: height,
       frameBuilder: (context, child, frame, synchronous) =>
-          frame != null || synchronous ? child : const _ImagePlaceholder(),
+          frame != null || synchronous
+          ? child
+          : fallback ?? const _ImagePlaceholder(),
       // Use canvas strategy since proxy adds CORS headers
       webHtmlElementStrategy: WebHtmlElementStrategy.never,
       errorBuilder: (context, error, stackTrace) =>
-          _ImageFallback(label: fallbackLabel),
+          fallback ?? _ImageFallback(label: fallbackLabel),
     );
   }
 }

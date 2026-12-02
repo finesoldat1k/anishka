@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:anishka/core/models/anime_episode.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/features/player/episode_picker_sheet.dart';
+import 'package:anishka/ui/widgets/voice_avatar.dart';
 
 AnimeEpisode episode(int ordinal) {
   return AnimeEpisode(
@@ -58,6 +59,7 @@ void main() {
 
     expect(find.text('серии'), findsOneWidget);
     expect(find.text('озвучка: студия'), findsOneWidget);
+    expect(find.byType(VoiceAvatar), findsOneWidget);
     // Voiceover chips are gone: only the fixed voice label is present.
     expect(find.text('студия'), findsNothing);
     expect(find.text('сейчас'), findsOneWidget);

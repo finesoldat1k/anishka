@@ -1229,6 +1229,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       context,
       episodes: release.episodes,
       voiceTitle: voice.title,
+      voiceLogoUrl: voice.logoUrl,
+      voiceSource: voice.source,
       currentOrdinal: _episode?.ordinal,
     );
     if (!mounted) return;
@@ -1625,6 +1627,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       return _guardPlayerRoute(
         _EmbedPlayerScaffold(
           title: release?.displayTitle ?? '',
+          voice: _voice,
           episodeLabel:
               '${embedEpisode.displayName} · ${_voice?.title ?? 'озвучка'}',
           playerLabel: embedEpisode.embedLabel ?? '',
@@ -1687,6 +1690,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ),
                   ),
                   _TopBar(
+                    voice: _voice,
                     onBack: _goBack,
                     onActivity: _revealControls,
                     visible: _controlsVisible,
@@ -1820,6 +1824,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 class _EmbedPlayerScaffold extends StatelessWidget {
   const _EmbedPlayerScaffold({
     required this.title,
+    required this.voice,
     required this.episodeLabel,
     required this.playerLabel,
     required this.embedUrl,
@@ -1828,6 +1833,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
   });
 
   final String title;
+  final VoiceoverInfo? voice;
   final String episodeLabel;
   final String playerLabel;
   final String embedUrl;
@@ -1873,15 +1879,10 @@ class _EmbedPlayerScaffold extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 3),
-                          Text(
-                            episodeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 11,
-                              color: AppColors.textMuted,
-                            ),
+                          PlayerVoiceLabel(
+                            label: episodeLabel,
+                            voice: voice,
+                            color: AppColors.textMuted,
                           ),
                         ],
                       ),
@@ -1922,6 +1923,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
 
 class _TopBar extends StatelessWidget {
   const _TopBar({
+    required this.voice,
     required this.onBack,
     required this.visible,
     required this.onActivity,
@@ -1937,6 +1939,7 @@ class _TopBar extends StatelessWidget {
   });
 
   final bool visible;
+  final VoiceoverInfo? voice;
   final VoidCallback onBack;
   final VoidCallback onActivity;
   final bool compact;
@@ -2006,16 +2009,7 @@ class _TopBar extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 3),
-                          Text(
-                            episodeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 11,
-                              color: AppColors.textSoft,
-                            ),
-                          ),
+                          PlayerVoiceLabel(label: episodeLabel, voice: voice),
                         ],
                       ),
                     ),

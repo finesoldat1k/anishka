@@ -23,8 +23,8 @@ import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
 import '../../ui/widgets/preference_card.dart';
+import '../../ui/widgets/voice_avatar.dart';
 import 'widgets/subpage_header.dart';
-import 'widgets/voice_avatar.dart';
 
 /// First step of playback: pick a studio / voiceover track.
 class VoiceoverScreen extends StatefulWidget {
@@ -1081,6 +1081,7 @@ class _VoiceTileState extends State<_VoiceTile>
                   VoiceAvatar(
                     title: voice.title,
                     logoUrl: voice.logoUrl,
+                    source: voice.source,
                     size: widget.compact ? 46 : 52,
                   ),
                   SizedBox(width: widget.compact ? 13 : 16),

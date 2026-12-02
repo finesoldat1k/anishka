@@ -1073,7 +1073,11 @@ class UnifiedRepository {
         title: source.title,
         subtitle: source.subtitle ?? '${source.providerId} · ${source.title}',
         source: source.providerId,
-        logoUrl: source.logoUrl,
+        // Older caches from these providers put anime frames in the logo field.
+        logoUrl:
+            const {'kodik', 'hdrezka', 'sameband'}.contains(source.providerId)
+            ? null
+            : source.logoUrl,
         episodeCount: episodes.length,
         translation: source.translation,
       );

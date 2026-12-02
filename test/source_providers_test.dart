@@ -34,6 +34,7 @@ void main() {
         contains('season=1&episode=2'),
       );
       expect(found.first.id, startsWith('kodik::serial-1::'));
+      expect(found.every((source) => source.logoUrl == null), isTrue);
     });
 
     test('falls back to the search payload when the embed is unavailable',
@@ -47,6 +48,7 @@ void main() {
       expect(found.first.episodes, hasLength(3));
       expect(found.first.episodes.last.ordinal, 3);
       expect(found.last.episodes, hasLength(1));
+      expect(found.every((source) => source.logoUrl == null), isTrue);
       expect(
         found.first.episodes.last.resolverId,
         contains('episode=3'),

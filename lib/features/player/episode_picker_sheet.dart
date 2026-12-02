@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/anime_episode.dart';
 import '../../core/theme/app_scroll_behavior.dart';
-import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_sheet.dart';
 import '../../ui/widgets/episode_card.dart';
+import '../../ui/widgets/voice_avatar.dart';
 
 /// In-player episode picker.
 ///
@@ -15,6 +15,8 @@ Future<AnimeEpisode?> showEpisodePickerSheet(
   BuildContext context, {
   required List<AnimeEpisode> episodes,
   required String voiceTitle,
+  String? voiceLogoUrl,
+  String? voiceSource,
   int? currentOrdinal,
 }) {
   if (episodes.isEmpty) return Future<AnimeEpisode?>.value();
@@ -28,6 +30,8 @@ Future<AnimeEpisode?> showEpisodePickerSheet(
     builder: (context) => _EpisodePickerSheet(
       episodes: sorted,
       voiceTitle: voiceTitle,
+      voiceLogoUrl: voiceLogoUrl,
+      voiceSource: voiceSource,
       currentOrdinal: currentOrdinal,
     ),
   );
@@ -37,11 +41,14 @@ class _EpisodePickerSheet extends StatefulWidget {
   const _EpisodePickerSheet({
     required this.episodes,
     required this.voiceTitle,
+    this.voiceLogoUrl,
+    this.voiceSource,
     this.currentOrdinal,
   });
 
   final List<AnimeEpisode> episodes;
   final String voiceTitle;
+  final String? voiceLogoUrl, voiceSource;
   final int? currentOrdinal;
 
   @override
@@ -93,7 +100,12 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
     return AppSheet(
       title: 'серии',
       subtitle: 'озвучка: ${widget.voiceTitle}',
-      icon: AppIcons.filmStrip,
+      leading: VoiceAvatar(
+        title: widget.voiceTitle,
+        logoUrl: widget.voiceLogoUrl,
+        source: widget.voiceSource,
+        size: 36,
+      ),
       scrollable: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: listMaxHeight),

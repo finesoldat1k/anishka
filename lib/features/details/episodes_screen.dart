@@ -20,8 +20,8 @@ import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/skeleton.dart';
 import '../../ui/widgets/source_note.dart';
 import '../../ui/widgets/state_views.dart';
+import '../../ui/widgets/voice_avatar.dart';
 import 'widgets/subpage_header.dart';
-import 'widgets/voice_avatar.dart';
 
 /// Second step of playback: episodes of the selected voiceover.
 ///
@@ -232,6 +232,7 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
                                     : VoiceAvatar(
                                         title: voice.title,
                                         logoUrl: voice.logoUrl,
+                                        source: voice.source,
                                         size: compact ? 42 : 50,
                                       ),
                                 trailing: voice == null

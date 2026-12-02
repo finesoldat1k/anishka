@@ -275,7 +275,6 @@ class HDRezka implements SourceProvider, StreamResolvableSourceProvider {
           providerId: 'hdrezka',
           title: translation.title.isEmpty ? 'hdrezka' : translation.title,
           subtitle: 'hdrezka · ${page.title}',
-          logoUrl: page.thumbnail,
           episodeCount: episodes.length,
           episodes: episodes,
           hasDirectStreams: false,

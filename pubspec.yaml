@@ -45,6 +45,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/logo.png
+    - assets/voiceovers/
   fonts:
     - family: Unbounded
       fonts:

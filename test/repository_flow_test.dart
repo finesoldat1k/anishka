@@ -130,10 +130,42 @@ void main() {
         titleHint: 'Test Anime',
       );
 
-      expect(
-        full.sources.map((source) => source.sourceType),
-        ['alpha', 'beta'],
+      expect(full.sources.map((source) => source.sourceType), [
+        'alpha',
+        'beta',
+      ]);
+    });
+
+    test('old cached anime posters never become studio logos', () async {
+      const image = 'https://images.example/anime-frame.jpg';
+      final providers = [
+        for (final id in ['kodik', 'hdrezka', 'sameband', 'custom'])
+          _MockSource(id, logoUrl: image),
+      ];
+      final logoRepository = UnifiedRepository(
+        registry: ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: [provider],
+            enabledIds: {'yani'},
+          ),
+          sources: SourceProviderRegistry.create(
+            providers: providers,
+            enabledIds: providers.map((item) => item.id).toSet(),
+          ),
+        ),
+        cache: UnifiedCache(),
       );
+      final full = await logoRepository.getAnimeWithSources(
+        42,
+        titleHint: 'Test Anime',
+      );
+      expect(full.sources, hasLength(4));
+      for (final source in full.sources) {
+        expect(
+          source.voiceover.logoUrl,
+          source.sourceType == 'custom' ? image : null,
+        );
+      }
     });
   });
 }
@@ -227,7 +259,9 @@ class _LazySource implements SourceProvider {
 }
 
 class _MockSource implements SourceProvider {
-  _MockSource(this.id);
+  _MockSource(this.id, {this.logoUrl});
+
+  final String? logoUrl;
 
   @override
   final String id;
@@ -245,6 +279,7 @@ class _MockSource implements SourceProvider {
         id: '$id:$shikimoriId',
         providerId: id,
         title: id,
+        logoUrl: logoUrl,
         episodeCount: 1,
         hasDirectStreams: true,
         episodes: [

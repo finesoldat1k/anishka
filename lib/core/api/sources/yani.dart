@@ -212,7 +212,6 @@ class Yani implements SourceProvider {
           providerId: id,
           title: names[entry.key]!,
           subtitle: '$id · ${players.join(', ')}',
-          logoUrl: _studioLogo(names[entry.key]!),
           translation: entry.value.values.first.first.translation,
           episodeCount: episodes.length,
           episodes: episodes,
@@ -252,41 +251,6 @@ class Yani implements SourceProvider {
       hash = (hash * 0x01000193) & 0xFFFFFFFF;
     }
     return hash.toRadixString(16).padLeft(8, '0');
-  }
-
-  static String? _studioLogo(String studio) {
-    final value = studio.toLowerCase();
-    if (value.contains('anilibria') || value.contains('aniliberty')) {
-      return 'https://anilibria.top/favicon.ico';
-    }
-    if (value.contains('animevost')) {
-      return 'https://animevost.org/favicon.ico';
-    }
-    if (value.contains('anidub')) {
-      return 'https://anidub.com/favicon.ico';
-    }
-    if (value.contains('onwave')) {
-      return 'https://onwave.ru/favicon.ico';
-    }
-    if (value.contains('dreamcast')) {
-      return 'https://dreamerscast.com/favicon.ico';
-    }
-    if (value.contains('jam')) {
-      return 'https://jam-club.ru/favicon.ico';
-    }
-    if (value.contains('shiza')) {
-      return 'https://shiza-project.com/favicon.ico';
-    }
-    if (value.contains('anistar')) {
-      return 'https://anistar.org/favicon.ico';
-    }
-    if (value.contains('anibaza')) {
-      return 'https://anibaza.ru/favicon.ico';
-    }
-    if (value.contains('studioband')) {
-      return 'https://studioband.ru/favicon.ico';
-    }
-    return null;
   }
 
   static int _studioPriority(String studio) {

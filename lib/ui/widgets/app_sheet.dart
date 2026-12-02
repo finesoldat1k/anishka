@@ -36,12 +36,14 @@ class AppSheet extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.icon,
+    this.leading,
     this.scrollable = true,
     required this.child,
   });
   final String title;
   final String? subtitle;
   final IconData? icon;
+  final Widget? leading;
   final bool scrollable;
   final Widget child;
 
@@ -128,8 +130,10 @@ class _AppSheetState extends State<AppSheet> {
                             padding: const EdgeInsets.fromLTRB(20, 8, 8, 12),
                             child: Row(
                               children: [
-                                if (widget.icon != null) ...[
-                                  PreferenceIcon(icon: widget.icon!),
+                                if (widget.leading != null ||
+                                    widget.icon != null) ...[
+                                  widget.leading ??
+                                      PreferenceIcon(icon: widget.icon!),
                                   const SizedBox(width: 12),
                                 ],
                                 Expanded(
