@@ -35,6 +35,39 @@ class ThemesSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = settings.selectedTheme;
     final custom = settings.themes.where((theme) => !theme.builtIn).toList();
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        640 * (MediaQuery.textScalerOf(context).scale(14) / 14);
+    final actions = Wrap(
+      spacing: 2,
+      runSpacing: 4,
+      children: [
+        _ThemeIconAction(
+          tooltip: 'клонировать выбранную',
+          icon: AppIcons.squaresFour,
+          onPressed: busy ? null : onClone,
+        ),
+        _ThemeIconAction(
+          tooltip: 'экспортировать выбранную',
+          icon: AppIcons.arrowSquareOut,
+          onPressed: busy ? null : onExport,
+        ),
+        _ThemeIconAction(
+          tooltip: 'сбросить тему',
+          icon: AppIcons.arrowCounterClockwise,
+          onPressed: busy || theme.id == AppThemeDefinition.graphite.id
+              ? null
+              : () => settings.selectTheme(AppThemeDefinition.graphite.id),
+        ),
+        if (!theme.builtIn)
+          _ThemeIconAction(
+            tooltip: 'удалить выбранную тему',
+            icon: AppIcons.trash,
+            color: AppColors.danger,
+            onPressed: busy ? null : onRemove,
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,59 +75,14 @@ class ThemesSettings extends StatelessWidget {
           title: 'текущая тема',
           subtitle: theme.builtIn ? 'встроенная палитра' : 'ваша палитра',
           icon: AppIcons.sparkle,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ThemeIconAction(
-                tooltip: 'клонировать выбранную',
-                icon: AppIcons.squaresFour,
-                onPressed: busy ? null : onClone,
-              ),
-              _ThemeIconAction(
-                tooltip: 'экспортировать выбранную',
-                icon: AppIcons.arrowSquareOut,
-                onPressed: busy ? null : onExport,
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'действия с темой',
-                enabled: !busy,
-                onSelected: (action) {
-                  switch (action) {
-                    case 'reset':
-                      settings.selectTheme(AppThemeDefinition.graphite.id);
-                    case 'remove':
-                      onRemove?.call();
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'reset',
-                    enabled: theme.id != AppThemeDefinition.graphite.id,
-                    child: const Text('сбросить тему'),
-                  ),
-                  if (!theme.builtIn)
-                    PopupMenuItem(
-                      value: 'remove',
-                      child: Text(
-                        'удалить выбранную тему',
-                        style: TextStyle(color: AppColors.danger),
-                      ),
-                    ),
-                ],
-                icon: AppIcon(
-                  AppIcons.dotsThree,
-                  size: 20,
-                  color: AppColors.textSoft,
-                ),
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                padding: EdgeInsets.zero,
-                splashRadius: 20,
-              ),
-            ],
-          ),
+          trailing: compact ? null : actions,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (compact) ...[
+                Align(alignment: Alignment.centerRight, child: actions),
+                const SizedBox(height: 16),
+              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final details = Column(
@@ -264,16 +252,24 @@ class _ThemeIconAction extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.color,
   });
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     onPressed: onPressed,
-    icon: AppIcon(icon, size: 18, color: AppColors.textSoft),
+    icon: AppIcon(
+      icon,
+      size: 18,
+      color: onPressed == null
+          ? AppColors.textMuted
+          : color ?? AppColors.textSoft,
+    ),
     visualDensity: VisualDensity.compact,
     constraints: const BoxConstraints.tightFor(width: 40, height: 40),
     padding: EdgeInsets.zero,
@@ -299,7 +295,12 @@ class _ThemeFilesDisclosure extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SettingsFilePath(label: 'папка тем', path: repository.directory),
+          SettingsFilePath(
+            label: 'папка тем',
+            path: repository.directory,
+            isDirectory: true,
+            isVirtual: repository.files.isVirtual,
+          ),
           const SizedBox(height: 12),
           Text(
             repository.files.isVirtual

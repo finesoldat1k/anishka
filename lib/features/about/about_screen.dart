@@ -603,6 +603,8 @@ class _AppearanceTab extends StatelessWidget {
                   value: settings.textSize,
                   options: AppTextSize.values,
                   label: (size) => size.label,
+                  scale: (size) => size.scale,
+                  scaleText: true,
                   onChanged: settings.setTextSize,
                 ),
               ),
@@ -617,6 +619,8 @@ class _AppearanceTab extends StatelessWidget {
                   value: settings.iconSize,
                   options: AppIconSize.values,
                   label: (size) => size.label,
+                  scale: (size) => size.scale,
+                  preview: (size) => Icon(AppIcons.gear, size: 18 * size.scale),
                   onChanged: settings.setIconSize,
                 ),
               ),
@@ -631,6 +635,16 @@ class _AppearanceTab extends StatelessWidget {
                   value: settings.animeCardSize,
                   options: AnimeCardSize.values,
                   label: (size) => size.label,
+                  scale: (size) => size.scale,
+                  preview: (size) => Container(
+                    width: 14 * size.scale,
+                    height: 20 * size.scale,
+                    decoration: BoxDecoration(
+                      color: AppColors.textMuted.withValues(alpha: .15),
+                      border: Border.all(color: AppColors.textMuted),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
                   onChanged: settings.setAnimeCardSize,
                 ),
               ),
@@ -645,6 +659,7 @@ class _AppearanceTab extends StatelessWidget {
                   value: settings.density,
                   options: InterfaceDensity.values,
                   label: (density) => density.label,
+                  scale: (density) => density.scale,
                   onChanged: settings.setDensity,
                 ),
               ),
@@ -661,13 +676,19 @@ class _AppearanceScaleChoices<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.label,
+    required this.scale,
     required this.onChanged,
+    this.preview,
+    this.scaleText = false,
   });
 
   final T value;
   final List<T> options;
   final String Function(T value) label;
+  final double Function(T value) scale;
   final ValueChanged<T> onChanged;
+  final Widget Function(T value)? preview;
+  final bool scaleText;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -676,7 +697,14 @@ class _AppearanceScaleChoices<T> extends StatelessWidget {
     children: [
       for (final option in options)
         PreferenceChip(
+          key: ValueKey('appearance-scale-${T.toString()}-$option'),
           label: label(option),
+          leading: preview?.call(option),
+          fontSize: 12 * (scaleText ? scale(option) : 1),
+          padding: EdgeInsets.symmetric(
+            horizontal: 10 * scale(option),
+            vertical: 8 * scale(option),
+          ),
           selected: value == option,
           onPressed: () => onChanged(option),
         ),
@@ -718,15 +746,25 @@ class _ConfigFilesCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SettingsFilePath(label: 'настройки', path: config.configPath),
+            SettingsFilePath(
+              label: 'настройки',
+              path: config.configPath,
+              isVirtual: config.files.isVirtual,
+            ),
             const SizedBox(height: 8),
             SettingsFilePath(
               label: 'копия перед импортом',
               path: config.backupPath,
+              isVirtual: config.files.isVirtual,
             ),
             if (settings.themeRepository case final repository?) ...[
               const SizedBox(height: 8),
-              SettingsFilePath(label: 'папка тем', path: repository.directory),
+              SettingsFilePath(
+                label: 'папка тем',
+                path: repository.directory,
+                isDirectory: true,
+                isVirtual: repository.files.isVirtual,
+              ),
             ],
             const SizedBox(height: 12),
             Text(

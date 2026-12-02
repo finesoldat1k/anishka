@@ -159,16 +159,31 @@ class PreferenceChip extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.icon,
+    this.leading,
+    this.fontSize = 12,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
   });
 
   final String label;
   final bool selected;
   final VoidCallback onPressed;
   final IconData? icon;
+  final Widget? leading;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
-    label: Text(label),
+    label: leading == null
+        ? Text(label)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              leading!,
+              const SizedBox(width: 8),
+              Flexible(child: Text(label)),
+            ],
+          ),
     avatar: icon == null
         ? null
         : AppIcon(
@@ -188,12 +203,12 @@ class PreferenceChip extends StatelessWidget {
     ),
     labelStyle: TextStyle(
       fontFamily: AppFonts.body,
-      fontSize: 12,
+      fontSize: fontSize,
       fontWeight: FontWeight.w600,
       color: selected ? AppColors.planned : AppColors.textSoft,
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    padding: padding,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
   );
 }

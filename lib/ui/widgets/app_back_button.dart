@@ -55,7 +55,7 @@ class AppBackScope extends StatelessWidget {
 class AppBackButton extends StatelessWidget {
   const AppBackButton({super.key, required this.onPressed});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => IconButton(

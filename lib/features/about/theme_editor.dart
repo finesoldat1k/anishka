@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/theme_palette.dart';
 import '../../ui/icons/app_icons.dart';
+import '../../ui/widgets/app_back_button.dart';
 import '../../ui/widgets/preference_card.dart';
 
 class ThemeEditor extends StatefulWidget {
@@ -303,10 +304,11 @@ class _ThemeEditorState extends State<ThemeEditor> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           toolbarHeight: 68,
-          leading: IconButton(
-            tooltip: 'закрыть редактор',
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            icon: const AppIcon(AppIcons.x),
+          leadingWidth: 80,
+          leading: Center(
+            child: AppBackButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+            ),
           ),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

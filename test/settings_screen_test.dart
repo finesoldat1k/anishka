@@ -11,8 +11,11 @@ import 'package:anishka/core/theme/theme_palette.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:anishka/features/about/about_screen.dart';
 import 'package:anishka/features/about/theme_editor.dart';
+import 'package:anishka/features/about/settings_disclosure.dart';
+import 'package:anishka/ui/widgets/app_back_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -143,10 +146,8 @@ void main() {
     expect(settings.themeId, AppThemeDefinition.violet.id);
     expect(AppColors.planned, Color(ThemePalette.violet['planned']));
 
-    await tester.ensureVisible(find.byTooltip('действия с темой'));
-    await tester.tap(find.byTooltip('действия с темой'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('сбросить тему'));
+    await tester.ensureVisible(find.byTooltip('сбросить тему'));
+    await tester.tap(find.byTooltip('сбросить тему'));
     await tester.pumpAndSettle();
     expect(settings.themeId, AppThemeDefinition.graphite.id);
     expect(AppColors.planned, Color(ThemePalette.defaultPalette['planned']));
@@ -174,7 +175,17 @@ void main() {
 
     expect(find.byTooltip('клонировать выбранную'), findsOneWidget);
     expect(find.byTooltip('экспортировать выбранную'), findsOneWidget);
-    expect(find.byTooltip('действия с темой'), findsOneWidget);
+    expect(find.byTooltip('сбросить тему'), findsOneWidget);
+    expect(find.byTooltip('удалить выбранную тему'), findsNothing);
+    expect(find.byTooltip('действия с темой'), findsNothing);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, AppIcons.arrowCounterClockwise),
+          )
+          .onPressed,
+      isNull,
+    );
     expect(find.byIcon(AppIcons.checkCircle), findsNothing);
     expect(find.byIcon(AppIcons.circle), findsNothing);
   });
@@ -192,7 +203,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('копия перед импортом'), findsOneWidget);
-    expect(find.byTooltip('скопировать путь: настройки'), findsOneWidget);
+    expect(find.byTooltip('скопировать путь: настройки'), findsNothing);
+    expect(find.byTooltip('открыть папку: настройки'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -214,10 +226,8 @@ void main() {
     ))!;
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byTooltip('действия с темой'));
-    await tester.tap(find.byTooltip('действия с темой'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('удалить выбранную тему'));
+    await tester.ensureVisible(find.byTooltip('удалить выбранную тему'));
+    await tester.tap(find.byTooltip('удалить выбранную тему'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('удалить').last);
     await tester.pumpAndSettle();
@@ -276,6 +286,14 @@ void main() {
       await tester.tap(find.byTooltip('клонировать выбранную'));
       await tester.pumpAndSettle();
       expect(find.byType(ThemeEditor), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ThemeEditor),
+          matching: find.byType(AppBackButton),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('закрыть редактор'), findsNothing);
       final name = find.byKey(const ValueKey('theme-name-field'));
       await tester.ensureVisible(name);
       await tester.enterText(name, 'моя палитра');
@@ -367,12 +385,176 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.tap(find.text('отмена').last);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ThemeEditor),
+          matching: find.byTooltip('назад'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(settings.themePalette.colors, ThemePalette.defaultPalette.colors);
       expect(settings.themes.where((theme) => !theme.builtIn), isEmpty);
     },
   );
+
+  testWidgets('scale choices preview the size of each setting', (tester) async {
+    await _pumpSettings(tester, const Size(1280, 1100));
+
+    ChoiceChip choice<T>(T value) => tester.widget<ChoiceChip>(
+      find.descendant(
+        of: find.byKey(ValueKey('appearance-scale-${T.toString()}-$value')),
+        matching: find.byType(ChoiceChip),
+      ),
+    );
+
+    final textSizes = [
+      for (final size in AppTextSize.values) choice(size).labelStyle!.fontSize!,
+    ];
+    expect(textSizes[0], lessThan(textSizes[1]));
+    expect(textSizes[1], lessThan(textSizes[2]));
+    final iconSizes = [
+      for (final size in AppIconSize.values)
+        ((choice(size).label as Row).children.first as Icon).size!,
+    ];
+    expect(iconSizes[0], lessThan(iconSizes[1]));
+    expect(iconSizes[1], lessThan(iconSizes[2]));
+    final cardSizes = [
+      for (final size in AnimeCardSize.values)
+        ((choice(size).label as Row).children.first as Container)
+            .constraints!
+            .maxHeight,
+    ];
+    expect(cardSizes[0], lessThan(cardSizes[1]));
+    expect(cardSizes[1], lessThan(cardSizes[2]));
+    final densityPadding = [
+      for (final density in InterfaceDensity.values)
+        (choice(density).padding! as EdgeInsets).vertical,
+    ];
+    expect(densityPadding[0], lessThan(densityPadding[1]));
+    expect(densityPadding[1], lessThan(densityPadding[2]));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final width in [320.0, 390.0, 768.0, 1280.0]) {
+    testWidgets('custom theme actions fit with large text at $width px', (
+      tester,
+    ) async {
+      await _pumpSettings(tester, Size(width, 900), textScale: 1.6);
+      final settings = Provider.of<AppSettingsStore>(
+        tester.element(find.byType(AboutScreen)),
+        listen: false,
+      );
+      await _selectSettingsSection(tester, 'темы');
+      await tester.runAsync(
+        () => settings.importCssTheme(
+          name: 'проверка действий',
+          css: ThemePalette.forest.toCss(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final tooltip in [
+        'клонировать выбранную',
+        'экспортировать выбранную',
+        'сбросить тему',
+        'удалить выбранную тему',
+      ]) {
+        final action = find.byTooltip(tooltip);
+        expect(action, findsOneWidget);
+        await tester.ensureVisible(action);
+        final rect = tester.getRect(action);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(width));
+      }
+      await tester.ensureVisible(find.text('редактировать тему'));
+      await tester.tap(find.text('редактировать тему'));
+      await tester.pumpAndSettle();
+      final back = find.descendant(
+        of: find.byType(ThemeEditor),
+        matching: find.byTooltip('назад'),
+      );
+      expect(back, findsOneWidget);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.byType(ThemeEditor), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final entry in [
+    ('/home/user/темы приложения', true, '/home/user/темы приложения/'),
+    ('/home/user/анишка/config.json.bak', false, '/home/user/анишка/'),
+  ]) {
+    testWidgets('file path opens its containing folder: ${entry.$1}', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      MethodCall? launched;
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        launched = call;
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsFilePath(
+              label: 'путь',
+              path: entry.$1,
+              isDirectory: entry.$2,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('открыть папку: путь'));
+      await tester.pumpAndSettle();
+      expect(launched!.method, 'launch');
+      expect(
+        Uri.parse((launched!.arguments as Map)['url'] as String).toFilePath(),
+        entry.$3,
+      );
+      expect(find.text('путь скопирован'), findsNothing);
+    });
+  }
+
+  testWidgets('folder opening failures show a useful message', (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (_) async => false,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SettingsFilePath(
+            label: 'папка тем',
+            path: '/missing/themes',
+            isDirectory: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('открыть папку: папка тем'));
+    await tester.pumpAndSettle();
+    expect(find.text('не удалось открыть папку'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<_Services> _pumpSettings(
@@ -380,6 +562,7 @@ Future<_Services> _pumpSettings(
   Size size, {
   TargetPlatform? platform,
   bool useFiles = false,
+  double textScale = 1,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -413,10 +596,27 @@ Future<_Services> _pumpSettings(
         ChangeNotifierProvider.value(value: playback),
         ChangeNotifierProvider<AppServices>.value(value: services),
       ],
-      child: MaterialApp(
-        theme: buildAppTheme().copyWith(platform: platform),
-        scrollBehavior: const AppScrollBehavior(),
-        home: const AboutScreen(),
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => MaterialApp(
+          theme: buildAppTheme(
+            palette: settings.themePalette,
+            iconScale: settings.iconSize.scale,
+            cardScale: settings.animeCardSize.scale,
+            densityScale: settings.density.scale,
+            visualDensity: settings.density.visualDensity,
+          ).copyWith(platform: platform),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(
+                textScale * settings.textSize.scale,
+              ),
+            ),
+            child: child!,
+          ),
+          scrollBehavior: const AppScrollBehavior(),
+          home: const AboutScreen(),
+        ),
       ),
     ),
   );

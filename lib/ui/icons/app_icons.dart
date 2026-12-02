@@ -95,6 +95,7 @@ abstract final class AppIcons {
   static const caretRight = IconData(0xe13a, fontFamily: _family);
   static const caretDown = IconData(0xe136, fontFamily: _family);
   static const x = IconData(0xe4f6, fontFamily: _family);
+  static const trash = IconData(0xe4a6, fontFamily: _family);
   static const list = IconData(0xe2f0, fontFamily: _family);
   static const squaresFour = IconData(0xe464, fontFamily: _family);
 

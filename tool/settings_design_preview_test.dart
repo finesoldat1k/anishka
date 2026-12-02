@@ -73,7 +73,13 @@ void main() {
             key: capture,
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: buildAppTheme(palette: settings.themePalette),
+              theme: buildAppTheme(
+                palette: settings.themePalette,
+                iconScale: settings.iconSize.scale,
+                cardScale: settings.animeCardSize.scale,
+                densityScale: settings.density.scale,
+                visualDensity: settings.density.visualDensity,
+              ),
               scrollBehavior: const AppScrollBehavior(),
               home: const AboutScreen(),
             ),
@@ -126,6 +132,8 @@ void main() {
     }
 
     await screenshot('appearance-desktop');
+    await tester.ensureVisible(find.text('плотность интерфейса'));
+    await screenshot('appearance-scales-desktop');
     for (final page in [
       ('темы', 'themes'),
       ('аудио', 'audio'),
@@ -156,8 +164,23 @@ void main() {
     await tester.pumpAndSettle();
     await section('внешний вид');
     await screenshot('appearance-mobile');
+    await tester.ensureVisible(find.text('плотность интерфейса'));
+    await screenshot('appearance-scales-mobile');
     await section('темы');
     await screenshot('themes-mobile');
+    await tester.runAsync(
+      () => settings.importCssTheme(
+        name: 'моя палитра',
+        css: settings.themePalette.toCss(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await screenshot('custom-theme-mobile');
+    await tester.tap(find.text('редактировать тему'));
+    await tester.pumpAndSettle();
+    await screenshot('editor-mobile');
+    await tester.tap(find.byTooltip('назад').last);
+    await tester.pumpAndSettle();
     for (final page in [('данные', 'data'), ('о приложении', 'about')]) {
       await section(page.$1);
       await screenshot('${page.$2}-mobile');

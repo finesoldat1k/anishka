@@ -1,7 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/directory_opener.dart';
 import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_ink_well.dart';
 import '../../ui/widgets/preference_card.dart';
@@ -115,15 +116,40 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
   );
 }
 
-class SettingsFilePath extends StatelessWidget {
-  const SettingsFilePath({super.key, required this.label, required this.path});
+class SettingsFilePath extends StatefulWidget {
+  const SettingsFilePath({
+    super.key,
+    required this.label,
+    required this.path,
+    this.isDirectory = false,
+    this.isVirtual = false,
+  });
   final String label, path;
+  final bool isDirectory, isVirtual;
 
-  Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: path));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('путь скопирован')));
+  @override
+  State<SettingsFilePath> createState() => _SettingsFilePathState();
+}
+
+class _SettingsFilePathState extends State<SettingsFilePath> {
+  bool _opening = false;
+
+  Future<void> _open() async {
+    setState(() => _opening = true);
+    var opened = false;
+    try {
+      opened = await openAppDirectory(
+        widget.isDirectory ? widget.path : p.dirname(widget.path),
+      );
+    } catch (_) {
+      // A file manager might not be installed or support this folder.
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+    if (mounted && !opened) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('не удалось открыть папку')));
     }
   }
 
@@ -142,21 +168,26 @@ class SettingsFilePath extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: preferenceHintStyle.copyWith(fontSize: 11)),
+              Text(
+                widget.label,
+                style: preferenceHintStyle.copyWith(fontSize: 11),
+              ),
               const SizedBox(height: 4),
               SelectableText(
-                path,
+                widget.path,
                 style: preferenceHintStyle.copyWith(color: AppColors.textSoft),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: 'скопировать путь: $label',
-          onPressed: () => _copy(context),
-          icon: const AppIcon(AppIcons.squaresFour, size: 17),
-        ),
+        if (!widget.isVirtual) ...[
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'открыть папку: ${widget.label}',
+            onPressed: _opening ? null : _open,
+            icon: const AppIcon(AppIcons.arrowSquareOut, size: 17),
+          ),
+        ],
       ],
     ),
   );
