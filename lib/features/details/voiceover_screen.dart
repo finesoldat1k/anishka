@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/anime_source.dart';
-import '../../core/models/voiceover.dart';
 import '../../core/models/translation.dart';
 import '../../core/repository/unified_repository.dart';
 import '../../core/services/app_services.dart';
@@ -108,7 +109,14 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     }
   }
 
-  void _openVoice(AnimeWithSources anime, VoiceoverInfo voice) {
+  void _openVoice(AnimeWithSources anime, AnimeSource source) {
+    final voice = source.voiceover;
+    // A failed preference write must not prevent opening the episode list.
+    unawaited(
+      _services
+          .recordSourceSelection(source.sourceType)
+          .catchError((Object _) {}),
+    );
     final settings = context.read<PlaybackSettingsStore>();
     if (voice.translation.audioLanguage != MediaLanguage.unknown) {
       settings.setAudioLanguage(
@@ -262,8 +270,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     final sources = anime == null ? <AnimeSource>[] : _sourcesFor(anime);
     _expandLastPlayedLibrary(anime, library, sources);
     final providerOrder = {
-      for (final (i, provider) in services.enabledSources.indexed)
-        provider.id: i,
+      for (final (i, id) in services.preferredSourceOrder.indexed) id: i,
     };
     final sourceOrder = {for (final (i, source) in sources.indexed) source: i};
     sources.sort((a, b) {
@@ -499,8 +506,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                                         ? progress.episode
                                         : null,
                                     compact: compact,
-                                    onTap: () =>
-                                        _openVoice(anime!, source.voiceover),
+                                    onTap: () => _openVoice(anime!, source),
                                   );
                                 },
                               );

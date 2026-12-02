@@ -83,6 +83,7 @@ void main() {
     source.playback
       ..setVolume(42)
       ..setSkipSeconds(30);
+    await source.services.recordSourceSelection('yani');
     final css = ThemePalette.violet.toCss(name: 'тестовая тема');
     await source.settings.importCssTheme(name: 'тестовая тема', css: css);
 
@@ -104,6 +105,7 @@ void main() {
     expect(preview.progressCount, 1);
     expect(preview.library.progress[1]!.episode, 4);
     expect(preview.library.progress[1]!.positionSeconds, 321.5);
+    expect(preview.settings['sources']['videoUsage'], {'yani': 1});
   });
 
   test('replace restores data and merge keeps local additions', () async {
@@ -127,6 +129,7 @@ void main() {
       css: ThemePalette.violet.toCss(),
     );
     source.playback.setVolume(37);
+    await source.services.recordSourceSelection('kodik');
     final preview = BackupPreview.parse(source.backup.exportJson());
 
     SharedPreferences.setMockInitialValues({});
@@ -147,6 +150,7 @@ void main() {
     expect(target.settings.viewMode, AnimeViewMode.list);
     expect(target.settings.selectedTheme.name, 'тестовая тема');
     expect(target.playback.volume, 37);
+    expect(target.services.sourceUsage, {'kodik': 1});
 
     target.library.setStatus(extra, CollectionStatus.planned);
     await target.backup.importJson(preview, replaceLibrary: false);
@@ -154,6 +158,30 @@ void main() {
     expect(target.library.countStatus(CollectionStatus.watching), 1);
     expect(target.library.countStatus(CollectionStatus.completed), 1);
   });
+
+  test(
+    'legacy backups without usage restore the default library order',
+    () async {
+      final source = await stores();
+      addTearDown(source.dispose);
+      final root = jsonDecode(source.backup.exportJson()) as Map;
+      root['settings']['sources'].remove('videoUsage');
+      root['settings']['sources']['videoEnabled'] = <String>[];
+      root['settings']['sources']['videoOrder'] = ['sibnet'];
+      await source.services.recordSourceSelection('kodik');
+      await source.backup.importJson(
+        BackupPreview.parse(jsonEncode(root)),
+        replaceLibrary: false,
+      );
+      expect(source.services.sourceUsage, isEmpty);
+      expect(source.services.enabledSources, hasLength(8));
+      expect(source.services.preferredSourceOrder.take(3), [
+        'anilibria',
+        'yani',
+        'kodik',
+      ]);
+    },
+  );
 
   test(
     'configuration profiles restore settings without changing the library',

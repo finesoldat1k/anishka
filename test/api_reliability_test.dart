@@ -231,28 +231,17 @@ void main() {
     });
 
     test(
-      'changing settings during resolution prevents stale variant cache writes',
+      'recording a library preference does not interrupt playback lookup',
       () async {
         final gate = Completer<ResolvedStream?>();
         provider.resolve = () => gate.future;
         final pending = services.resolveStreamDetailed(episode);
-        await services.toggleSource('anilibria', false);
+        await services.recordSourceSelection('lazy');
         gate.complete(
-          const ResolvedStream(
-            url: 'https://cdn.example/old.mp4',
-            variants: {
-              '480': ResolvedStream(url: 'https://cdn.example/old-480.mp4'),
-            },
-          ),
+          const ResolvedStream(url: 'https://cdn.example/fresh.mp4'),
         );
-        expect(await pending, isNotNull);
-        provider.resolve = () async =>
-            const ResolvedStream(url: 'https://cdn.example/fresh.mp4');
-        expect(
-          (await services.resolveStreamDetailed(episode, quality: '480'))?.url,
-          contains('fresh'),
-        );
-        expect(provider.calls, 2);
+        expect((await pending)?.url, contains('fresh'));
+        expect(services.sourceUsage['lazy'], 1);
       },
     );
 
@@ -265,10 +254,10 @@ void main() {
   });
 
   test(
-    'existing repository references respect changed provider settings',
+    'legacy metadata preferences cannot disable registered providers',
     () async {
       SharedPreferences.setMockInitialValues({
-        'enabled_metadata_providers': ['meta'],
+        'enabled_metadata_providers': <String>[],
       });
       final provider = _Metadata();
       final services = AppServices(
@@ -277,10 +266,11 @@ void main() {
         sourceProviders: const [],
       );
       addTearDown(services.dispose);
-      final original = services.repository;
-      expect(await original.search(query: 'before', limit: 1), hasLength(1));
-      await services.toggleMetadata('meta', false);
-      expect(await original.search(query: 'after', limit: 1), isEmpty);
+      expect(services.enabledMetadata, [provider]);
+      expect(
+        await services.repository.search(query: 'after', limit: 1),
+        hasLength(1),
+      );
       expect(provider.calls, 1);
     },
   );

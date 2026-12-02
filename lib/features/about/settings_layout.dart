@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/storage/app_config_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../ui/icons/app_icons.dart';
@@ -15,7 +14,6 @@ class SettingsLayout extends StatelessWidget {
     required this.tabs,
     required this.scroll,
     required this.child,
-    this.config,
     this.onReset,
     this.resetLabel,
     this.resetEnabled = true,
@@ -26,7 +24,6 @@ class SettingsLayout extends StatelessWidget {
   final TabController tabs;
   final ScrollController scroll;
   final Widget child;
-  final AppConfigStore? config;
   final VoidCallback? onReset;
   final String? resetLabel;
   final bool resetEnabled;
@@ -46,7 +43,7 @@ class SettingsLayout extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: MainAxisSize.max,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
@@ -68,8 +65,8 @@ class SettingsLayout extends StatelessWidget {
               ),
               Flexible(
                 child: ListView(
+                  key: const ValueKey('settings-section-list'),
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-                  shrinkWrap: true,
                   children: [
                     for (
                       var section = 0;
@@ -133,6 +130,7 @@ class SettingsLayout extends StatelessWidget {
     builder: (context, viewport) {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       final wide = viewport.maxWidth >= 1060 * scale;
+      final compactNavigation = viewport.maxWidth < 640 * scale;
       final short = viewport.maxHeight < 520;
       return Align(
         alignment: Alignment.topCenter,
@@ -162,12 +160,6 @@ class SettingsLayout extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    _SaveStatus(
-                      config: config,
-                      compact: viewport.maxWidth < 640 * scale,
-                      onTap: () => tabs.animateTo(7),
-                    ),
                   ],
                 ),
                 if (!short) ...[
@@ -189,55 +181,129 @@ class SettingsLayout extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: TabBar(
-                            controller: tabs,
-                            isScrollable: true,
-                            tabAlignment: TabAlignment.start,
-                            labelPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                            indicatorSize: TabBarIndicatorSize.tab,
-                            dividerColor: Colors.transparent,
-                            indicator: BoxDecoration(
-                              color: AppColors.planned.withValues(alpha: .13),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            labelColor: AppColors.text,
-                            unselectedLabelColor: AppColors.textMuted,
-                            labelStyle: const TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            tabs: [
-                              for (final section in sections)
-                                Tab(
-                                  key: ValueKey('settings-tab-${section.$2}'),
-                                  height: 24 + 24 * scale,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      AppIcon(section.$1, size: 17),
-                                      const SizedBox(width: 8),
-                                      Text(section.$2),
-                                    ],
+                        if (compactNavigation)
+                          Expanded(
+                            child: Tooltip(
+                              message: 'все разделы настроек',
+                              child: Semantics(
+                                button: true,
+                                label:
+                                    'раздел ${sections[index].$2}, открыть список разделов',
+                                child: Material(
+                                  color: AppColors.planned.withValues(
+                                    alpha: .1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: InkWell(
+                                    key: const ValueKey(
+                                      'settings-section-selector',
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () => _showSections(context),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          AppIcon(
+                                            sections[index].$1,
+                                            size: 19,
+                                            color: AppColors.planned,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  sections[index].$2,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontFamily: AppFonts.body,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: AppColors.text,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'раздел ${index + 1} из ${sections.length}',
+                                                  style: preferenceHintStyle
+                                                      .copyWith(fontSize: 10.5),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          AppIcon(
+                                            AppIcons.caretDown,
+                                            size: 17,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                            ],
+                              ),
+                            ),
+                          )
+                        else ...[
+                          Expanded(
+                            child: TabBar(
+                              controller: tabs,
+                              isScrollable: true,
+                              tabAlignment: TabAlignment.start,
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              indicatorSize: TabBarIndicatorSize.tab,
+                              dividerColor: Colors.transparent,
+                              indicator: BoxDecoration(
+                                color: AppColors.planned.withValues(alpha: .13),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              labelColor: AppColors.text,
+                              unselectedLabelColor: AppColors.textMuted,
+                              labelStyle: const TextStyle(
+                                fontFamily: AppFonts.body,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              tabs: [
+                                for (final section in sections)
+                                  Tab(
+                                    key: ValueKey('settings-tab-${section.$2}'),
+                                    height: 24 + 24 * scale,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppIcon(section.$1, size: 17),
+                                        const SizedBox(width: 8),
+                                        Text(section.$2),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Container(
-                          width: 1,
-                          height: 24,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          color: AppColors.borderStrong,
-                        ),
-                        IconButton(
-                          tooltip: 'все разделы настроек',
-                          onPressed: () => _showSections(context),
-                          icon: const AppIcon(AppIcons.list, size: 20),
-                        ),
+                          Container(
+                            width: 1,
+                            height: 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            color: AppColors.borderStrong,
+                          ),
+                          IconButton(
+                            tooltip: 'все разделы настроек',
+                            onPressed: () => _showSections(context),
+                            icon: const AppIcon(AppIcons.list, size: 20),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -394,58 +460,4 @@ class _SectionHeader extends StatelessWidget {
       );
     },
   );
-}
-
-class _SaveStatus extends StatelessWidget {
-  const _SaveStatus({this.config, required this.compact, required this.onTap});
-  final AppConfigStore? config;
-  final bool compact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget status() {
-      final error = config?.saveError != null;
-      final color = error ? AppColors.danger : AppColors.watching;
-      final label = error ? 'ошибка сохранения' : 'сохраняется автоматически';
-      return Tooltip(
-        message: label,
-        child: Material(
-          color: color.withValues(alpha: .07),
-          borderRadius: BorderRadius.circular(24),
-          child: InkWell(
-            onTap: error ? onTap : null,
-            borderRadius: BorderRadius.circular(24),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 10 : 12,
-                vertical: 9,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    error ? AppIcons.warningCircle : AppIcons.checkCircle,
-                    size: 15,
-                    color: color,
-                  ),
-                  if (!compact) ...[
-                    const SizedBox(width: 7),
-                    Text(label, style: TextStyle(fontSize: 11, color: color)),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return config == null
-        ? status()
-        : ListenableBuilder(
-            listenable: config!,
-            builder: (context, _) => status(),
-          );
-  }
 }

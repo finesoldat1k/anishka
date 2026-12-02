@@ -114,15 +114,16 @@ class SourceProviderRegistry {
     required List<SourceProvider> providers,
     required Set<String> enabledIds,
   }) {
-    // Default priority: AniLibria first, then others by order in list
+    // Start with the most familiar libraries; keep the rest in registry order.
     final priorityOrder = providers
         .where((p) => enabledIds.contains(p.id))
         .map((p) => p.id)
         .toList();
-    // Ensure AniLibria is first if enabled
-    if (enabledIds.contains('anilibria')) {
-      priorityOrder.remove('anilibria');
-      priorityOrder.insert(0, 'anilibria');
+    for (final id in const ['kodik', 'yani', 'anilibria']) {
+      if (enabledIds.contains(id)) {
+        priorityOrder.remove(id);
+        priorityOrder.insert(0, id);
+      }
     }
     return SourceProviderRegistry._(
       providers,

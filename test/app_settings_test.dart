@@ -74,70 +74,85 @@ void main() {
   });
 
   test(
-    'disabling a default provider never mutates process-wide defaults',
+    'legacy disabled metadata provider cannot disable the catalog',
     () async {
+      SharedPreferences.setMockInitialValues({
+        'enabled_metadata_providers': <String>[],
+      });
       final prefs = await SharedPreferences.getInstance();
       final store = ServiceSettingsStore(prefs);
-      await store.toggleSource('anilibria', false);
-      await store.toggleMetadata('shikimori', false);
+      expect(store.getEnabledMetadata(), contains('shikimori'));
       expect(ServiceSettingsStore.defaultSources, contains('anilibria'));
       expect(ServiceSettingsStore.defaultMetadata, contains('shikimori'));
       await store.reset();
       expect(store.getEnabledSources(), contains('anilibria'));
-      expect(store.getEnabledMetadata(), contains('shikimori'));
     },
   );
 
   test(
-    'adding Sibnet preserves disabled providers and saved ordering',
+    'video libraries are always available in the familiar default order',
     () async {
       SharedPreferences.setMockInitialValues({
-        'enabled_source_providers': ['anilibria', 'yani'],
+        'enabled_metadata_providers': <String>[],
+        'enabled_source_providers': <String>[],
         'enabled_source_providers_version': 2,
         'anishka.sources.video.order.v1': ['yani', 'anilibria'],
       });
       final prefs = await SharedPreferences.getInstance();
       final services = AppServices(prefs: prefs);
       addTearDown(services.dispose);
+      expect(services.enabledMetadata.map((provider) => provider.id), [
+        'shikimori',
+      ]);
       expect(services.enabledSources.map((provider) => provider.id), [
-        'yani',
         'anilibria',
+        'yani',
+        'kodik',
+        'hdrezka',
+        'animevost',
+        'sameband',
+        'anilibme',
         'sibnet',
       ]);
-      expect(services.isSourceEnabled('kodik'), isFalse);
-      expect(services.isSourceEnabled('hdrezka'), isFalse);
-      expect(prefs.getInt('enabled_source_providers_version'), 3);
+      expect(services.preferredSourceOrder.take(3), [
+        'anilibria',
+        'yani',
+        'kodik',
+      ]);
     },
   );
 
-  test('adding Sibnet respects a fully disabled source list', () async {
-    SharedPreferences.setMockInitialValues({
-      'enabled_source_providers': <String>[],
-      'enabled_source_providers_version': 2,
-    });
-    final services = AppServices(prefs: await SharedPreferences.getInstance());
-    addTearDown(services.dispose);
-    expect(services.enabledSources, isEmpty);
-  });
-
   test(
-    'provider priority survives toggles and a new app services instance',
+    'voiceover choices update and persist source preference order',
     () async {
       final prefs = await SharedPreferences.getInstance();
       final services = AppServices(prefs: prefs);
-      final last = services.enabledSources.last.id;
-      await services.reorderSources(services.enabledSources.length - 1, 0);
-      expect(services.enabledSources.first.id, last);
-      await services.toggleSource('yani', false);
-      expect(services.enabledSources.first.id, last);
+      expect(services.preferredSourceOrder.take(3), [
+        'anilibria',
+        'yani',
+        'kodik',
+      ]);
+      await services.recordSourceSelection('kodik');
+      await services.recordSourceSelection('kodik');
+      await services.recordSourceSelection('yani');
+      expect(services.preferredSourceOrder.take(3), [
+        'kodik',
+        'yani',
+        'anilibria',
+      ]);
       services.dispose();
 
       final restored = AppServices(prefs: prefs);
       addTearDown(restored.dispose);
-      expect(restored.enabledSources.first.id, last);
-      expect(restored.isSourceEnabled('yani'), isFalse);
-      await restored.toggleSource('yani', true);
-      expect(restored.enabledSources.first.id, last);
+      expect(restored.preferredSourceOrder.take(3), [
+        'kodik',
+        'yani',
+        'anilibria',
+      ]);
+      expect(
+        restored.enabledSources.map((provider) => provider.id),
+        hasLength(8),
+      );
     },
   );
 }

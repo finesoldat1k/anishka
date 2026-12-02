@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/app_settings_store.dart';
+import '../../core/storage/theme_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_palette.dart';
 import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_ink_well.dart';
 import '../../ui/widgets/preference_card.dart';
+import 'settings_disclosure.dart';
 
 class ThemesSettings extends StatelessWidget {
   const ThemesSettings({
@@ -40,10 +42,55 @@ class ThemesSettings extends StatelessWidget {
           title: 'текущая тема',
           subtitle: theme.builtIn ? 'встроенная палитра' : 'ваша палитра',
           icon: AppIcons.sparkle,
-          trailing: AppIcon(
-            AppIcons.checkCircle,
-            size: 20,
-            color: AppColors.watching,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ThemeIconAction(
+                tooltip: 'клонировать выбранную',
+                icon: AppIcons.squaresFour,
+                onPressed: busy ? null : onClone,
+              ),
+              _ThemeIconAction(
+                tooltip: 'экспортировать выбранную',
+                icon: AppIcons.arrowSquareOut,
+                onPressed: busy ? null : onExport,
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'действия с темой',
+                enabled: !busy,
+                onSelected: (action) {
+                  switch (action) {
+                    case 'reset':
+                      settings.selectTheme(AppThemeDefinition.graphite.id);
+                    case 'remove':
+                      onRemove?.call();
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'reset',
+                    enabled: theme.id != AppThemeDefinition.graphite.id,
+                    child: const Text('сбросить тему'),
+                  ),
+                  if (!theme.builtIn)
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text(
+                        'удалить выбранную тему',
+                        style: TextStyle(color: AppColors.danger),
+                      ),
+                    ),
+                ],
+                icon: AppIcon(
+                  AppIcons.dotsThree,
+                  size: 20,
+                  color: AppColors.textSoft,
+                ),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                padding: EdgeInsets.zero,
+                splashRadius: 20,
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,7 +101,7 @@ class ThemesSettings extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'выбрана «${theme.name}»',
+                        theme.name.toLowerCase(),
                         style: TextStyle(
                           fontFamily: AppFonts.display,
                           fontSize: 18,
@@ -64,7 +111,10 @@ class ThemesSettings extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(theme.description, style: preferenceHintStyle),
+                      Text(
+                        theme.description.toLowerCase(),
+                        style: preferenceHintStyle,
+                      ),
                       const SizedBox(height: 14),
                       Wrap(
                         spacing: 7,
@@ -109,82 +159,17 @@ class ThemesSettings extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (!theme.builtIn)
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : onEdit,
-                      icon: const AppIcon(AppIcons.gear, size: 16),
-                      label: const Text('редактировать тему'),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : onClone,
-                    icon: const AppIcon(AppIcons.squaresFour, size: 16),
-                    label: const Text('клонировать выбранную'),
+              if (!theme.builtIn) ...[
+                const SizedBox(height: 18),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onEdit,
+                    icon: const AppIcon(AppIcons.gear, size: 16),
+                    label: const Text('редактировать тему'),
                   ),
-                  PopupMenuButton<String>(
-                    tooltip: 'действия с темой',
-                    enabled: !busy,
-                    onSelected: (action) {
-                      switch (action) {
-                        case 'export':
-                          onExport?.call();
-                        case 'reset':
-                          settings.selectTheme(AppThemeDefinition.graphite.id);
-                        case 'remove':
-                          onRemove?.call();
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'export',
-                        child: Text('экспортировать выбранную'),
-                      ),
-                      PopupMenuItem(
-                        value: 'reset',
-                        enabled: theme.id != AppThemeDefinition.graphite.id,
-                        child: const Text('сбросить тему'),
-                      ),
-                      if (!theme.builtIn)
-                        PopupMenuItem(
-                          value: 'remove',
-                          child: Text(
-                            'удалить выбранную тему',
-                            style: TextStyle(color: AppColors.danger),
-                          ),
-                        ),
-                    ],
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'ещё',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          AppIcon(
-                            AppIcons.caretDown,
-                            size: 13,
-                            color: AppColors.textMuted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ],
           ),
         ),
@@ -211,7 +196,7 @@ class ThemesSettings extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const AppIcon(AppIcons.arrowSquareOut, size: 16),
-              label: const Text('импортировать CSS'),
+              label: const Text('импортировать css'),
             ),
           ],
         ),
@@ -256,7 +241,7 @@ class ThemesSettings extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Создайте палитру в редакторе, клонируйте понравившуюся или загрузите CSS.',
+                        'создайте палитру в редакторе, клонируйте понравившуюся или загрузите css.',
                         style: preferenceHintStyle,
                       ),
                     ],
@@ -267,50 +252,79 @@ class ThemesSettings extends StatelessWidget {
           ),
         if (settings.themeRepository case final repository?) ...[
           const SizedBox(height: 20),
-          ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-            childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            shape: const Border(),
-            collapsedShape: const Border(),
-            title: Text(
-              'файлы тем',
-              style: TextStyle(fontSize: 13, color: AppColors.textSoft),
-            ),
-            subtitle: Text(
-              repository.warnings.isEmpty
-                  ? 'папка и обновление списка'
-                  : 'не удалось загрузить файлов: ${repository.warnings.length}',
-              style: preferenceHintStyle.copyWith(
-                color: repository.warnings.isEmpty
-                    ? AppColors.textMuted
-                    : AppColors.danger,
-              ),
-            ),
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: SelectableText(
-                  repository.directory,
-                  style: preferenceHintStyle,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: repository.reload,
-                  icon: const AppIcon(AppIcons.arrowClockwise, size: 16),
-                  label: const Text('обновить список тем'),
-                ),
-              ),
-              if (repository.warnings.isNotEmpty)
-                Text(
-                  repository.warnings.join('\n'),
-                  style: preferenceHintStyle.copyWith(color: AppColors.danger),
-                ),
-            ],
-          ),
+          _ThemeFilesDisclosure(repository: repository),
         ],
       ],
+    );
+  }
+}
+
+class _ThemeIconAction extends StatelessWidget {
+  const _ThemeIconAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    icon: AppIcon(icon, size: 18, color: AppColors.textSoft),
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+    padding: EdgeInsets.zero,
+  );
+}
+
+class _ThemeFilesDisclosure extends StatelessWidget {
+  const _ThemeFilesDisclosure({required this.repository});
+  final ThemeRepository repository;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasWarnings = repository.warnings.isNotEmpty;
+    return SettingsDisclosure(
+      key: const ValueKey('theme-files'),
+      title: 'файлы тем',
+      subtitle: hasWarnings
+          ? 'не удалось загрузить файлов: ${repository.warnings.length}'
+          : 'папка с css-палитрами и обновление списка',
+      icon: AppIcons.images,
+      warning: hasWarnings,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsFilePath(label: 'папка тем', path: repository.directory),
+          const SizedBox(height: 12),
+          Text(
+            repository.files.isVirtual
+                ? 'css-файлы хранятся в браузере. используйте импорт и экспорт для переноса на другое устройство.'
+                : 'добавляйте и редактируйте css-файлы в этой папке. изменения появляются в приложении во время работы.',
+            style: preferenceHintStyle,
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: repository.reload,
+              icon: const AppIcon(AppIcons.arrowClockwise, size: 16),
+              label: const Text('обновить список'),
+            ),
+          ),
+          if (hasWarnings) ...[
+            const SizedBox(height: 8),
+            Text(
+              repository.warnings.join('\n').toLowerCase(),
+              style: preferenceHintStyle.copyWith(color: AppColors.danger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -419,36 +433,22 @@ class _ThemeTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          theme.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.text,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      AppIcon(
-                        selected ? AppIcons.checkCircle : AppIcons.circle,
-                        size: 17,
-                        color: selected
-                            ? AppColors.planned
-                            : AppColors.textFaint,
-                      ),
-                    ],
+                  Text(
+                    theme.name.toLowerCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text,
+                    ),
                   ),
                   const SizedBox(height: 5),
                   SizedBox(
                     height:
                         32 * (MediaQuery.textScalerOf(context).scale(12) / 12),
                     child: Text(
-                      theme.description,
+                      theme.description.toLowerCase(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: preferenceHintStyle.copyWith(

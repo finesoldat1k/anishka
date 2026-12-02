@@ -352,10 +352,12 @@ Map<String, dynamic> _parseSettings(
     'Настройки изображений $errorPrefix повреждены.',
   );
   _validateImages(images);
+  final normalizedSources = Map<String, dynamic>.of(sources)
+    ..putIfAbsent('videoUsage', () => <String, int>{});
   return {
     'appearance': appearance,
     'playback': playback,
-    'sources': sources,
+    'sources': normalizedSources,
     'images': images,
   };
 }
@@ -446,18 +448,21 @@ void _validatePlayback(Map<String, dynamic> settings) {
 }
 
 void _validateSources(Map<String, dynamic> settings) {
-  const keys = {
+  const requiredKeys = {
     'metadataEnabled',
     'videoEnabled',
     'metadataOrder',
     'videoOrder',
   };
-  if (settings.length != keys.length || !keys.every(settings.containsKey)) {
+  if (!requiredKeys.every(settings.containsKey) ||
+      settings.keys.any(
+        (key) => !requiredKeys.contains(key) && key != 'videoUsage',
+      )) {
     throw const FormatException(
       'В настройках источников отсутствуют обязательные значения.',
     );
   }
-  for (final key in keys) {
+  for (final key in requiredKeys) {
     final values = settings[key];
     if (values is! List || values.length > 100) {
       throw FormatException('Список «$key» в настройках источников повреждён.');
@@ -473,6 +478,10 @@ void _validateSources(Map<String, dynamic> settings) {
         );
       }
     }
+  }
+  final usage = settings['videoUsage'];
+  if (settings.containsKey('videoUsage') && !validSourceUsage(usage)) {
+    throw const FormatException('Частота выбора источников повреждена.');
   }
 }
 

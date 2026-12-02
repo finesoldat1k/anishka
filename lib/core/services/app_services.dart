@@ -125,33 +125,8 @@ class AppServices extends ChangeNotifier {
   Map<String, Object?> toBackupJson() => _settings.toBackupJson();
 
   Future<void> restoreBackup(Map<String, dynamic> settings) async {
-    final metadataIds = _registry.allMetadata
-        .map((provider) => provider.id)
-        .toSet();
-    final sourceIds = _registry.allSources
-        .map((provider) => provider.id)
-        .toSet();
-    final safeSettings = {
-      ...settings,
-      'metadataEnabled': (settings['metadataEnabled'] as List)
-          .cast<String>()
-          .where(metadataIds.contains)
-          .toList(),
-      'videoEnabled': (settings['videoEnabled'] as List)
-          .cast<String>()
-          .where(sourceIds.contains)
-          .toList(),
-      'metadataOrder': (settings['metadataOrder'] as List)
-          .cast<String>()
-          .where(metadataIds.contains)
-          .toList(),
-      'videoOrder': (settings['videoOrder'] as List)
-          .cast<String>()
-          .where(sourceIds.contains)
-          .toList(),
-    };
     await _invalidateProviderCache();
-    await _settings.restoreBackup(safeSettings);
+    await _settings.restoreBackup(settings);
   }
 
   /// Currently enabled metadata providers.
@@ -166,6 +141,25 @@ class AppServices extends ChangeNotifier {
   /// All source providers (enabled + disabled).
   List<SourceProvider> get allSources => _registry.allSources;
 
+  /// The number of times each video library has been selected.
+  Map<String, int> get sourceUsage => _settings.sourceUsage;
+
+  /// Library preference affects presentation, without excluding any provider.
+  List<String> get preferredSourceOrder {
+    final ids = enabledSources.map((provider) => provider.id).toList();
+    final fallback = {for (final (index, id) in ids.indexed) id: index};
+    final usage = sourceUsage;
+    return ids..sort((a, b) {
+      final frequency = (usage[b] ?? 0).compareTo(usage[a] ?? 0);
+      return frequency != 0 ? frequency : fallback[a]!.compareTo(fallback[b]!);
+    });
+  }
+
+  Future<void> recordSourceSelection(String id) =>
+      _registry.getSourceProvider(id) == null
+      ? Future.value()
+      : _settings.recordSourceSelection(id);
+
   bool isMetadataEnabled(String id) => _registry.isMetadataEnabled(id);
   bool isSourceEnabled(String id) => _registry.isSourceEnabled(id);
 
@@ -175,23 +169,7 @@ class AppServices extends ChangeNotifier {
   /// Number of persistent API-cache entries.
   int get persistentCacheCount => _persistent.count;
 
-  // ============ toggles ============
-
-  /// Enable/disable a metadata provider. Persisted and reflected in the
-  /// registry immediately; listeners are notified.
-  Future<void> toggleMetadata(String id, bool enabled) async {
-    await _invalidateProviderCache();
-    await _settings.toggleMetadata(id, enabled);
-  }
-
-  /// Enable/disable a source provider. Persisted and reflected in the
-  /// registry immediately; listeners are notified.
-  Future<void> toggleSource(String id, bool enabled) async {
-    await _invalidateProviderCache();
-    await _settings.toggleSource(id, enabled);
-  }
-
-  /// Reset enabled providers and their priority to the shipped defaults.
+  /// Reset source preferences to the shipped defaults.
   Future<void> resetSettings() async {
     await _invalidateProviderCache();
     await _settings.reset();
@@ -200,38 +178,6 @@ class AppServices extends ChangeNotifier {
   Future<void> _invalidateProviderCache() async {
     _cache.clear();
     await _persistent.clear();
-  }
-
-  Future<void> reorderMetadata(int oldIndex, int newIndex) async {
-    final ids = enabledMetadata.map((provider) => provider.id).toList();
-    if (oldIndex < 0 ||
-        newIndex < 0 ||
-        oldIndex >= ids.length ||
-        newIndex >= ids.length) {
-      return;
-    }
-    ids.insert(newIndex, ids.removeAt(oldIndex));
-    await _invalidateProviderCache();
-    await _settings.setMetadataOrder([
-      ...ids,
-      ..._settings.metadataOrder.where((id) => !ids.contains(id)),
-    ]);
-  }
-
-  Future<void> reorderSources(int oldIndex, int newIndex) async {
-    final ids = enabledSources.map((provider) => provider.id).toList();
-    if (oldIndex < 0 ||
-        newIndex < 0 ||
-        oldIndex >= ids.length ||
-        newIndex >= ids.length) {
-      return;
-    }
-    ids.insert(newIndex, ids.removeAt(oldIndex));
-    await _invalidateProviderCache();
-    await _settings.setSourceOrder([
-      ...ids,
-      ..._settings.sourceOrder.where((id) => !ids.contains(id)),
-    ]);
   }
 
   // ============ health ============
@@ -480,8 +426,12 @@ class AppServices extends ChangeNotifier {
     final metadataProviders = _buildMetadataProviders();
     final sourceProviders = _buildSourceProviders();
 
-    final enabledMetadata = _settings.getEnabledMetadata().toSet();
-    final enabledSources = _settings.getEnabledSources().toSet();
+    final enabledMetadata = metadataProviders
+        .map((provider) => provider.id)
+        .toSet();
+    final enabledSources = sourceProviders
+        .map((provider) => provider.id)
+        .toSet();
 
     _registry.reconfigure(
       metadata: MetadataProviderRegistry.create(
@@ -493,8 +443,6 @@ class AppServices extends ChangeNotifier {
         enabledIds: enabledSources,
       ),
     );
-    _registry.metadata.setPriorityOrder(_settings.metadataOrder);
-    _registry.sources.setPriorityOrder(_settings.sourceOrder);
     _repository = UnifiedRepository(
       registry: _registry,
       cache: _cache,
@@ -510,8 +458,8 @@ class AppServices extends ChangeNotifier {
       _cache.clear();
       // Cache cleanup must not turn an imported config into an async error.
       unawaited(_persistent.clear().catchError((Object _) {}));
+      _rebuildRegistry();
     }
-    _rebuildRegistry();
     notifyListeners();
   }
 

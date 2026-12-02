@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/api/service_info.dart';
 import '../../core/cache/cache_service.dart';
 import '../../core/config/image_proxy.dart';
 import '../../core/services/app_services.dart';
@@ -32,6 +31,7 @@ import '../../ui/widgets/video_preferences.dart';
 import '../../ui/widgets/language_preferences.dart';
 import 'theme_editor.dart';
 import 'settings_layout.dart';
+import 'settings_disclosure.dart';
 import 'themes_settings.dart';
 
 class AboutScreen extends StatefulWidget {
@@ -50,38 +50,39 @@ class _AboutScreenState extends State<AboutScreen>
     (
       AppIcons.eye,
       'внешний вид',
-      'Каталог, размеры текста и плотность интерфейса.',
+      'каталог, размеры текста и плотность интерфейса.',
     ),
     (
       AppIcons.sparkle,
       'темы',
-      'Выберите палитру или создайте свою в редакторе.',
+      'выберите палитру или создайте свою в редакторе.',
     ),
-    (AppIcons.video, 'видео', 'Качество, декодирование и запас видео.'),
+    (AppIcons.video, 'видео', 'качество, декодирование и запас видео.'),
     (
       AppIcons.speakerHigh,
       'аудио',
-      'Громкость и предпочтительный язык озвучки.',
+      'громкость и предпочтительный язык озвучки.',
     ),
     (
       AppIcons.subtitles,
       'субтитры',
-      'Предпочтительный язык и отключение субтитров.',
+      'предпочтительный язык и отключение субтитров.',
     ),
     (
       AppIcons.play,
       'воспроизведение',
-      'Пропуск заставки и переход к следующим сериям.',
+      'пропуск заставки и переход к следующим сериям.',
     ),
-    (AppIcons.plugs, 'источники', 'Сервисы, их доступность и порядок выбора.'),
-    (AppIcons.images, 'данные', 'Файлы настроек, резервные копии и кэш.'),
-    (AppIcons.info, 'о приложении', 'Об Анишке, источниках и разработке.'),
+    (
+      AppIcons.images,
+      'данные',
+      'резервные копии, хранение и загрузка изображений.',
+    ),
+    (AppIcons.info, 'о приложении', 'об анишке, ваших данных и источниках.'),
   ];
   CacheStats _stats = CacheStats.empty;
   bool _loadingStats = true;
   bool _clearing = false;
-  ServicesHealth? _health;
-  bool _checkingHealth = false;
   bool _transferringData = false;
   bool _transferringConfig = false;
   bool _transferringTheme = false;
@@ -131,19 +132,6 @@ class _AboutScreenState extends State<AboutScreen>
     });
   }
 
-  Future<void> _checkHealth() async {
-    if (_checkingHealth) return;
-    setState(() => _checkingHealth = true);
-    try {
-      final health = await context.read<AppServices>().healthCheck();
-      if (mounted) setState(() => _health = health);
-    } catch (error) {
-      if (mounted) _showSnack(userMessage(error));
-    } finally {
-      if (mounted) setState(() => _checkingHealth = false);
-    }
-  }
-
   Future<void> _clearCache() async {
     if (_clearing) return;
     setState(() => _clearing = true);
@@ -160,7 +148,10 @@ class _AboutScreenState extends State<AboutScreen>
 
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      SnackBar(
+        content: Text(message.toLowerCase()),
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -172,9 +163,9 @@ class _AboutScreenState extends State<AboutScreen>
   );
 
   String _fileError(Object error) => switch (error) {
-    FormatException(:final message) => message,
+    FormatException(:final message) => message.toLowerCase(),
     UnsupportedError() => 'выбор файлов недоступен на этой платформе',
-    _ => userMessage(error),
+    _ => userMessage(error).toLowerCase(),
   };
 
   Future<void> _exportBackup() async {
@@ -186,7 +177,7 @@ class _AboutScreenState extends State<AboutScreen>
       );
       if (bytes.length > maxBackupBytes) {
         throw const FormatException(
-          'Библиотека слишком велика для одного файла резервной копии.',
+          'библиотека слишком велика для одного файла резервной копии.',
         );
       }
       final output = await FilePicker.saveFile(
@@ -216,11 +207,11 @@ class _AboutScreenState extends State<AboutScreen>
       if (file == null) return;
       final length = await file.length();
       if (length != null && length > maxBackupBytes) {
-        throw const FormatException('Файл резервной копии превышает 8 МБ.');
+        throw const FormatException('файл резервной копии превышает 8 мб.');
       }
       final bytes = await file.readAsBytes();
       if (bytes.length > maxBackupBytes) {
-        throw const FormatException('Файл резервной копии превышает 8 МБ.');
+        throw const FormatException('файл резервной копии превышает 8 мб.');
       }
       final preview = BackupPreview.parse(utf8.decode(bytes));
       if (!mounted) return;
@@ -235,8 +226,8 @@ class _AboutScreenState extends State<AboutScreen>
           builder: (context) => AlertDialog(
             title: const Text('заменить библиотеку?'),
             content: const Text(
-              'Текущие списки и прогресс просмотра будут заменены данными файла. '
-              'Настройки приложения также будут восстановлены из копии.',
+              'текущие списки и прогресс просмотра будут заменены данными файла. '
+              'настройки приложения также будут восстановлены из копии.',
             ),
             actions: [
               TextButton(
@@ -292,18 +283,18 @@ class _AboutScreenState extends State<AboutScreen>
     setState(() => _transferringConfig = true);
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: 'выбрать конфигурацию Анишки',
+        dialogTitle: 'выбрать конфигурацию анишки',
         type: FileType.custom,
         allowedExtensions: const ['json'],
       );
       if (file == null) return;
       final length = await file.length();
       if (length != null && length > maxBackupBytes) {
-        throw const FormatException('Файл конфигурации превышает 8 МБ.');
+        throw const FormatException('файл конфигурации превышает 8 мб.');
       }
       final bytes = await file.readAsBytes();
       if (bytes.length > maxBackupBytes) {
-        throw const FormatException('Файл конфигурации превышает 8 МБ.');
+        throw const FormatException('файл конфигурации превышает 8 мб.');
       }
       final preview = await backup.previewConfig(utf8.decode(bytes));
       if (!mounted) return;
@@ -326,18 +317,18 @@ class _AboutScreenState extends State<AboutScreen>
     setState(() => _transferringTheme = true);
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: 'выбрать CSS-тему',
+        dialogTitle: 'выбрать css-тему',
         type: FileType.custom,
         allowedExtensions: const ['css'],
       );
       if (file == null) return;
       final length = await file.length();
       if (length != null && length > 64 * 1024) {
-        throw const FormatException('Файл темы превышает 64 КБ.');
+        throw const FormatException('файл темы превышает 64 кб.');
       }
       final bytes = await file.readAsBytes();
       if (bytes.length > 64 * 1024) {
-        throw const FormatException('Файл темы превышает 64 КБ.');
+        throw const FormatException('файл темы превышает 64 кб.');
       }
       final css = utf8.decode(bytes);
       final importedTheme = ThemeRepository.fromFile(file.name, css);
@@ -371,13 +362,13 @@ class _AboutScreenState extends State<AboutScreen>
           ? theme.palette.toCss(name: theme.name)
           : ThemeRepository.fileContents(theme);
       final output = await FilePicker.saveFile(
-        dialogTitle: 'экспортировать CSS-тему',
+        dialogTitle: 'экспортировать css-тему',
         fileName: '${theme.id}.css',
         bytes: Uint8List.fromList(utf8.encode(css)),
         mimeType: 'text/css',
       );
       if (!mounted || output == null) return;
-      _showSnack('CSS-тема сохранена');
+      _showSnack('css-тема сохранена');
     } catch (error) {
       if (mounted) _showSnack(_fileError(error));
     } finally {
@@ -393,7 +384,9 @@ class _AboutScreenState extends State<AboutScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('удалить тему?'),
-        content: Text('Тема «${theme.name}» будет удалена с этого устройства.'),
+        content: Text(
+          'тема «${theme.name.toLowerCase()}» будет удалена с этого устройства.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -486,13 +479,7 @@ class _AboutScreenState extends State<AboutScreen>
           ),
         ],
       ),
-      6 => _ServicesTab(
-        services: services,
-        health: _health,
-        checking: _checkingHealth,
-        onCheckHealth: _checkHealth,
-      ),
-      7 => _DataTab(
+      6 => _DataTab(
         settings: settings,
         stats: _stats,
         loading: _loadingStats,
@@ -527,7 +514,6 @@ class _AboutScreenState extends State<AboutScreen>
             index: _selectedIndex,
             tabs: _tabController,
             scroll: _scroll,
-            config: settings.config,
             onReset: reset.$1,
             resetLabel: reset.$2,
             resetEnabled: _selectedIndex != 0 || !settings.isAppearanceDefault,
@@ -709,359 +695,6 @@ class _VideoTab extends StatelessWidget {
   );
 }
 
-class _ServicesTab extends StatelessWidget {
-  const _ServicesTab({
-    required this.services,
-    required this.health,
-    required this.checking,
-    required this.onCheckHealth,
-  });
-
-  final AppServices services;
-  final ServicesHealth? health;
-  final bool checking;
-  final VoidCallback onCheckHealth;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _HealthCard(
-        checking: checking,
-        results: [...?health?.metadata, ...?health?.sources],
-        onCheck: onCheckHealth,
-      ),
-      const SizedBox(height: 16),
-      _ServiceGroup(
-        title: 'метаданные',
-        subtitle: 'каталог, поиск, описания и постеры',
-        icon: AppIcons.plugs,
-        providers: services.allMetadata,
-        enabled: services.isMetadataEnabled,
-        toggle: services.toggleMetadata,
-        health: health?.metadata ?? const [],
-        roles: const {
-          'shikimori': 'основной каталог, поиск, постеры и кадры',
-          'anilist': 'описания, студии, жанры, рейтинг и трейлеры',
-          'jikan': 'запасные названия, описания и постеры',
-          'kitsu': 'английские названия, обложки и трейлеры',
-          'yani': 'постеры, студии, озвучки и связи',
-        },
-      ),
-      const SizedBox(height: 12),
-      _ServiceGroup(
-        title: 'источники видео',
-        subtitle: 'озвучки, субтитры и серии',
-        icon: AppIcons.filmStrip,
-        providers: services.allSources,
-        enabled: services.isSourceEnabled,
-        toggle: services.toggleSource,
-        health: health?.sources ?? const [],
-        roles: const {
-          'anilibria': 'озвучка студии и hls-серии',
-          'yani': 'агрегатор студий, серии и треки',
-          'kodik': 'озвучки kodik и прямые hls-потоки',
-          'hdrezka': 'озвучки hdrezka, сериалы и фильмы',
-          'animevost': 'озвучка animevost и mp4-серии',
-          'sameband': 'озвучка sameband и hls-серии',
-          'anilibme': 'озвучка animelib, mp4 и kodik',
-          'sibnet': 'поиск серий на sibnet и озвучки из yani',
-        },
-      ),
-      const SizedBox(height: 12),
-      if (services.registry.enabledMetadata.length > 1) ...[
-        PreferenceCard(
-          title: 'приоритет метаданных',
-          subtitle: 'перетащите источник выше, чтобы пробовать его первым',
-          icon: AppIcons.list,
-          child: _PriorityList(
-            providers: services.registry.enabledMetadata,
-            onReorder: services.reorderMetadata,
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-      PreferenceCard(
-        title: 'приоритет источников видео',
-        subtitle: 'порядок выбора озвучки при воспроизведении',
-        icon: AppIcons.filmStrip,
-        child: _PriorityList(
-          providers: services.registry.enabledSources,
-          onReorder: services.reorderSources,
-        ),
-      ),
-    ],
-  );
-}
-
-class _ServiceGroup extends StatelessWidget {
-  const _ServiceGroup({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.providers,
-    required this.enabled,
-    required this.toggle,
-    required this.health,
-    required this.roles,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final List<ServiceInfo> providers;
-  final bool Function(String) enabled;
-  final void Function(String, bool) toggle;
-  final List<ServiceHealth> health;
-  final Map<String, String> roles;
-
-  @override
-  Widget build(BuildContext context) => PreferenceCard(
-    title: title,
-    subtitle: subtitle,
-    icon: icon,
-    child: Column(
-      children: [
-        for (var index = 0; index < providers.length; index++) ...[
-          if (index > 0)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 5),
-              child: Divider(),
-            ),
-          _ServiceTile(
-            provider: providers[index],
-            role: roles[providers[index].id] ?? 'источник данных',
-            value: enabled(providers[index].id),
-            onChanged: (value) => toggle(providers[index].id, value),
-            health: health
-                .where((result) => result.id == providers[index].id)
-                .firstOrNull,
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({
-    required this.provider,
-    required this.role,
-    required this.value,
-    required this.onChanged,
-    required this.health,
-  });
-
-  final ServiceInfo provider;
-  final String role;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final ServiceHealth? health;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    clipBehavior: Clip.antiAlias,
-    child: AppInkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(2, 10, 0, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    provider.displayName.toLowerCase(),
-                    style: TextStyle(
-                      fontFamily: AppFonts.body,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                      color: value ? AppColors.text : AppColors.textSoft,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    health?.error ?? role,
-                    style: preferenceHintStyle.copyWith(
-                      color: health?.ok == false
-                          ? AppColors.danger
-                          : AppColors.textMuted,
-                    ),
-                  ),
-                  if (health != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      health!.ok
-                          ? 'доступен${health!.latency == null ? '' : ' · ${health!.latency!.inMilliseconds} мс'}'
-                          : 'сейчас недоступен',
-                      style: preferenceHintStyle.copyWith(
-                        color: health!.ok
-                            ? AppColors.planned
-                            : AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Switch.adaptive(
-              value: value,
-              onChanged: onChanged,
-              activeThumbColor: AppColors.planned,
-              activeTrackColor: AppColors.planned.withValues(alpha: 0.3),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _HealthCard extends StatelessWidget {
-  const _HealthCard({
-    required this.checking,
-    required this.results,
-    required this.onCheck,
-  });
-
-  final bool checking;
-  final List<ServiceHealth> results;
-  final VoidCallback onCheck;
-
-  @override
-  Widget build(BuildContext context) => PreferenceCard(
-    title: 'доступность источников',
-    subtitle: 'недоступные сервисы пропускаются автоматически',
-    icon: AppIcons.compass,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          checking
-              ? 'проверяем источники…'
-              : results.isEmpty
-              ? 'проверка ещё не запускалась'
-              : 'работают ${results.where((result) => result.ok).length} '
-                    'из ${results.length} сервисов',
-          style: preferenceHintStyle,
-        ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: checking ? null : onCheck,
-            icon: checking
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const AppIcon(AppIcons.arrowClockwise, size: 16),
-            label: Text(checking ? 'проверяем' : 'проверить источники'),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _PriorityList extends StatefulWidget {
-  const _PriorityList({required this.providers, required this.onReorder});
-  final List<ServiceInfo> providers;
-  final void Function(int, int) onReorder;
-
-  @override
-  State<_PriorityList> createState() => _PriorityListState();
-}
-
-class _PriorityListState extends State<_PriorityList> {
-  late List<ServiceInfo> _providers = List.of(widget.providers);
-
-  @override
-  void didUpdateWidget(_PriorityList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _providers = List.of(widget.providers);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_providers.isEmpty) {
-      return Text(
-        'включите хотя бы один источник выше',
-        style: preferenceHintStyle,
-      );
-    }
-    return ReorderableListView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      buildDefaultDragHandles: false,
-      onReorderItem: (oldIndex, newIndex) {
-        setState(() {
-          _providers.insert(newIndex, _providers.removeAt(oldIndex));
-        });
-        widget.onReorder(oldIndex, newIndex);
-      },
-      children: [
-        for (var index = 0; index < _providers.length; index++)
-          Container(
-            key: ValueKey(_providers[index].id),
-            margin: EdgeInsets.only(top: index == 0 ? 0 : 8),
-            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-            decoration: BoxDecoration(
-              color: AppColors.backgroundLift,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.planned.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${index + 1}'.padLeft(2, '0'),
-                    style: TextStyle(
-                      fontFamily: AppFonts.display,
-                      fontSize: 11,
-                      color: AppColors.planned,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _providers[index].displayName.toLowerCase(),
-                    style: TextStyle(fontSize: 13, color: AppColors.text),
-                  ),
-                ),
-                ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: AppIcon(
-                      AppIcons.dotsThreeVertical,
-                      size: 20,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class _ConfigFilesCard extends StatelessWidget {
   const _ConfigFilesCard({required this.settings});
   final AppSettingsStore settings;
@@ -1071,70 +704,50 @@ class _ConfigFilesCard extends StatelessWidget {
     final config = settings.config!;
     return ListenableBuilder(
       listenable: config,
-      builder: (context, _) => ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-        childrenPadding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
-        initiallyExpanded: config.saveError != null,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        leading: AppIcon(AppIcons.gear, size: 20, color: AppColors.textMuted),
-        title: Text(
-          'файлы приложения',
-          style: TextStyle(fontSize: 13, color: AppColors.textSoft),
-        ),
-        subtitle: Text(
-          config.files.isVirtual
-              ? 'постоянное хранилище браузера'
-              : 'расположение настроек и тем',
-          style: preferenceHintStyle,
-        ),
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SelectableText(config.configPath, style: preferenceHintStyle),
+      builder: (context, _) => SettingsDisclosure(
+        key: const ValueKey('app-files'),
+        title: 'файлы приложения',
+        subtitle: config.saveError == null
+            ? config.files.isVirtual
+                  ? 'постоянное хранилище браузера'
+                  : 'настройки, резервный файл и папка тем'
+            : 'не удалось сохранить настройки',
+        icon: AppIcons.gear,
+        warning: config.saveError != null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsFilePath(label: 'настройки', path: config.configPath),
+            const SizedBox(height: 8),
+            SettingsFilePath(
+              label: 'копия перед импортом',
+              path: config.backupPath,
+            ),
+            if (settings.themeRepository case final repository?) ...[
               const SizedBox(height: 8),
-              Text(
-                'Темы: ${settings.themeRepository?.directory ?? 'themes'}',
-                style: preferenceHintStyle,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                config.saveError == null
-                    ? 'Изменения автоматически записываются в config.json.'
-                    : 'Не удалось сохранить config.json: ${config.saveError}',
-                style: preferenceHintStyle.copyWith(
-                  color: config.saveError == null
-                      ? AppColors.textMuted
-                      : AppColors.danger,
-                ),
-              ),
-              if (config.recoveryMessage case final message?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(message, style: preferenceHintStyle),
-                ),
-              if (!config.files.isVirtual)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: config.files.directory),
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('путь скопирован')),
-                        );
-                      }
-                    },
-                    icon: const AppIcon(AppIcons.squaresFour, size: 16),
-                    label: const Text('скопировать путь к папке'),
-                  ),
-                ),
+              SettingsFilePath(label: 'папка тем', path: repository.directory),
             ],
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              config.files.isVirtual
+                  ? 'эти файлы находятся в браузере. для переноса используйте экспорт настроек или резервную копию.'
+                  : 'config.json.bak содержит настройки до последнего импорта. темы хранятся отдельно в папке themes.',
+              style: preferenceHintStyle,
+            ),
+            if (config.saveError case final error?) ...[
+              const SizedBox(height: 10),
+              Text(
+                'ошибка записи: $error',
+                style: preferenceHintStyle.copyWith(color: AppColors.danger),
+              ),
+            ],
+            if (config.recoveryMessage case final message?) ...[
+              const SizedBox(height: 8),
+              Text(message.toLowerCase(), style: preferenceHintStyle),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1173,33 +786,52 @@ class _DataTab extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _TransferSettingsCard(
-        title: 'резервная копия',
-        subtitle: 'библиотека, прогресс просмотра, настройки и темы',
-        hint: 'При восстановлении можно объединить списки с текущими или заменить их.',
-        icon: AppIcons.bookmark,
-        busy: transferring,
-        primary: true,
-        exportLabel: 'сохранить копию',
-        importLabel: 'восстановить из файла',
-        exportKey: 'backup-export',
-        importKey: 'backup-import',
-        onExport: onExportBackup,
-        onImport: onImportBackup,
-      ),
-      const SizedBox(height: 16),
-      _TransferSettingsCard(
-        title: 'перенос настроек',
-        subtitle: 'оформление, плеер, источники и изображения',
-        hint: 'Загрузка настроек сохраняет вашу библиотеку и прогресс. Пользовательские темы можно перенести в полной копии или отдельным CSS.',
-        icon: AppIcons.gear,
-        busy: transferringConfig,
-        exportLabel: 'сохранить настройки',
-        importLabel: 'загрузить настройки',
-        exportKey: 'config-export',
-        importKey: 'config-import',
-        onExport: onExportConfig,
-        onImport: onImportConfig,
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final cards = [
+            _TransferSettingsCard(
+              title: 'резервная копия',
+              subtitle: 'библиотека, прогресс, настройки и темы',
+              hint: 'сохраните всё для переноса или восстановления. при загрузке можно объединить списки или заменить их.',
+              icon: AppIcons.bookmark,
+              busy: transferring || transferringConfig,
+              primary: true,
+              exportLabel: 'сохранить копию',
+              importLabel: 'восстановить из файла',
+              exportKey: 'backup-export',
+              importKey: 'backup-import',
+              onExport: onExportBackup,
+              onImport: onImportBackup,
+            ),
+            _TransferSettingsCard(
+              title: 'только настройки',
+              subtitle: 'оформление, плеер, языки и изображения',
+              hint: 'перенесите привычные параметры. библиотека и прогресс сохранятся, а пользовательские темы можно добавить отдельным css-файлом.',
+              icon: AppIcons.gear,
+              busy: transferring || transferringConfig,
+              exportLabel: 'сохранить настройки',
+              importLabel: 'загрузить настройки',
+              exportKey: 'config-export',
+              importKey: 'config-import',
+              onExport: onExportConfig,
+              onImport: onImportConfig,
+            ),
+          ];
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          if (constraints.maxWidth >= 760 * scale) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: cards[0]),
+                const SizedBox(width: 16),
+                Expanded(child: cards[1]),
+              ],
+            );
+          }
+          return Column(
+            children: [cards[0], const SizedBox(height: 12), cards[1]],
+          );
+        },
       ),
       const SizedBox(height: 24),
       PreferenceCard(
@@ -1227,7 +859,7 @@ class _DataTab extends StatelessWidget {
                     PreferenceOption(
                       key: ValueKey('proxy-${proxy.id}'),
                       value: proxy.id,
-                      title: proxy.name,
+                      title: proxy.name.toLowerCase(),
                       subtitle: switch (proxy.id) {
                         'images.weserv.nl' =>
                           'оптимизация и загрузка изображений',
@@ -1254,7 +886,10 @@ class _DataTab extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(loading ? '…' : stats.label, style: preferenceValueStyle),
+            Text(
+              loading ? '…' : stats.label.toLowerCase(),
+              style: preferenceValueStyle,
+            ),
             const SizedBox(height: 8),
             Text(
               '${stats.count} изображений · $apiCacheCount ответов api',
@@ -1262,7 +897,7 @@ class _DataTab extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${stats.temporaryLabel} во временном кэше',
+              '${stats.temporaryLabel.toLowerCase()} во временном кэше',
               style: preferenceHintStyle,
             ),
             const SizedBox(height: 16),
@@ -1330,6 +965,8 @@ class _TransferSettingsCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(hint, style: preferenceHintStyle),
+        const SizedBox(height: 18),
         Wrap(
           spacing: 10,
           runSpacing: 8,
@@ -1366,8 +1003,6 @@ class _TransferSettingsCard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        Text(hint, style: preferenceHintStyle),
       ],
     ),
   );
@@ -1384,9 +1019,6 @@ class _ConfigPreviewDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final appearance = preview.settings['appearance'] as Map<String, dynamic>;
     final playback = preview.settings['playback'] as Map<String, dynamic>;
-    final sources = preview.settings['sources'] as Map<String, dynamic>;
-    final enabledSources = (sources['videoEnabled'] as List).length;
-    final enabledMetadata = (sources['metadataEnabled'] as List).length;
     final knownTheme = context
         .read<AppSettingsStore>()
         .themes
@@ -1397,9 +1029,10 @@ class _ConfigPreviewDialog extends StatelessWidget {
         .where((theme) => theme['id'] == appearance['themeId'])
         .firstOrNull;
     final themeName =
-        knownTheme?.name ??
-        importedTheme?['name'] as String? ??
-        'тема из файла';
+        (knownTheme?.name ??
+                importedTheme?['name'] as String? ??
+                'тема из файла')
+            .toLowerCase();
     final themeAvailable = knownTheme != null || importedTheme != null;
 
     return AlertDialog(
@@ -1427,10 +1060,7 @@ class _ConfigPreviewDialog extends StatelessWidget {
                   'плеер',
                   '${VideoQualityPreference.fromStorage(playback['quality']).label} · ${(playback['volume'] as num).round()}%',
                 ),
-                (
-                  'источники',
-                  '$enabledMetadata метаданных · $enabledSources видео',
-                ),
+                ('озвучки', 'часто выбранные поднимаются выше'),
               ])
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1451,15 +1081,15 @@ class _ConfigPreviewDialog extends StatelessWidget {
                 ),
               const SizedBox(height: 12),
               Text(
-                'Текущие настройки сохранятся в резервной копии. '
-                'При ошибке загрузки они восстановятся автоматически.',
+                'текущие настройки сохранятся в резервной копии. '
+                'при ошибке загрузки они восстановятся автоматически.',
                 style: preferenceHintStyle,
               ),
               if (!themeAvailable)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    'Выбранная тема не установлена. Сначала добавьте её в разделе «Темы».',
+                    'выбранная тема не установлена. сначала добавьте её в разделе «темы».',
                     style: preferenceHintStyle.copyWith(
                       color: AppColors.danger,
                     ),
@@ -1524,8 +1154,8 @@ class _BackupPreviewDialog extends StatelessWidget {
               ),
             const SizedBox(height: 12),
             Text(
-              'Настройки внешнего вида, плеера, источников и изображений '
-              'будут восстановлены из файла. Выберите, как поступить '
+              'настройки внешнего вида, плеера, языков и изображений '
+              'будут восстановлены из файла. выберите, как поступить '
               'с текущей библиотекой.',
               style: preferenceHintStyle,
             ),
@@ -1665,7 +1295,7 @@ class _ThemeImportPreviewDialogState extends State<_ThemeImportPreviewDialog> {
                   for (final token in ThemePalette.tokens)
                     Tooltip(
                       message:
-                          '--$token · ${Color(palette[token]).toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
+                          '--$token · ${ThemePalette.cssColor(palette[token]).toLowerCase()}',
                       child: Container(
                         width: 20,
                         height: 20,
@@ -1744,14 +1374,35 @@ class _AboutTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'анишка',
-                    style: TextStyle(
-                      fontFamily: AppFonts.display,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.text,
-                    ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'анишка',
+                        style: TextStyle(
+                          fontFamily: AppFonts.display,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background.withValues(alpha: .4),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '1.0.0',
+                          style: preferenceHintStyle.copyWith(fontSize: 10.5),
+                        ),
+                      ),
+                    ],
                   ),
                   SizedBox(height: 6),
                   Text('аниме без лишнего', style: preferenceHintStyle),
@@ -1775,59 +1426,73 @@ class _AboutTab extends StatelessWidget {
       const SizedBox(height: 12),
       PreferenceCard(
         title: 'источники данных',
-        subtitle: 'каталог, метаданные и видео',
+        subtitle: 'каталог и все доступные видеобиблиотеки',
         icon: AppIcons.broadcast,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SourceRow(
-              name: 'shikimori',
-              role: 'каталог, поиск, постеры и кадры',
-              url: 'https://shikimori.io',
+            Text('каталог и метаданные', style: _sourceGroupStyle),
+            const SizedBox(height: 8),
+            _SourceGrid(
+              sources: const [
+                (
+                  name: 'shikimori',
+                  role: 'каталог, поиск и кадры',
+                  url: 'https://shikimori.io',
+                ),
+                (
+                  name: 'anilist',
+                  role: 'постеры и метаданные',
+                  url: 'https://anilist.co',
+                ),
+              ],
             ),
-            _SourceRow(
-              name: 'anilist',
-              role: 'дополнительные метаданные и постеры',
-              url: 'https://anilist.co',
-            ),
-            _SourceRow(
-              name: 'anilibria',
-              role: 'озвучка студии и hls-серии',
-              url: 'https://anilibria.top',
-            ),
-            _SourceRow(
-              name: 'yani',
-              role: 'агрегатор студий, серии и треки',
-              url: 'https://yani.tv',
-            ),
-            _SourceRow(
-              name: 'kodik',
-              role: 'озвучки и прямые hls-потоки',
-              url: 'https://kodik.info',
-            ),
-            _SourceRow(
-              name: 'hdrezka',
-              role: 'озвучки, сериалы и фильмы',
-              url: 'https://hdrezka-home.tv',
-            ),
-            _SourceRow(
-              name: 'animevost',
-              role: 'озвучка студии и mp4-серии',
-              url: 'https://animevost.org',
-            ),
-            _SourceRow(
-              name: 'sameband',
-              role: 'озвучка sameband studio',
-              url: 'https://sameband.studio',
-            ),
-            _SourceRow(
-              name: 'sibnet',
-              role: 'видеохостинг · собственный поиск и индекс yani',
-              url: 'https://video.sibnet.ru',
-            ),
-            _SourceRow(
-              name: 'anilibme',
-              role: 'озвучка animelib',
-              url: 'https://animelib.org',
+            const SizedBox(height: 18),
+            Text('видеобиблиотеки', style: _sourceGroupStyle),
+            const SizedBox(height: 8),
+            _SourceGrid(
+              sources: const [
+                (
+                  name: 'anilibria',
+                  role: 'озвучка и hls-серии',
+                  url: 'https://anilibria.top',
+                ),
+                (
+                  name: 'yani',
+                  role: 'агрегатор студий и серий',
+                  url: 'https://yani.tv',
+                ),
+                (
+                  name: 'kodik',
+                  role: 'озвучки и hls-потоки',
+                  url: 'https://kodik.info',
+                ),
+                (
+                  name: 'hdrezka',
+                  role: 'озвучки, сериалы и фильмы',
+                  url: 'https://hdrezka-home.tv',
+                ),
+                (
+                  name: 'animevost',
+                  role: 'озвучка и mp4-серии',
+                  url: 'https://animevost.org',
+                ),
+                (
+                  name: 'sameband',
+                  role: 'озвучка sameband studio',
+                  url: 'https://sameband.studio',
+                ),
+                (
+                  name: 'sibnet',
+                  role: 'видеохостинг и поиск',
+                  url: 'https://video.sibnet.ru',
+                ),
+                (
+                  name: 'anilib.me',
+                  role: 'озвучка animelib',
+                  url: 'https://animelib.org',
+                ),
+              ],
             ),
           ],
         ),
@@ -1849,7 +1514,7 @@ class _AboutTab extends StatelessWidget {
         child: Text(
           'приложение не хранит и не распространяет видео. серии, постеры '
           'и описания принадлежат их авторам и правообладателям. '
-          'источники можно включить или выключить в настройках.',
+          'все видеобиблиотеки доступны сразу, а часто выбранные поднимаются выше в списке озвучек.',
           style: _bodyStyle,
         ),
       ),
@@ -1857,21 +1522,21 @@ class _AboutTab extends StatelessWidget {
       PreferenceCard(
         title: 'разработка',
         icon: AppIcons.buildings,
-        child: Column(
-          children: [
-            _SourceRow(
+        child: _SourceGrid(
+          sources: const [
+            (
               name: 'flutter',
-              role: 'интерфейс на всех платформах',
+              role: 'единый интерфейс',
               url: 'https://flutter.dev',
             ),
-            _SourceRow(
+            (
               name: 'media_kit',
-              role: 'видеоплеер с поддержкой hls',
+              role: 'воспроизведение видео',
               url: 'https://github.com/media-kit/media-kit',
             ),
-            _SourceRow(
+            (
               name: 'go_router',
-              role: 'навигация между экранами',
+              role: 'навигация',
               url: 'https://pub.dev/packages/go_router',
             ),
           ],
@@ -1896,48 +1561,109 @@ class _SourceRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: AppColors.backgroundLift,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: AppInkWell(
-        onTap: _open,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(role, style: preferenceHintStyle),
-                  ],
+  Widget build(BuildContext context) => Material(
+    color: AppColors.backgroundLift.withValues(alpha: .5),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: AppColors.border),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: AppInkWell(
+      onTap: _open,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.planned.withValues(alpha: .11),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                name.characters.first.toLowerCase(),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.planned,
                 ),
               ),
-              const SizedBox(width: 12),
-              AppIcon(
-                AppIcons.arrowSquareOut,
-                size: 16,
-                color: AppColors.textMuted,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name.toLowerCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    role.toLowerCase(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: preferenceHintStyle.copyWith(fontSize: 10.5),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            AppIcon(
+              AppIcons.arrowSquareOut,
+              size: 15,
+              color: AppColors.textMuted,
+            ),
+          ],
         ),
       ),
     ),
+  );
+}
+
+TextStyle get _sourceGroupStyle => TextStyle(
+  fontSize: 11,
+  fontWeight: FontWeight.w600,
+  letterSpacing: .2,
+  color: AppColors.textMuted,
+);
+
+class _SourceGrid extends StatelessWidget {
+  const _SourceGrid({required this.sources});
+  final List<({String name, String role, String url})> sources;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final columns = ((constraints.maxWidth + 10) / (250 * scale + 10))
+          .floor()
+          .clamp(1, 3);
+      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        children: [
+          for (final source in sources)
+            SizedBox(
+              width: width,
+              child: _SourceRow(
+                name: source.name,
+                role: source.role,
+                url: source.url,
+              ),
+            ),
+        ],
+      );
+    },
   );
 }

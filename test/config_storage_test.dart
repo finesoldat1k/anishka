@@ -97,7 +97,7 @@ void main() {
       settings.setProxyEnabled(false);
       playback.setVolume(37);
       playback.setSubtitles(SubtitlePreference.english);
-      await services.toggleSource('kodik', false);
+      await services.recordSourceSelection('kodik');
       await storage.config.flush();
 
       final json = jsonDecode((await files.read('config.json'))!) as Map;
@@ -109,13 +109,18 @@ void main() {
       );
       expect(json['settings']['playback']['volume'], 37);
       expect(json['settings']['images']['proxyEnabled'], isFalse);
-      expect(
-        json['settings']['sources']['videoEnabled'],
-        isNot(contains('kodik')),
-      );
+      expect(json['settings']['sources']['videoEnabled'], contains('kodik'));
+      expect(json['settings']['sources']['videoUsage']['kodik'], 1);
       expect(preferences.containsKey('anishka.playback.volume.v1'), isFalse);
 
       final restored = await open();
+      final restoredServices = AppServices(
+        prefs: preferences,
+        config: restored.config,
+      );
+      addTearDown(restoredServices.dispose);
+      expect(restoredServices.sourceUsage, {'kodik': 1});
+      expect(restoredServices.preferredSourceOrder.first, 'kodik');
       expect(restored.config.getValue('anishka.playback.volume.v1'), 37);
       expect(
         restored.config.getValue('anishka.playback.subtitles.v1'),
@@ -123,6 +128,47 @@ void main() {
       );
     },
   );
+
+  test(
+    'old configs without library usage import with an empty history',
+    () async {
+      final storage = await open();
+      final root = jsonDecode(await storage.config.exportJson()) as Map;
+      root['settings']['sources'].remove('videoUsage');
+      final source = jsonEncode(root);
+      expect(
+        AppConfigPreview.parse(source).settings['sources']['videoUsage'],
+        isEmpty,
+      );
+      await storage.config.importJson(
+        source,
+        themeIds: storage.themes.themeIds,
+      );
+      final services = AppServices(prefs: preferences, config: storage.config);
+      addTearDown(services.dispose);
+      expect(services.sourceUsage, isEmpty);
+      expect(services.preferredSourceOrder.take(3), [
+        'anilibria',
+        'yani',
+        'kodik',
+      ]);
+    },
+  );
+
+  test('invalid usage resets independently and cannot be imported', () async {
+    final storage = await open();
+    final root = jsonDecode(await storage.config.exportJson()) as Map;
+    root['settings']['sources']['videoUsage'] = {'kodik': -1};
+    root['settings']['playback']['volume'] = 51;
+    expect(
+      () => AppConfigPreview.parse(jsonEncode(root)),
+      throwsFormatException,
+    );
+    await files.writeAtomic('config.json', jsonEncode(root));
+    final restored = await open();
+    expect(restored.config.getValue('anishka.sources.video.usage.v1'), isEmpty);
+    expect(restored.config.getValue('anishka.playback.volume.v1'), 51);
+  });
 
   test(
     'missing, wrong-type and out-of-range fields reset independently',
@@ -242,6 +288,7 @@ void main() {
     root['settings']['playback']['volume'] = 22;
     root['settings']['appearance']['view'] = 'list';
     root['settings']['sources']['videoEnabled'] = ['anilibria'];
+    root['settings']['sources']['videoUsage'] = {'yani': 3};
     final source = '${jsonEncode(root)}\n';
     files.writes.clear();
     await backup.importConfig(AppConfigPreview.parse(source));
@@ -250,7 +297,8 @@ void main() {
     expect(await backup.exportConfigJson(), source);
     expect(settings.viewMode, AnimeViewMode.list);
     expect(playback.volume, 22);
-    expect(services.enabledSources.map((source) => source.id), ['anilibria']);
+    expect(services.enabledSources.map((source) => source.id), hasLength(8));
+    expect(services.sourceUsage, {'yani': 3});
     expect(library.countFavorites(), 0);
   });
 

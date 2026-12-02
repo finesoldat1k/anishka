@@ -288,17 +288,10 @@ void main() {
         'аудио',
         'субтитры',
         'воспроизведение',
-        'источники',
         'данные',
         'о приложении',
       ]) {
-        final tab = find.descendant(
-          of: find.byKey(ValueKey('settings-tab-$section')),
-          matching: find.text(section),
-        );
-        await tester.ensureVisible(tab);
-        await tester.tap(tab);
-        await tester.pumpAndSettle();
+        await _selectSettingsSection(tester, section);
         expect(tester.takeException(), isNull, reason: section);
         if (section == 'аудио') {
           expect(
@@ -786,6 +779,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+Future<void> _selectSettingsSection(WidgetTester tester, String section) async {
+  final tab = find.byKey(ValueKey('settings-tab-$section'));
+  if (tab.evaluate().isNotEmpty) {
+    final target = find.descendant(of: tab, matching: find.text(section));
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('settings-section-selector')));
+    await tester.pumpAndSettle();
+    final item = find.byKey(ValueKey('settings-menu-$section'));
+    final list = find.byKey(const ValueKey('settings-section-list'));
+    for (var attempt = 0; attempt < 8 && item.evaluate().isEmpty; attempt++) {
+      await tester.drag(list, const Offset(0, -180));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(item);
+    await tester.pumpAndSettle();
+    await tester.tap(item);
+  }
+  await tester.pumpAndSettle();
 }
 
 void _expectBackAtTop(WidgetTester tester) {

@@ -1,13 +1,14 @@
-// Persists which metadata/source providers are enabled.
+// Persists source-library selection frequency.
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_config_store.dart';
+import 'config_schema.dart';
 import 'settings_persistence.dart';
 
-/// Persists which metadata/source providers are enabled.
-///
-/// Notifies listeners when toggles change so the UI can react.
+/// Keeps legacy backup fields readable; all registered services are available.
 class ServiceSettingsStore extends ChangeNotifier {
   ServiceSettingsStore(SharedPreferences prefs, {this.config})
     : _prefs = SettingsPersistence(prefs, config) {
@@ -30,17 +31,7 @@ class ServiceSettingsStore extends ChangeNotifier {
     super.dispose();
   }
 
-  static const _metadataKey = 'enabled_metadata_providers';
-  static const _sourcesKey = 'enabled_source_providers';
-  static const _sourcesVersionKey = 'enabled_source_providers_version';
-  static const _metadataOrderKey = 'anishka.sources.metadata.order.v1';
-  static const _sourceOrderKey = 'anishka.sources.video.order.v1';
-
-  /// Bump when the set of source providers changes.
-  static const _sourcesVersion = 3;
-
-  /// Providers that no longer exist; dropped from saved settings on upgrade.
-  static const _removedSources = <String>{'anidub', 'yummyanime'};
+  static const _sourceUsageKey = 'anishka.sources.video.usage.v1';
 
   /// Default enabled providers (all by default).
   static const defaultMetadata = <String>{'shikimori'};
@@ -57,114 +48,70 @@ class ServiceSettingsStore extends ChangeNotifier {
 
   /// Get enabled metadata provider IDs.
   Set<String> getEnabledMetadata() {
-    final list = _prefs.getStringList(_metadataKey);
-    if (list == null) return Set.of(defaultMetadata);
-    return list.toSet();
+    return Set.of(defaultMetadata);
   }
 
-  /// Get enabled source provider IDs.
-  ///
-  /// Saved settings are migrated in place when the provider set changes:
-  /// removed providers are dropped and new ones are enabled.
-  Set<String> getEnabledSources() {
-    final list = _prefs.getStringList(_sourcesKey);
-    if (list == null) return Set.of(defaultSources);
+  /// Video libraries are all available; saved legacy toggle lists are ignored.
+  Set<String> getEnabledSources() => Set.of(defaultSources);
 
-    final current = list.toSet();
-    final version = config == null
-        ? _prefs.getInt(_sourcesVersionKey) ?? 1
-        : _sourcesVersion;
-    if (version >= _sourcesVersion) return current;
-
-    current.removeAll(_removedSources);
-    // Do not resurrect providers for users who disabled everything.
-    if (current.isNotEmpty) {
-      if (version < 2) current.addAll({'kodik', 'hdrezka'});
-      if (version < 3) current.add('sibnet');
+  Map<String, int> get sourceUsage {
+    final raw = _prefs.get(_sourceUsageKey);
+    try {
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (!validSourceUsage(decoded)) return {};
+      return Map<String, int>.from(decoded as Map);
+    } on FormatException {
+      return {};
     }
-
-    _prefs.setStringList(_sourcesKey, current.toList());
-    _prefs.setInt(_sourcesVersionKey, _sourcesVersion);
-    return current;
   }
-
-  /// Set enabled metadata provider IDs.
-  Future<void> setEnabledMetadata(Set<String> ids) async {
-    await _prefs.setStringList(_metadataKey, ids.toList());
-    notifyListeners();
-  }
-
-  /// Set enabled source provider IDs.
-  Future<void> setEnabledSources(Set<String> ids) async {
-    await _prefs.setStringList(_sourcesKey, ids.toList());
-    if (config == null) {
-      await _prefs.setInt(_sourcesVersionKey, _sourcesVersion);
-    }
-    notifyListeners();
-  }
-
-  List<String> get metadataOrder =>
-      _prefs.getStringList(_metadataOrderKey) ?? const [];
-  List<String> get sourceOrder =>
-      _prefs.getStringList(_sourceOrderKey) ?? const [];
 
   Map<String, Object?> toBackupJson() => {
     'metadataEnabled': getEnabledMetadata().toList()..sort(),
     'videoEnabled': getEnabledSources().toList()..sort(),
-    'metadataOrder': metadataOrder,
-    'videoOrder': sourceOrder,
+    // Keep the source section compatible with existing backup files.
+    'metadataOrder': <String>[],
+    'videoOrder': <String>[],
+    'videoUsage': sourceUsage,
   };
 
   Future<void> restoreBackup(Map<String, dynamic> settings) async {
-    await setEnabledMetadata(
-      (settings['metadataEnabled'] as List).cast<String>().toSet(),
-    );
-    await setEnabledSources(
-      (settings['videoEnabled'] as List).cast<String>().toSet(),
-    );
-    await setMetadataOrder((settings['metadataOrder'] as List).cast<String>());
-    await setSourceOrder((settings['videoOrder'] as List).cast<String>());
+    final rawUsage = settings['videoUsage'];
+    if (rawUsage is Map) {
+      await setSourceUsage({
+        for (final entry in rawUsage.entries)
+          if (entry.key is String && entry.value is int)
+            entry.key as String: entry.value as int,
+      });
+    } else {
+      await setSourceUsage(const {});
+    }
   }
 
-  Future<void> setMetadataOrder(List<String> ids) async {
-    await _prefs.setStringList(_metadataOrderKey, ids);
+  Future<void> setSourceUsage(Map<String, int> usage) async {
+    final safe = Map<String, int>.of(usage);
+    if (!validSourceUsage(safe)) {
+      throw const FormatException('частота выбора источников повреждена.');
+    }
+    if (config case final config?) {
+      await config.setValue(_sourceUsageKey, safe);
+    } else {
+      await _prefs.setString(_sourceUsageKey, jsonEncode(safe));
+    }
     notifyListeners();
   }
 
-  Future<void> setSourceOrder(List<String> ids) async {
-    await _prefs.setStringList(_sourceOrderKey, ids);
-    notifyListeners();
-  }
-
-  /// Toggle a metadata provider.
-  Future<void> toggleMetadata(String id, bool enabled) async {
-    final current = getEnabledMetadata();
-    if (enabled) {
-      current.add(id);
-    } else {
-      current.remove(id);
-    }
-    await setEnabledMetadata(current);
-  }
-
-  /// Toggle a source provider.
-  Future<void> toggleSource(String id, bool enabled) async {
-    final current = getEnabledSources();
-    if (enabled) {
-      current.add(id);
-    } else {
-      current.remove(id);
-    }
-    await setEnabledSources(current);
+  Future<void> recordSourceSelection(String id) async {
+    if (id.isEmpty || id.length > 100) return;
+    final usage = sourceUsage;
+    if (usage.length >= 100 && !usage.containsKey(id)) return;
+    usage[id] = ((usage[id] ?? 0) + 1).clamp(0, 1000000000);
+    await setSourceUsage(usage);
   }
 
   /// Reset to defaults.
   Future<void> reset() async {
-    await _prefs.remove(_metadataKey);
-    await _prefs.remove(_sourcesKey);
-    if (config == null) await _prefs.remove(_sourcesVersionKey);
-    await _prefs.remove(_metadataOrderKey);
-    await _prefs.remove(_sourceOrderKey);
+    await _prefs.remove('anishka.sources.video.order.v1');
+    await _prefs.remove(_sourceUsageKey);
     notifyListeners();
   }
 }

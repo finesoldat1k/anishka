@@ -31,7 +31,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
   late final Map<String, TextEditingController> _fields = {
     for (final token in ThemePalette.tokens)
       token: TextEditingController(
-        text: ThemePalette.cssColor(widget.base.palette[token]),
+        text: ThemePalette.cssColor(widget.base.palette[token]).toLowerCase(),
       ),
   };
   late ThemePalette _palette = widget.base.palette;
@@ -46,10 +46,10 @@ class _ThemeEditorState extends State<ThemeEditor> {
   String? _validation;
   String? _saveError;
   String? get _errorMessage =>
-      _saveError ??
+      _saveError?.toLowerCase() ??
       (_invalid.isNotEmpty
-          ? 'Введите цвет в формате #RRGGBB или #RRGGBBAA.'
-          : _validation);
+          ? 'введите цвет в формате #rrggbb или #rrggbbaa.'
+          : _validation?.toLowerCase());
 
   static const _groups = [
     (
@@ -129,7 +129,8 @@ class _ThemeEditorState extends State<ThemeEditor> {
       _validation = null;
       _saveError = null;
       for (final token in ThemePalette.tokens) {
-        _fields[token]!.text = ThemePalette.cssColor(_palette[token]);
+        _fields[token]!.text = ThemePalette.cssColor(_palette[token])
+            .toLowerCase();
       }
     });
     _applyPreview();
@@ -173,7 +174,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
           _ColorPicker(color: Color(_palette[token]), name: _labels[token]!),
     );
     if (!mounted || color == null) return;
-    final text = ThemePalette.cssColor(color.toARGB32());
+    final text = ThemePalette.cssColor(color.toARGB32()).toLowerCase();
     _fields[token]!.text = text;
     _changeColor(token, text);
   }
@@ -195,7 +196,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
         setState(
           () => _saveError = error is FormatException
               ? error.message
-              : 'Не удалось сохранить тему: $error',
+              : 'не удалось сохранить тему: $error',
         );
       }
     } finally {
@@ -237,7 +238,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
               fontFeatures: [FontFeature.tabularFigures()],
             ),
             decoration: InputDecoration(
-              labelText: 'HEX',
+              labelText: 'hex',
               isDense: true,
               errorText: _invalid.contains(token) ? 'неверный цвет' : null,
               errorMaxLines: 2,
@@ -253,7 +254,8 @@ class _ThemeEditorState extends State<ThemeEditor> {
                   onPressed: _saving
                       ? null
                       : () {
-                          final text = ThemePalette.cssColor(baseColor);
+                          final text = ThemePalette.cssColor(baseColor)
+                              .toLowerCase();
                           _fields[token]!.text = text;
                           _changeColor(token, text);
                         },
@@ -389,7 +391,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
                           DropdownMenuItem(
                             value: theme.id,
                             child: Text(
-                              theme.name,
+                              theme.name.toLowerCase(),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -593,7 +595,7 @@ class ThemePreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'ПРЕДПРОСМОТР',
+            'предпросмотр',
             style: TextStyle(
               fontSize: 10,
               letterSpacing: 2,
@@ -602,7 +604,7 @@ class ThemePreview extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            name,
+            name.toLowerCase(),
             style: TextStyle(
               fontFamily: AppFonts.display,
               fontSize: 22,
@@ -612,7 +614,7 @@ class ThemePreview extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Вечер для любимой истории',
+            'вечер для любимой истории',
             style: TextStyle(color: color('text-soft'), fontSize: 13),
           ),
           const SizedBox(height: 22),
@@ -647,7 +649,7 @@ class ThemePreview extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Новая серия',
+                            'новая серия',
                             style: TextStyle(
                               color: color('text'),
                               fontSize: 15,
@@ -761,7 +763,10 @@ class _ColorPickerState extends State<_ColorPicker> {
             ),
             const SizedBox(height: 12),
             Center(
-              child: Text(ThemePalette.cssColor(_color.toColor().toARGB32())),
+              child: Text(
+                ThemePalette.cssColor(_color.toColor().toARGB32())
+                    .toLowerCase(),
+              ),
             ),
             for (final item in [
               (

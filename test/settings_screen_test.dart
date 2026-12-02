@@ -1,11 +1,14 @@
 import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/cache/cache_service.dart';
 import 'package:anishka/core/storage/app_settings_store.dart';
+import 'package:anishka/core/storage/app_data_files_web.dart';
+import 'package:anishka/core/storage/app_storage.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_colors.dart';
 import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/theme/theme_palette.dart';
+import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:anishka/features/about/about_screen.dart';
 import 'package:anishka/features/about/theme_editor.dart';
 import 'package:flutter/foundation.dart';
@@ -19,7 +22,15 @@ void main() {
   for (final width in [360.0, 1280.0]) {
     testWidgets('settings sections fit a $width px viewport', (tester) async {
       final services = await _pumpSettings(tester, Size(width, 900));
-      expect(find.byKey(const ValueKey('settings-tab-аудио')), findsOneWidget);
+      expect(
+        find.byKey(
+          ValueKey(
+            width < 640 ? 'settings-section-selector' : 'settings-tab-аудио',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('сохраняется автоматически'), findsNothing);
       expect(find.text('вид каталога'), findsOneWidget);
       final title = tester.getRect(
         find.byKey(const ValueKey('settings-page-title')),
@@ -60,15 +71,10 @@ void main() {
         'аудио',
         'субтитры',
         'воспроизведение',
-        'источники',
         'данные',
         'о приложении',
       ]) {
-        final tab = find.byKey(ValueKey('settings-tab-$section'));
-        final target = find.descendant(of: tab, matching: find.text(section));
-        await tester.ensureVisible(target);
-        await tester.tap(target);
-        await tester.pumpAndSettle();
+        await _selectSettingsSection(tester, section);
         expect(tester.takeException(), isNull, reason: section);
         if (section == 'видео') {
           expect(find.text('предпочитаемое качество'), findsOneWidget);
@@ -94,9 +100,6 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.widget<Switch>(autoNext).value, isTrue);
           expect(find.text('за 2 минуты'), findsOneWidget);
-        }
-        if (section == 'источники') {
-          expect(find.text('приоритет источников видео'), findsOneWidget);
         }
         if (section == 'данные') {
           expect(find.text('прокси изображений'), findsOneWidget);
@@ -124,7 +127,7 @@ void main() {
       listen: false,
     );
 
-    expect(find.text('графит'), findsOneWidget);
+    expect(find.text('графит'), findsNWidgets(2));
     expect(find.text('аметист'), findsOneWidget);
     expect(find.text('океан'), findsOneWidget);
     expect(find.text('лес'), findsOneWidget);
@@ -162,6 +165,37 @@ void main() {
     expect(find.byKey(const ValueKey('config-import')), findsOneWidget);
   });
 
+  testWidgets('theme selection uses a quiet border and icon-only actions', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('клонировать выбранную'), findsOneWidget);
+    expect(find.byTooltip('экспортировать выбранную'), findsOneWidget);
+    expect(find.byTooltip('действия с темой'), findsOneWidget);
+    expect(find.byIcon(AppIcons.checkCircle), findsNothing);
+    expect(find.byIcon(AppIcons.circle), findsNothing);
+  });
+
+  testWidgets('data paths expand as themed content-sized disclosures', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(1280, 900), useFiles: true);
+    await tester.tap(find.byKey(const ValueKey('settings-tab-данные')));
+    await tester.pumpAndSettle();
+    final disclosure = find.byKey(const ValueKey('app-files'));
+    await tester.ensureVisible(disclosure);
+    await tester.tap(
+      find.descendant(of: disclosure, matching: find.text('файлы приложения')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('копия перед импортом'), findsOneWidget);
+    expect(find.byTooltip('скопировать путь: настройки'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('selected custom theme can be removed from settings', (
     tester,
   ) async {
@@ -172,10 +206,12 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
     await tester.pumpAndSettle();
-    final theme = await settings.importCssTheme(
-      name: 'удалить в тесте',
-      css: ThemePalette.forest.toCss(),
-    );
+    final theme = (await tester.runAsync(
+      () => settings.importCssTheme(
+        name: 'удалить в тесте',
+        css: ThemePalette.forest.toCss(),
+      ),
+    ))!;
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byTooltip('действия с темой'));
@@ -235,13 +271,9 @@ void main() {
         tester.element(find.byType(AboutScreen)),
         listen: false,
       );
-      final tab = find.byKey(const ValueKey('settings-tab-темы'));
-      final target = find.descendant(of: tab, matching: find.text('темы'));
-      await tester.ensureVisible(target);
-      await tester.tap(target);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('клонировать выбранную'));
-      await tester.tap(find.text('клонировать выбранную'));
+      await _selectSettingsSection(tester, 'темы');
+      await tester.ensureVisible(find.byTooltip('клонировать выбранную'));
+      await tester.tap(find.byTooltip('клонировать выбранную'));
       await tester.pumpAndSettle();
       expect(find.byType(ThemeEditor), findsOneWidget);
       final name = find.byKey(const ValueKey('theme-name-field'));
@@ -347,15 +379,29 @@ Future<_Services> _pumpSettings(
   WidgetTester tester,
   Size size, {
   TargetPlatform? platform,
+  bool useFiles = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final settings = AppSettingsStore(prefs);
-  final playback = PlaybackSettingsStore(prefs);
-  final services = _Services(prefs);
+  final storage = useFiles
+      ? (await tester.runAsync(
+          () => AppStorage.open(prefs, files: BrowserAppDataFiles(prefs)),
+        ))!
+      : null;
+  final settings = AppSettingsStore(
+    prefs,
+    config: storage?.config,
+    themeRepository: storage?.themes,
+  );
+  final playback = PlaybackSettingsStore(prefs, config: storage?.config);
+  final services = _Services(prefs, config: storage?.config);
+  if (storage != null) {
+    addTearDown(storage.config.dispose);
+    addTearDown(storage.themes.dispose);
+  }
   addTearDown(settings.dispose);
   addTearDown(playback.dispose);
   addTearDown(services.dispose);
@@ -378,8 +424,30 @@ Future<_Services> _pumpSettings(
   return services;
 }
 
+Future<void> _selectSettingsSection(WidgetTester tester, String section) async {
+  final tab = find.byKey(ValueKey('settings-tab-$section'));
+  if (tab.evaluate().isNotEmpty) {
+    final target = find.descendant(of: tab, matching: find.text(section));
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('settings-section-selector')));
+    await tester.pumpAndSettle();
+    final item = find.byKey(ValueKey('settings-menu-$section'));
+    final list = find.byKey(const ValueKey('settings-section-list'));
+    for (var attempt = 0; attempt < 8 && item.evaluate().isEmpty; attempt++) {
+      await tester.drag(list, const Offset(0, -180));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(item);
+    await tester.pumpAndSettle();
+    await tester.tap(item);
+  }
+  await tester.pumpAndSettle();
+}
+
 class _Services extends AppServices {
-  _Services(SharedPreferences prefs) : super(prefs: prefs);
+  _Services(SharedPreferences prefs, {super.config}) : super(prefs: prefs);
   int clears = 0;
   @override
   Future<CacheStats> cacheStats() async => CacheStats.empty;

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:anishka/core/cache/cache_service.dart';
 import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/storage/app_settings_store.dart';
+import 'package:anishka/core/storage/app_data_files_web.dart';
+import 'package:anishka/core/storage/app_storage.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
@@ -16,7 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Services extends AppServices {
-  _Services(SharedPreferences prefs) : super(prefs: prefs);
+  _Services(SharedPreferences prefs, {super.config}) : super(prefs: prefs);
   @override
   Future<CacheStats> cacheStats() async => CacheStats.empty;
 }
@@ -39,9 +41,18 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final settings = AppSettingsStore(prefs);
-    final playback = PlaybackSettingsStore(prefs);
-    final services = _Services(prefs);
+    final storage = (await tester.runAsync(
+      () => AppStorage.open(prefs, files: BrowserAppDataFiles(prefs)),
+    ))!;
+    final settings = AppSettingsStore(
+      prefs,
+      config: storage.config,
+      themeRepository: storage.themes,
+    );
+    final playback = PlaybackSettingsStore(prefs, config: storage.config);
+    final services = _Services(prefs, config: storage.config);
+    addTearDown(storage.config.dispose);
+    addTearDown(storage.themes.dispose);
     addTearDown(settings.dispose);
     addTearDown(playback.dispose);
     addTearDown(services.dispose);
@@ -87,12 +98,30 @@ void main() {
     }
 
     Future<void> section(String label) async {
-      final target = find.descendant(
-        of: find.byKey(ValueKey('settings-tab-$label')),
-        matching: find.text(label),
-      );
-      await tester.ensureVisible(target);
-      await tester.tap(target);
+      final tab = find.byKey(ValueKey('settings-tab-$label'));
+      if (tab.evaluate().isNotEmpty) {
+        final target = find.descendant(of: tab, matching: find.text(label));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+      } else {
+        await tester.tap(
+          find.byKey(const ValueKey('settings-section-selector')),
+        );
+        await tester.pumpAndSettle();
+        final item = find.byKey(ValueKey('settings-menu-$label'));
+        final list = find.byKey(const ValueKey('settings-section-list'));
+        for (
+          var attempt = 0;
+          attempt < 8 && item.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.drag(list, const Offset(0, -180));
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+      }
       await tester.pumpAndSettle();
     }
 
@@ -100,12 +129,23 @@ void main() {
     for (final page in [
       ('темы', 'themes'),
       ('аудио', 'audio'),
+      ('о приложении', 'about'),
       ('данные', 'data'),
     ]) {
       await section(page.$1);
       await screenshot('${page.$2}-desktop');
     }
+    await tester.ensureVisible(find.text('файлы приложения'));
+    await tester.tap(find.text('файлы приложения'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('app-files')));
+    await screenshot('data-files-desktop');
     await section('темы');
+    await tester.ensureVisible(find.text('файлы тем'));
+    await tester.tap(find.text('файлы тем'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('theme-files')));
+    await screenshot('theme-files-desktop');
     await tester.ensureVisible(find.text('создать тему'));
     await tester.tap(find.text('создать тему'));
     await tester.pumpAndSettle();
@@ -118,5 +158,9 @@ void main() {
     await screenshot('appearance-mobile');
     await section('темы');
     await screenshot('themes-mobile');
+    for (final page in [('данные', 'data'), ('о приложении', 'about')]) {
+      await section(page.$1);
+      await screenshot('${page.$2}-mobile');
+    }
   });
 }

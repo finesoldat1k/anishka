@@ -4,11 +4,18 @@ const configFormat = 'anishka-config';
 const configVersion = 2;
 
 class ConfigField {
-  const ConfigField(this.section, this.name, this.defaultValue, this.isValid);
+  const ConfigField(
+    this.section,
+    this.name,
+    this.defaultValue,
+    this.isValid, {
+    this.required = true,
+  });
   final String section;
   final String name;
   final Object? defaultValue;
   final bool Function(Object?) isValid;
+  final bool required;
 }
 
 bool _view(Object? value) => const {'grid', 'list'}.contains(value);
@@ -24,6 +31,16 @@ bool _theme(Object? value) =>
 bool _bool(Object? value) => value is bool;
 bool _proxy(Object? value) =>
     value == null || ImageProxyConfig.proxies.any((proxy) => proxy.id == value);
+const _videoSources = <String>[
+  'anilibria',
+  'yani',
+  'kodik',
+  'hdrezka',
+  'animevost',
+  'sameband',
+  'anilibme',
+  'sibnet',
+];
 bool _decoder(Object? value) =>
     const {'auto', 'safe', 'copy', 'software'}.contains(value);
 bool _buffer(Object? value) =>
@@ -43,6 +60,19 @@ bool _ids(Object? value) =>
     value.length <= 100 &&
     value.every((id) => id is String && id.isNotEmpty && id.length <= 100) &&
     value.toSet().length == value.length;
+
+bool validSourceUsage(Object? value) =>
+    value is Map &&
+    value.length <= 100 &&
+    value.entries.every(
+      (entry) =>
+          entry.key is String &&
+          (entry.key as String).isNotEmpty &&
+          (entry.key as String).length <= 100 &&
+          entry.value is int &&
+          (entry.value as int) >= 0 &&
+          (entry.value as int) <= 1000000000,
+    );
 
 /// Legacy keys are used only by the preference adapter and one-time migration.
 final configFields = <String, ConfigField>{
@@ -154,16 +184,12 @@ final configFields = <String, ConfigField>{
     ['shikimori'],
     _ids,
   ),
-  'enabled_source_providers': const ConfigField('sources', 'videoEnabled', [
-    'anilibria',
-    'yani',
-    'kodik',
-    'hdrezka',
-    'animevost',
-    'sameband',
-    'anilibme',
-    'sibnet',
-  ], _ids),
+  'enabled_source_providers': const ConfigField(
+    'sources',
+    'videoEnabled',
+    _videoSources,
+    _ids,
+  ),
   'anishka.sources.metadata.order.v1': const ConfigField(
     'sources',
     'metadataOrder',
@@ -175,6 +201,13 @@ final configFields = <String, ConfigField>{
     'videoOrder',
     [],
     _ids,
+  ),
+  'anishka.sources.video.usage.v1': const ConfigField(
+    'sources',
+    'videoUsage',
+    <String, int>{},
+    validSourceUsage,
+    required: false,
   ),
 };
 
@@ -191,23 +224,35 @@ Map<String, dynamic> normalizeConfigSettings(
     final present = section is Map && section.containsKey(field.name);
     final value = section is Map ? section[field.name] : null;
     final valid =
-        present &&
-        field.isValid(value) &&
-        (field.name != 'themeId' ||
-            themeIds == null ||
-            themeIds.contains(value));
+        (!present && !field.required) ||
+        (present &&
+            field.isValid(value) &&
+            (field.name != 'themeId' ||
+                themeIds == null ||
+                themeIds.contains(value)));
     if (!valid) {
       if (strict) {
         throw FormatException(
           'Неверное или отсутствующее значение «${field.section}.${field.name}».',
         );
       }
-      repairs?.add('${field.section}.${field.name}');
+      if (present || field.required) {
+        repairs?.add('${field.section}.${field.name}');
+      }
     }
-    (result.putIfAbsent(field.section, () => <String, dynamic>{})
-        as Map)[field.name] = valid
+    final normalizedValue = !present && !field.required
+        ? field.defaultValue
+        : valid
         ? value
         : field.defaultValue;
+    (result.putIfAbsent(field.section, () => <String, dynamic>{})
+        as Map)[field.name] = switch (field.name) {
+      'metadataEnabled' ||
+      'videoEnabled' ||
+      'metadataOrder' ||
+      'videoOrder' => field.defaultValue,
+      _ => normalizedValue,
+    };
   }
   return result;
 }
