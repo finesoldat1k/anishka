@@ -61,7 +61,10 @@ void main() {
               source: 'test',
               translation: TranslationInfo.fromProvider(title: title),
             ),
-            sourceType: 'test',
+            sourceType: switch (title) {
+              'русская студия' || 'English dub' => 'HDRezka',
+              _ => 'Sibnet',
+            },
           ),
       ];
       await tester.pumpWidget(
@@ -89,6 +92,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.text('hdrezka'), findsOneWidget);
+      expect(find.text('русская студия'), findsNothing);
+      if (width > 700) {
+        final firstLibrary = find.text('hdrezka').first;
+        await tester.ensureVisible(firstLibrary);
+        await tester.tap(firstLibrary);
+        await tester.pumpAndSettle();
+        final secondLibrary = find.text('sibnet').first;
+        await tester.ensureVisible(secondLibrary);
+        await tester.tap(secondLibrary);
+        await tester.pumpAndSettle();
+        expect(find.text('русская студия'), findsOneWidget);
+        expect(find.text('оригинал'), findsWidgets);
+      }
       final japanese = find.byKey(const ValueKey('audio-filter-ja'));
       await tester.ensureVisible(japanese);
       await tester.tap(japanese);
@@ -117,6 +134,10 @@ void main() {
       await tester.tap(reset);
       await tester.pumpAndSettle();
       expect(find.text('ничего не найдено'), findsNothing);
+      expect(
+        find.text('русская студия'),
+        width > 700 ? findsOneWidget : findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   }

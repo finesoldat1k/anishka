@@ -535,6 +535,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           _recoverPlayback('stream ended before the episode finished');
           return;
         }
+        final shouldAutoPlayNext =
+            value && !_completed && _playbackSettings.autoNextEpisode;
         setState(() {
           _completed = value;
           if (value) _controlsVisible = true;
@@ -543,6 +545,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           _shouldPlay = false;
           _recovery.reset();
           _hideTimer?.cancel();
+          if (shouldAutoPlayNext && _nextEpisode != null) {
+            unawaited(_playEpisode(_nextEpisode!));
+          }
         }
       }),
     );
@@ -1668,6 +1673,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                         : _playing,
                     completed: _completed,
                     onFinished: _goBack,
+                    leadDuration: _playbackSettings.episodeActionLeadDuration,
                     hasPrevious: _previousEpisode != null,
                     hasNext: _nextEpisode != null,
                     volume: _volume,
@@ -1706,6 +1712,25 @@ class _PlayerScreenState extends State<PlayerScreen>
                       _revealControls();
                     },
                   ),
+                  if (!_controlsVisible)
+                    Positioned(
+                      right: compact ? 14 : 26,
+                      bottom: compact ? 124 : 112,
+                      child: _EpisodeEndAction(
+                        position: _position,
+                        duration: _duration,
+                        fallbackDuration: episode?.duration ?? Duration.zero,
+                        leadDuration:
+                            _playbackSettings.episodeActionLeadDuration,
+                        completed: _completed,
+                        hasNext: _nextEpisode != null,
+                        onNext: () {
+                          final next = _nextEpisode;
+                          if (next != null) unawaited(_playEpisode(next));
+                        },
+                        onFinished: _goBack,
+                      ),
+                    ),
                   _CenterOverlay(
                     playing: _playing,
                     buffering:
@@ -1995,6 +2020,7 @@ class _BottomBar extends StatelessWidget {
     required this.playing,
     required this.completed,
     required this.onFinished,
+    required this.leadDuration,
     required this.hasPrevious,
     required this.hasNext,
     required this.volume,
@@ -2030,6 +2056,7 @@ class _BottomBar extends StatelessWidget {
   final bool playing;
   final bool completed;
   final VoidCallback onFinished;
+  final Duration leadDuration;
   final bool hasPrevious;
   final bool hasNext;
   final double volume;
@@ -2105,12 +2132,16 @@ class _BottomBar extends StatelessWidget {
                   ),
                   playing: playing,
                   completed: completed,
-                  completionAction: completed
-                      ? PlayerCompletionAction(
-                          hasNext: hasNext,
-                          onPressed: hasNext ? onNext! : onFinished,
-                        )
-                      : null,
+                  completionAction: _EpisodeEndAction(
+                    position: position,
+                    duration: duration,
+                    fallbackDuration: fallbackDuration,
+                    leadDuration: leadDuration,
+                    completed: completed,
+                    hasNext: hasNext,
+                    onNext: onNext,
+                    onFinished: onFinished,
+                  ),
                   volume: volume,
                   rate: rate,
                   skipDuration: skipDuration,
@@ -2135,6 +2166,70 @@ class _BottomBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EpisodeEndAction extends StatelessWidget {
+  const _EpisodeEndAction({
+    required this.position,
+    required this.duration,
+    required this.fallbackDuration,
+    required this.leadDuration,
+    required this.completed,
+    required this.hasNext,
+    required this.onNext,
+    required this.onFinished,
+  });
+
+  final ValueListenable<Duration> position;
+  final ValueListenable<Duration> duration;
+  final Duration fallbackDuration;
+  final Duration leadDuration;
+  final bool completed;
+  final bool hasNext;
+  final VoidCallback? onNext;
+  final VoidCallback onFinished;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Duration>(
+    valueListenable: position,
+    builder: (context, current, _) => ValueListenableBuilder<Duration>(
+      valueListenable: duration,
+      builder: (context, known, _) {
+        final total = known > Duration.zero ? known : fallbackDuration;
+        if (!completed && total <= Duration.zero) {
+          return const SizedBox.shrink();
+        }
+
+        final remaining = Duration(
+          milliseconds: (total.inMilliseconds - current.inMilliseconds).clamp(
+            0,
+            total.inMilliseconds,
+          ),
+        );
+        final shouldShow =
+            completed ||
+            (leadDuration == Duration.zero
+                ? remaining == Duration.zero
+                : remaining <= leadDuration);
+        if (!shouldShow) return const SizedBox.shrink();
+
+        final progress = completed || leadDuration == Duration.zero
+            ? 1.0
+            : (leadDuration.inMilliseconds - remaining.inMilliseconds) /
+                  leadDuration.inMilliseconds;
+        return PlayerCompletionAction(
+          hasNext: hasNext,
+          progress: progress,
+          label: completed
+              ? null
+              : hasNext
+              ? 'следующая серия'
+              : 'вы досмотрели аниме',
+          onPressed: hasNext ? onNext ?? () {} : onFinished,
+        );
+      },
+    ),
+  );
 }
 
 class _SeekRow extends StatelessWidget {

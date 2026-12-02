@@ -509,6 +509,8 @@ void main() {
     await tester.tap(play);
     await tester.pumpAndSettle();
     expect(find.byType(VoiceoverScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('source-library-header-test')));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppInkWell, 'первая студия'));
     await tester.pumpAndSettle();
     expect(find.byType(EpisodesScreen), findsOneWidget);

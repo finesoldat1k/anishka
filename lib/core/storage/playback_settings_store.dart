@@ -157,6 +157,9 @@ class PlaybackSettingsStore extends ChangeNotifier {
   static const _qualityKey = 'anishka.playback.quality.v1';
   static const _volumeKey = 'anishka.playback.volume.v1';
   static const _skipKey = 'anishka.playback.skip.seconds.v1';
+  static const _autoNextEpisodeKey = 'anishka.playback.auto.next.episode.v1';
+  static const _episodeActionLeadKey =
+      'anishka.playback.episode.action.lead.seconds.v1';
   static const _audioLanguageKey = 'anishka.playback.audio.language.v1';
   static const _subtitleKey = 'anishka.playback.subtitles.v1';
 
@@ -167,6 +170,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
   VideoQualityPreference _quality = VideoQualityPreference.auto;
   double _volume = 100;
   int _skipSeconds = 90;
+  bool _autoNextEpisode = false;
+  int _episodeActionLeadSeconds = 120;
   AudioLanguagePreference _audioLanguage = AudioLanguagePreference.auto;
   SubtitlePreference _subtitles = SubtitlePreference.auto;
 
@@ -176,6 +181,10 @@ class PlaybackSettingsStore extends ChangeNotifier {
   double get volume => _volume;
   int get skipSeconds => _skipSeconds;
   Duration get skipDuration => Duration(seconds: _skipSeconds);
+  bool get autoNextEpisode => _autoNextEpisode;
+  int get episodeActionLeadSeconds => _episodeActionLeadSeconds;
+  Duration get episodeActionLeadDuration =>
+      Duration(seconds: _episodeActionLeadSeconds);
   AudioLanguagePreference get audioLanguage => _audioLanguage;
   SubtitlePreference get subtitles => _subtitles;
 
@@ -200,6 +209,12 @@ class PlaybackSettingsStore extends ChangeNotifier {
     }
     final savedSkip = _prefs.get(_skipKey);
     if (savedSkip is int) _skipSeconds = savedSkip.clamp(1, 600);
+    final savedAutoNext = _prefs.getBool(_autoNextEpisodeKey);
+    if (savedAutoNext != null) _autoNextEpisode = savedAutoNext;
+    final savedActionLead = _prefs.get(_episodeActionLeadKey);
+    if (savedActionLead is int) {
+      _episodeActionLeadSeconds = savedActionLead == 120 ? 120 : 0;
+    }
   }
 
   void setVolume(double value) {
@@ -216,6 +231,21 @@ class PlaybackSettingsStore extends ChangeNotifier {
     if (_skipSeconds == next) return;
     _skipSeconds = next;
     unawaited(_prefs.setInt(_skipKey, next));
+    notifyListeners();
+  }
+
+  void setAutoNextEpisode(bool value) {
+    if (_autoNextEpisode == value) return;
+    _autoNextEpisode = value;
+    unawaited(_prefs.setBool(_autoNextEpisodeKey, value));
+    notifyListeners();
+  }
+
+  void setEpisodeActionLeadSeconds(int value) {
+    final next = value >= 120 ? 120 : 0;
+    if (_episodeActionLeadSeconds == next) return;
+    _episodeActionLeadSeconds = next;
+    unawaited(_prefs.setInt(_episodeActionLeadKey, next));
     notifyListeners();
   }
 
@@ -297,6 +327,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
     _quality = VideoQualityPreference.auto;
     _volume = 100;
     _skipSeconds = 90;
+    _autoNextEpisode = false;
+    _episodeActionLeadSeconds = 120;
     _audioLanguage = AudioLanguagePreference.auto;
     _subtitles = SubtitlePreference.auto;
     unawaited(_prefs.remove(_decoderKey));
@@ -304,6 +336,8 @@ class PlaybackSettingsStore extends ChangeNotifier {
     unawaited(_prefs.remove(_qualityKey));
     unawaited(_prefs.remove(_volumeKey));
     unawaited(_prefs.remove(_skipKey));
+    unawaited(_prefs.remove(_autoNextEpisodeKey));
+    unawaited(_prefs.remove(_episodeActionLeadKey));
     unawaited(_prefs.remove(_audioLanguageKey));
     unawaited(_prefs.remove(_subtitleKey));
     notifyListeners();

@@ -182,6 +182,72 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        PreferenceCard(
+          icon: AppIcons.skipForward,
+          title: 'следующие серии',
+          subtitle: 'кнопка с прогрессом до конца серии',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLift,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('переключать автоматически'),
+                          SizedBox(height: 3),
+                          Text(
+                            'запустить следующую серию в конце текущей',
+                            style: preferenceHintStyle,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      key: const ValueKey('auto-next-episode-switch'),
+                      value: settings.autoNextEpisode,
+                      activeTrackColor: AppColors.planned,
+                      onChanged: settings.setAutoNextEpisode,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('показывать кнопку', style: preferenceHintStyle),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  PreferenceChip(
+                    label: 'в конце',
+                    selected: settings.episodeActionLeadSeconds == 0,
+                    onPressed: () => settings.setEpisodeActionLeadSeconds(0),
+                  ),
+                  PreferenceChip(
+                    label: 'за 2 минуты',
+                    selected: settings.episodeActionLeadSeconds == 120,
+                    onPressed: () => settings.setEpisodeActionLeadSeconds(120),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'время показа также применяется к кнопке «вы досмотрели аниме».',
+                style: preferenceHintStyle,
+              ),
+            ],
+          ),
+        ),
         if (widget.showLanguages) ...[
           const SizedBox(height: 12),
           LanguagePreferences(settings: settings),

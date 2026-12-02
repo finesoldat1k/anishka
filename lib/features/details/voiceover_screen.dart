@@ -38,6 +38,9 @@ class VoiceoverScreen extends StatefulWidget {
 }
 
 class _VoiceoverScreenState extends State<VoiceoverScreen> {
+  static final _expandedByServices = Expando<Map<int, Set<String>>>();
+
+  late final AppServices _services;
   late final UnifiedRepository _repository;
   final _searchController = TextEditingController();
   AnimeWithSources? _anime;
@@ -46,12 +49,20 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
   String _query = '';
   MediaLanguage? _language;
   TranslationKind? _kind;
+  final Set<String> _expandedLibraries = {};
+  Set<String>? _expandedBeforeFilters;
+  bool _checkedCurrentLibrary = false;
 
   @override
   void initState() {
     super.initState();
-    _repository = context.read<AppServices>().repository;
+    _services = context.read<AppServices>();
+    _repository = _services.repository;
     _anime = widget.animeWithSources;
+    final animeId = _animeId;
+    if (animeId != null) {
+      _expandedLibraries.addAll(_savedExpandedLibraries[animeId] ?? const {});
+    }
     if (_shouldLoad) _load();
   }
 
@@ -122,7 +133,110 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
       _language = null;
       _kind = null;
       _query = '';
+      _expandedLibraries
+        ..clear()
+        ..addAll(_expandedBeforeFilters ?? const {});
+      _expandedBeforeFilters = null;
     });
+    _saveExpandedLibraries();
+  }
+
+  void _toggleLibrary(String id) {
+    setState(() {
+      final expanded = !_expandedLibraries.remove(id);
+      if (expanded) _expandedLibraries.add(id);
+      final previous = _expandedBeforeFilters;
+      if (_hasFilters && previous != null) {
+        if (expanded) {
+          previous.add(id);
+        } else {
+          previous.remove(id);
+        }
+      }
+    });
+    _saveExpandedLibraries();
+  }
+
+  void _saveExpandedLibraries() {
+    final id = _animeId;
+    if (id == null) return;
+    _savedExpandedLibraries[id] = Set.of(
+      _hasFilters
+          ? (_expandedBeforeFilters ?? _expandedLibraries)
+          : _expandedLibraries,
+    );
+    if (_savedExpandedLibraries.length > 48) {
+      _savedExpandedLibraries.remove(_savedExpandedLibraries.keys.first);
+    }
+  }
+
+  Map<int, Set<String>> get _savedExpandedLibraries =>
+      _expandedByServices[_services] ??= {};
+
+  bool get _hasFilters =>
+      _language != null || _kind != null || _query.trim().isNotEmpty;
+
+  void _updateFilters(VoidCallback update) {
+    final hadFilters = _hasFilters;
+    setState(() {
+      update();
+      final hasFilters = _hasFilters;
+      if (!hadFilters && hasFilters) {
+        _expandedBeforeFilters = Set.of(_expandedLibraries);
+      }
+      if (hasFilters) {
+        final anime = _anime;
+        if (anime != null) {
+          _expandedLibraries
+            ..clear()
+            ..addAll(
+              _sourcesFor(anime)
+                  .where(_matchesFilters)
+                  .map((source) => source.sourceType),
+            );
+        }
+      } else if (hadFilters) {
+        _expandedLibraries
+          ..clear()
+          ..addAll(_expandedBeforeFilters ?? const {});
+        _expandedBeforeFilters = null;
+      }
+    });
+    _saveExpandedLibraries();
+  }
+
+  bool _matchesFilters(AnimeSource source) {
+    final voice = source.voiceover;
+    final query = _query.trim().toLowerCase();
+    return (_language == null ||
+            voice.translation.audioLanguage == _language) &&
+        (_kind == null || voice.translation.kind == _kind) &&
+        (query.isEmpty ||
+            '${voice.title} ${voice.subtitle} ${voice.translation.label}'
+                .toLowerCase()
+                .contains(query));
+  }
+
+  void _expandLastPlayedLibrary(
+    AnimeWithSources? anime,
+    LibraryStore library,
+    List<AnimeSource> sources,
+  ) {
+    if (_checkedCurrentLibrary || anime == null || sources.isEmpty) return;
+    _checkedCurrentLibrary = true;
+    final animeId = anime.shikimoriAnime.id;
+    if (_savedExpandedLibraries.containsKey(animeId)) return;
+
+    for (final source in sources) {
+      final progress = library.progressFor(source.release.id);
+      if (progress?.voice != source.voiceover.id) continue;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _expandedLibraries.contains(source.sourceType)) return;
+        setState(() => _expandedLibraries.add(source.sourceType));
+        _saveExpandedLibraries();
+      });
+      return;
+    }
   }
 
   List<AnimeSource> _sourcesFor(AnimeWithSources anime) {
@@ -142,10 +256,19 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     final anime = _anime;
     final library = context.watch<LibraryStore>();
     final settings = context.watch<PlaybackSettingsStore>();
+    final services = context.watch<AppServices>();
 
     final sources = anime == null ? <AnimeSource>[] : _sourcesFor(anime);
+    _expandLastPlayedLibrary(anime, library, sources);
+    final providerOrder = {
+      for (final (i, provider) in services.enabledSources.indexed)
+        provider.id: i,
+    };
     final sourceOrder = {for (final (i, source) in sources.indexed) source: i};
     sources.sort((a, b) {
+      final byProvider = (providerOrder[a.sourceType] ?? providerOrder.length)
+          .compareTo(providerOrder[b.sourceType] ?? providerOrder.length);
+      if (byProvider != 0) return byProvider;
       final preference = settings
           .translationPriority(a.voiceover.translation)
           .compareTo(settings.translationPriority(b.voiceover.translation));
@@ -153,26 +276,41 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
           ? preference
           : sourceOrder[a]!.compareTo(sourceOrder[b]!);
     });
-    final query = _query.trim().toLowerCase();
-    final filtered = sources.where((source) {
-      final voice = source.voiceover;
-      return (_language == null ||
-              voice.translation.audioLanguage == _language) &&
-          (_kind == null || voice.translation.kind == _kind) &&
-          (query.isEmpty ||
-              '${voice.title} ${voice.subtitle} ${voice.translation.label}'
-                  .toLowerCase()
-                  .contains(query));
-    }).toList();
+    final filtered = sources.where(_matchesFilters).toList();
+
+    final sourceNames = {
+      for (final provider in services.allSources)
+        provider.id: _sourceDisplayName(provider.id),
+    };
+    final groupsBySource = <String, List<AnimeSource>>{};
+    for (final source in sources) {
+      groupsBySource.putIfAbsent(source.sourceType, () => []).add(source);
+    }
+    final filteredBySource = <String, List<AnimeSource>>{};
+    for (final source in filtered) {
+      filteredBySource.putIfAbsent(source.sourceType, () => []).add(source);
+    }
+    final sourceIds = groupsBySource.keys.toList()
+      ..sort((a, b) {
+        final byProvider = (providerOrder[a] ?? providerOrder.length).compareTo(
+          providerOrder[b] ?? providerOrder.length,
+        );
+        if (byProvider != 0) return byProvider;
+        return a.compareTo(b);
+      });
+    final groups = [
+      for (final id in sourceIds)
+        if ((filteredBySource[id] ?? const <AnimeSource>[]).isNotEmpty)
+          _SourceLibraryData(
+            id: id,
+            name: sourceNames[id] ?? _sourceDisplayName(id),
+            sources: groupsBySource[id]!,
+            visibleSources: filteredBySource[id]!,
+          ),
+    ];
 
     final title = anime?.displayTitle ?? 'выбор перевода';
     final poster = anime?.posterUrl;
-    final totalEpisodes = sources.isEmpty
-        ? 0
-        : sources
-              .map((source) => source.episodes.length)
-              .reduce((a, b) => a > b ? a : b);
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: AppBackScope(
@@ -205,7 +343,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                                   subtitle: sources.isEmpty
                                       ? 'озвучка, оригинал и субтитры'
                                       : '${sources.length} ${_voicesLabel(sources.length)} · '
-                                            '${totalEpisodes > 0 ? '$totalEpisodes серий' : 'выберите перевод'}',
+                                            '${groups.length} ${_librariesLabel(groups.length)}',
                                   compact: compact,
                                   leading: poster == null || poster.isEmpty
                                       ? null
@@ -254,12 +392,12 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                                 language: _language,
                                 kind: _kind,
                                 onLanguageChanged: (value) =>
-                                    setState(() => _language = value),
+                                    _updateFilters(() => _language = value),
                                 onKindChanged: (value) =>
-                                    setState(() => _kind = value),
+                                    _updateFilters(() => _kind = value),
                                 searchController: _searchController,
                                 onQueryChanged: (value) =>
-                                    setState(() => _query = value),
+                                    _updateFilters(() => _query = value),
                                 onReset: _resetFilters,
                               ),
                             ),
@@ -325,26 +463,45 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
                             0,
                           ),
                           sliver: SliverList.separated(
-                            itemCount: filtered.length,
+                            itemCount: groups.length,
                             separatorBuilder: (context, index) =>
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 12),
                             itemBuilder: (context, index) {
-                              final source = filtered[index];
-                              final progress = library.progressFor(
-                                source.release.id,
+                              final group = groups[index];
+                              final expanded = _expandedLibraries.contains(
+                                group.id,
                               );
-                              final isCurrent =
-                                  progress != null &&
-                                  progress.voice == source.voiceover.id;
-                              return _VoiceTile(
-                                source: source,
-                                current: isCurrent,
-                                lastEpisode: isCurrent
-                                    ? progress.episode
-                                    : null,
+                              return _SourceLibraryCard(
+                                key: PageStorageKey(
+                                  'voice-library-${anime?.shikimoriAnime.id}-${group.id}',
+                                ),
+                                name: group.name,
+                                sources: group.sources,
+                                visibleSources: group.visibleSources,
+                                expanded: expanded,
                                 compact: compact,
-                                onTap: () =>
-                                    _openVoice(anime!, source.voiceover),
+                                onToggle: () => _toggleLibrary(group.id),
+                                itemBuilder: (source) {
+                                  final progress = library.progressFor(
+                                    source.release.id,
+                                  );
+                                  final isCurrent =
+                                      progress != null &&
+                                      progress.voice == source.voiceover.id;
+                                  return _VoiceTile(
+                                    key: ValueKey(
+                                      'voice-${group.id}-${source.voiceover.id}',
+                                    ),
+                                    source: source,
+                                    current: isCurrent,
+                                    lastEpisode: isCurrent
+                                        ? progress.episode
+                                        : null,
+                                    compact: compact,
+                                    onTap: () =>
+                                        _openVoice(anime!, source.voiceover),
+                                  );
+                                },
                               );
                             },
                           ),
@@ -382,7 +539,43 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     }
     return 'вариантов перевода';
   }
+
+  String _librariesLabel(int count) {
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) return 'источник';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return 'источника';
+    }
+    return 'источников';
+  }
 }
+
+class _SourceLibraryData {
+  const _SourceLibraryData({
+    required this.id,
+    required this.name,
+    required this.sources,
+    required this.visibleSources,
+  });
+
+  final String id;
+  final String name;
+  final List<AnimeSource> sources;
+  final List<AnimeSource> visibleSources;
+}
+
+String _sourceDisplayName(String id) => switch (id.toLowerCase()) {
+  'anilibria' => 'anilibria',
+  'yani' => 'yani',
+  'kodik' => 'kodik',
+  'hdrezka' => 'hdrezka',
+  'animevost' => 'animevost',
+  'sameband' => 'sameband',
+  'anilibme' => 'anilib.me',
+  'sibnet' => 'sibnet',
+  _ => id.toLowerCase(),
+};
 
 class _VoiceSearch extends StatelessWidget {
   const _VoiceSearch({required this.controller, required this.onChanged});
@@ -581,8 +774,196 @@ class _FilterGroup extends StatelessWidget {
   );
 }
 
+class _SourceLibraryCard extends StatelessWidget {
+  const _SourceLibraryCard({
+    super.key,
+    required this.name,
+    required this.sources,
+    required this.visibleSources,
+    required this.expanded,
+    required this.compact,
+    required this.onToggle,
+    required this.itemBuilder,
+  });
+
+  final String name;
+  final List<AnimeSource> sources;
+  final List<AnimeSource> visibleSources;
+  final bool expanded;
+  final bool compact;
+  final VoidCallback onToggle;
+  final Widget Function(AnimeSource source) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final episodeCount = visibleSources
+        .map((source) => source.episodes.length)
+        .fold(0, (largest, count) => count > largest ? count : largest);
+    final countLabel = visibleSources.length == sources.length
+        ? '${sources.length} ${_voicesLabel(sources.length)}'
+        : '${visibleSources.length} из ${sources.length} ${_voicesLabel(sources.length)}';
+    final summary = episodeCount == 0
+        ? countLabel
+        : '$countLabel · до $episodeCount ${_episodesLabel(episodeCount)}';
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: expanded
+            ? AppColors.surface.withValues(alpha: 0.94)
+            : AppColors.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: expanded ? AppColors.borderStrong : AppColors.border,
+        ),
+        boxShadow: expanded
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ]
+            : const [],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: expanded,
+            child: AppInkWell(
+              key: ValueKey('source-library-header-$name'),
+              label: '$name, $summary',
+              selected: expanded,
+              onTap: onToggle,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 13 : 16,
+                  vertical: compact ? 13 : 15,
+                ),
+                child: Row(
+                  children: [
+                    VoiceAvatar(
+                      title: name,
+                      size: compact ? 43 : 48,
+                      radius: 14,
+                    ),
+                    SizedBox(width: compact ? 12 : 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppFonts.display,
+                              fontSize: compact ? 13 : 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.25,
+                              height: 1.25,
+                              color: AppColors.text,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontSize: 11,
+                              height: 1.35,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: const Icon(
+                        AppIcons.caretDown,
+                        size: 19,
+                        color: AppColors.textSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 210),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 13 : 16,
+                        ),
+                        child: const Divider(height: 1),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 10 : 13,
+                          11,
+                          compact ? 10 : 13,
+                          12,
+                        ),
+                        child: Column(
+                          children: [
+                            for (final (index, source)
+                                in visibleSources.indexed) ...[
+                              if (index > 0) const SizedBox(height: 9),
+                              itemBuilder(source),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _voicesLabel(int count) {
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) return 'вариант';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return 'варианта';
+    }
+    return 'вариантов';
+  }
+
+  String _episodesLabel(int count) {
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) return 'серия';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+      return 'серии';
+    }
+    return 'серий';
+  }
+}
+
 class _VoiceTile extends StatefulWidget {
   const _VoiceTile({
+    super.key,
     required this.source,
     required this.current,
     required this.lastEpisode,

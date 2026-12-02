@@ -27,6 +27,8 @@ void main() {
     expect(store.cacheSeconds, 10);
     expect(store.volume, 100);
     expect(store.skipDuration, const Duration(seconds: 90));
+    expect(store.autoNextEpisode, isFalse);
+    expect(store.episodeActionLeadDuration, const Duration(minutes: 2));
     expect(store.audioLanguage, AudioLanguagePreference.auto);
     expect(store.subtitles, SubtitlePreference.auto);
   });
@@ -145,14 +147,20 @@ void main() {
       final store = await createStore();
       store.setVolume(37);
       store.setSkipSeconds(105);
+      store.setAutoNextEpisode(true);
+      store.setEpisodeActionLeadSeconds(0);
       final prefs = await SharedPreferences.getInstance();
       final restored = PlaybackSettingsStore(prefs);
       expect(restored.volume, 37);
       expect(restored.skipDuration, const Duration(seconds: 105));
+      expect(restored.autoNextEpisode, isTrue);
+      expect(restored.episodeActionLeadDuration, Duration.zero);
       restored.reset();
       final defaults = PlaybackSettingsStore(prefs);
       expect(defaults.volume, 100);
       expect(defaults.skipSeconds, 90);
+      expect(defaults.autoNextEpisode, isFalse);
+      expect(defaults.episodeActionLeadDuration, const Duration(minutes: 2));
     },
   );
 

@@ -6,6 +6,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('episode action displays its remaining-time progress', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Center(
+            child: PlayerCompletionAction(
+              hasNext: true,
+              progress: 0.4,
+              label: 'следующая серия',
+              onPressed: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      tester
+          .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
+          .widthFactor,
+      0.4,
+    );
+    expect(find.text('следующая серия'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'speed snaps to every step, keeps 1x centered and supports keys',
     (tester) async {

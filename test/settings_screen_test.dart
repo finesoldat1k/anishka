@@ -30,6 +30,16 @@ void main() {
         expect(tester.takeException(), isNull, reason: section);
         if (section == 'плеер') {
           expect(find.text('предпочитаемое качество'), findsOneWidget);
+          expect(find.text('следующие серии'), findsOneWidget);
+          final autoNext = find.byKey(
+            const ValueKey('auto-next-episode-switch'),
+          );
+          expect(tester.widget<Switch>(autoNext).value, isFalse);
+          await tester.ensureVisible(autoNext);
+          await tester.tap(autoNext);
+          await tester.pumpAndSettle();
+          expect(tester.widget<Switch>(autoNext).value, isTrue);
+          expect(find.text('за 2 минуты'), findsOneWidget);
         }
         if (section == 'источники') {
           expect(find.text('приоритет источников видео'), findsOneWidget);
