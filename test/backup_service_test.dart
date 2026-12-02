@@ -155,6 +155,63 @@ void main() {
     expect(target.library.countStatus(CollectionStatus.completed), 1);
   });
 
+  test(
+    'configuration profiles restore settings without changing the library',
+    () async {
+      final source = await stores();
+      addTearDown(source.dispose);
+      final anime = release(4, name: 'в конфиг не попадает');
+      source.library.setStatus(anime, CollectionStatus.watching);
+      source.settings.setViewMode(AnimeViewMode.list);
+      source.settings.importCssTheme(
+        name: 'розовая',
+        css: ThemePalette.sakura.toCss(),
+      );
+      source.playback.setVolume(31);
+
+      final json = source.backup.exportConfigJson();
+      final root = jsonDecode(json) as Map<String, dynamic>;
+      expect(root['format'], 'anishka-config');
+      expect(root['version'], 1);
+      expect(root.containsKey('library'), isFalse);
+      final preview = AppConfigPreview.parse(json);
+      expect(preview.customThemeCount, 1);
+      expect(
+        () => (preview.settings['sources'] as Map)['videoEnabled'].add('extra'),
+        throwsUnsupportedError,
+      );
+
+      SharedPreferences.setMockInitialValues({});
+      final target = await stores();
+      addTearDown(target.dispose);
+      final local = release(9, name: 'локальная запись');
+      target.library.setStatus(local, CollectionStatus.planned);
+
+      await target.backup.importConfig(preview);
+      expect(target.settings.viewMode, AnimeViewMode.list);
+      expect(target.settings.selectedTheme.name, 'розовая');
+      expect(target.playback.volume, 31);
+      expect(target.library.entryFor(local.id), isNotNull);
+      expect(target.library.entryFor(anime.id), isNull);
+    },
+  );
+
+  test('invalid configuration profiles are rejected before changes', () async {
+    final target = await stores();
+    addTearDown(target.dispose);
+    target.settings.setViewMode(AnimeViewMode.list);
+    final before = target.settings.viewMode;
+    final valid =
+        jsonDecode(target.backup.exportConfigJson()) as Map<String, dynamic>;
+    valid['version'] = 99;
+
+    expect(
+      () => AppConfigPreview.parse(jsonEncode(valid)),
+      throwsA(isA<FormatException>()),
+    );
+    expect(target.settings.viewMode, before);
+  });
+
   test('corrupt or unsupported files are rejected without changes', () async {
     final target = await stores();
     addTearDown(target.dispose);

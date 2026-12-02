@@ -97,6 +97,12 @@ void main() {
     expect(find.text('графит'), findsOneWidget);
     expect(find.text('аметист'), findsOneWidget);
     expect(find.text('океан'), findsOneWidget);
+    expect(find.text('лес'), findsOneWidget);
+    expect(find.text('сакура'), findsOneWidget);
+    expect(find.text('закат'), findsOneWidget);
+    expect(find.text('север'), findsOneWidget);
+    expect(find.text('янтарь'), findsOneWidget);
+    expect(find.text('монохром'), findsOneWidget);
 
     await tester.ensureVisible(find.text('аметист'));
     await tester.tap(find.text('аметист'));
@@ -120,6 +126,32 @@ void main() {
 
     expect(find.text('экспортировать JSON'), findsOneWidget);
     expect(find.text('импортировать JSON'), findsOneWidget);
+    expect(find.text('экспортировать конфиг'), findsOneWidget);
+    expect(find.text('импортировать конфиг'), findsOneWidget);
+  });
+
+  testWidgets('selected custom theme can be removed from settings', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(1280, 900));
+    final settings = Provider.of<AppSettingsStore>(
+      tester.element(find.byType(AboutScreen)),
+      listen: false,
+    );
+    final theme = settings.importCssTheme(
+      name: 'удалить в тесте',
+      css: ThemePalette.forest.toCss(),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('удалить выбранную тему'));
+    await tester.tap(find.text('удалить выбранную тему'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('удалить').last);
+    await tester.pumpAndSettle();
+
+    expect(settings.themes.any((item) => item.id == theme.id), isFalse);
+    expect(settings.themeId, AppThemeDefinition.graphite.id);
   });
 
   testWidgets('one Linux mouse notch animates the player settings page', (

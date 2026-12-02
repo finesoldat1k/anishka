@@ -11,7 +11,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('built-in themes contain every token and survive CSS round-trip', () {
-    expect(AppThemeDefinition.builtIns, hasLength(3));
+    expect(AppThemeDefinition.builtIns, hasLength(9));
     for (final theme in AppThemeDefinition.builtIns) {
       expect(theme.palette.colors.keys, containsAll(ThemePalette.tokens));
       final parsed = ThemePalette.parseCss(
@@ -90,6 +90,25 @@ void main() {
     restored.selectTheme(AppThemeDefinition.graphite.id);
     expect(restored.themeId, AppThemeDefinition.graphite.id);
     expect(restored.isAppearanceDefault, isTrue);
+  });
+
+  test('removing the selected custom theme returns to graphite', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = AppSettingsStore(prefs);
+    addTearDown(settings.dispose);
+    final imported = settings.importCssTheme(
+      name: 'удаляемая',
+      css: ThemePalette.sakura.toCss(),
+    );
+
+    expect(settings.removeCustomTheme(imported.id), isTrue);
+    expect(settings.themeId, AppThemeDefinition.graphite.id);
+    expect(settings.themes.any((theme) => theme.id == imported.id), isFalse);
+
+    final restored = AppSettingsStore(prefs);
+    addTearDown(restored.dispose);
+    expect(restored.themeId, AppThemeDefinition.graphite.id);
+    expect(restored.themes.any((theme) => theme.id == imported.id), isFalse);
   });
 
   test('appearance backup restores selected custom theme', () async {

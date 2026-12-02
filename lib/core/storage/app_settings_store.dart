@@ -188,6 +188,20 @@ class AppSettingsStore extends ChangeNotifier {
     return false;
   }
 
+  bool removeCustomTheme(String id) {
+    final index = _customThemes.indexWhere((theme) => theme.id == id);
+    if (index < 0) return false;
+    _customThemes.removeAt(index);
+    _persistCustomThemes();
+    if (_themeId == id) {
+      _themeId = AppThemeDefinition.graphite.id;
+      AppColors.activate(AppThemeDefinition.graphite.palette);
+      unawaited(_prefs.setString(_themeKey, _themeId));
+    }
+    notifyListeners();
+    return true;
+  }
+
   AppThemeDefinition importCssTheme({
     required String name,
     required String css,
@@ -206,6 +220,7 @@ class AppSettingsStore extends ChangeNotifier {
       name: cleanName,
       palette: palette,
       css: canonicalCss,
+      description: 'пользовательская тема из CSS',
       builtIn: false,
     );
     _customThemes.removeWhere((item) => item.id == id);
@@ -389,6 +404,7 @@ class AppSettingsStore extends ChangeNotifier {
       name: name,
       palette: palette,
       css: canonicalCss,
+      description: 'пользовательская тема из CSS',
       builtIn: false,
     );
   }

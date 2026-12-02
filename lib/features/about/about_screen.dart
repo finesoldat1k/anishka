@@ -46,6 +46,7 @@ class _AboutScreenState extends State<AboutScreen>
   ServicesHealth? _health;
   bool _checkingHealth = false;
   bool _transferringData = false;
+  bool _transferringConfig = false;
   bool _transferringTheme = false;
 
   @override
@@ -208,6 +209,62 @@ class _AboutScreenState extends State<AboutScreen>
     }
   }
 
+  Future<void> _exportConfig() async {
+    if (_transferringConfig) return;
+    setState(() => _transferringConfig = true);
+    try {
+      final bytes = Uint8List.fromList(
+        utf8.encode(_backupService().exportConfigJson()),
+      );
+      final output = await FilePicker.saveFile(
+        dialogTitle: 'сохранить конфигурацию',
+        fileName: 'anishka-config.json',
+        bytes: bytes,
+        mimeType: 'application/json',
+      );
+      if (!mounted || output == null) return;
+      _showSnack('конфигурация сохранена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringConfig = false);
+    }
+  }
+
+  Future<void> _importConfig() async {
+    if (_transferringConfig) return;
+    setState(() => _transferringConfig = true);
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'выбрать конфигурацию Анишки',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (file == null) return;
+      final length = await file.length();
+      if (length != null && length > maxBackupBytes) {
+        throw const FormatException('Файл конфигурации превышает 8 МБ.');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > maxBackupBytes) {
+        throw const FormatException('Файл конфигурации превышает 8 МБ.');
+      }
+      final preview = AppConfigPreview.parse(utf8.decode(bytes));
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => _ConfigPreviewDialog(preview: preview),
+      );
+      if (!mounted || confirmed != true) return;
+      await _backupService().importConfig(preview);
+      if (mounted) _showSnack('конфигурация применена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringConfig = false);
+    }
+  }
+
   Future<void> _importTheme() async {
     if (_transferringTheme) return;
     setState(() => _transferringTheme = true);
@@ -268,6 +325,33 @@ class _AboutScreenState extends State<AboutScreen>
       if (mounted) _showSnack(_fileError(error));
     } finally {
       if (mounted) setState(() => _transferringTheme = false);
+    }
+  }
+
+  Future<void> _removeSelectedTheme() async {
+    final settings = context.read<AppSettingsStore>();
+    final theme = settings.selectedTheme;
+    if (theme.builtIn) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('удалить тему?'),
+        content: Text('Тема «${theme.name}» будет удалена с этого устройства.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('удалить'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    if (settings.removeCustomTheme(theme.id)) {
+      _showSnack('тема удалена');
     }
   }
 
@@ -374,6 +458,7 @@ class _AboutScreenState extends State<AboutScreen>
                             transferringTheme: _transferringTheme,
                             onImportTheme: _importTheme,
                             onExportTheme: _exportTheme,
+                            onRemoveTheme: _removeSelectedTheme,
                           ),
                           _VideoTab(
                             settings: context.watch<PlaybackSettingsStore>(),
@@ -390,9 +475,12 @@ class _AboutScreenState extends State<AboutScreen>
                             loading: _loadingStats,
                             clearing: _clearing,
                             transferring: _transferringData,
+                            transferringConfig: _transferringConfig,
                             onClearCache: _clearCache,
                             onExportBackup: _exportBackup,
                             onImportBackup: _importBackup,
+                            onExportConfig: _exportConfig,
+                            onImportConfig: _importConfig,
                             apiCacheCount: services.persistentCacheCount,
                           ),
                           const _AboutTab(),
@@ -426,12 +514,14 @@ class _AppearanceTab extends StatelessWidget {
     required this.transferringTheme,
     required this.onImportTheme,
     required this.onExportTheme,
+    required this.onRemoveTheme,
   });
 
   final AppSettingsStore settings;
   final bool transferringTheme;
   final VoidCallback onImportTheme;
   final VoidCallback onExportTheme;
+  final VoidCallback onRemoveTheme;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -456,6 +546,17 @@ class _AppearanceTab extends StatelessWidget {
                   ),
               ],
             ),
+            if (!settings.selectedTheme.builtIn) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: onRemoveTheme,
+                  icon: const AppIcon(AppIcons.x, size: 16),
+                  label: const Text('удалить выбранную тему'),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Wrap(
               spacing: 8,
@@ -650,7 +751,7 @@ class _ThemeChoice extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 132),
+          constraints: const BoxConstraints(minWidth: 132, maxWidth: 185),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Column(
@@ -666,7 +767,18 @@ class _ThemeChoice extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 3),
+                Text(
+                  theme.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 10,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 7),
                 Row(
                   children: [
                     for (final token in const [
@@ -1078,9 +1190,12 @@ class _DataTab extends StatelessWidget {
     required this.loading,
     required this.clearing,
     required this.transferring,
+    required this.transferringConfig,
     required this.onClearCache,
     required this.onExportBackup,
     required this.onImportBackup,
+    required this.onExportConfig,
+    required this.onImportConfig,
     required this.apiCacheCount,
   });
 
@@ -1089,9 +1204,12 @@ class _DataTab extends StatelessWidget {
   final bool loading;
   final bool clearing;
   final bool transferring;
+  final bool transferringConfig;
   final VoidCallback onClearCache;
   final VoidCallback onExportBackup;
   final VoidCallback onImportBackup;
+  final VoidCallback onExportConfig;
+  final VoidCallback onImportConfig;
   final int apiCacheCount;
 
   @override
@@ -1141,6 +1259,46 @@ class _DataTab extends StatelessWidget {
                 'некоторые источники могут быть недоступны.',
                 style: preferenceHintStyle,
               ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'конфигурация приложения',
+        subtitle: 'перенос настроек без библиотеки и прогресса',
+        icon: AppIcons.gear,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Профиль включает оформление и пользовательские темы, параметры '
+              'плеера, источники и настройки изображений. При применении '
+              'библиотека и прогресс просмотра останутся на месте.',
+              style: preferenceHintStyle,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: transferringConfig ? null : onExportConfig,
+                  icon: transferringConfig
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const AppIcon(AppIcons.arrowSquareOut, size: 16),
+                  label: const Text('экспортировать конфиг'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: transferringConfig ? null : onImportConfig,
+                  icon: const AppIcon(AppIcons.arrowClockwise, size: 16),
+                  label: const Text('импортировать конфиг'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
       const SizedBox(height: 12),
       PreferenceCard(
@@ -1228,6 +1386,78 @@ class _DataTab extends StatelessWidget {
 }
 
 enum _BackupImportMode { merge, replace }
+
+class _ConfigPreviewDialog extends StatelessWidget {
+  const _ConfigPreviewDialog({required this.preview});
+
+  final AppConfigPreview preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final appearance = preview.settings['appearance'] as Map<String, dynamic>;
+    final playback = preview.settings['playback'] as Map<String, dynamic>;
+    final sources = preview.settings['sources'] as Map<String, dynamic>;
+    final enabledSources = (sources['videoEnabled'] as List).length;
+    final enabledMetadata = (sources['metadataEnabled'] as List).length;
+
+    return AlertDialog(
+      title: const Text('проверка конфигурации'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'создана ${MaterialLocalizations.of(context).formatMediumDate(preview.exportedAt.toLocal())}',
+                style: preferenceHintStyle,
+              ),
+              const SizedBox(height: 16),
+              for (final item in [
+                (
+                  'оформление',
+                  '${appearance['themeId']} · ${appearance['view']}',
+                ),
+                ('пользовательские темы', '${preview.customThemeCount}'),
+                ('плеер', '${playback['quality']} · ${playback['volume']}%'),
+                (
+                  'источники',
+                  '$enabledMetadata метаданных · $enabledSources видео',
+                ),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(item.$1)),
+                      Text(item.$2, style: preferenceHintStyle),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Text(
+                'Настройки изображений также будут обновлены. Библиотека, '
+                'списки и прогресс просмотра останутся без изменений.',
+                style: preferenceHintStyle,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('отмена'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('применить конфиг'),
+        ),
+      ],
+    );
+  }
+}
 
 class _BackupPreviewDialog extends StatelessWidget {
   const _BackupPreviewDialog({required this.preview});

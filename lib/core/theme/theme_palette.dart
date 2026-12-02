@@ -90,6 +90,99 @@ class ThemePalette {
     }),
   );
 
+  static final forest = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF0A120E,
+      'background-lift': 0xFF101A14,
+      'surface': 0xFF142019,
+      'surface-high': 0xFF1C2A22,
+      'surface-soft': 0xFF273A2F,
+      'accent': 0xFFCFE8D8,
+      'accent-deep': 0xFF9DB8A7,
+      'planned': 0xFF7DD3A7,
+      'info': 0xFF7DD3A7,
+    }),
+  );
+
+  static final sakura = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF160D13,
+      'background-lift': 0xFF21121B,
+      'surface': 0xFF291722,
+      'surface-high': 0xFF382131,
+      'surface-soft': 0xFF4B2B40,
+      'accent': 0xFFFFD7E8,
+      'accent-deep': 0xFFD9A6BC,
+      'planned': 0xFFF28AB2,
+      'info': 0xFFF28AB2,
+    }),
+  );
+
+  static final sunset = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF17100E,
+      'background-lift': 0xFF211612,
+      'surface': 0xFF2A1B15,
+      'surface-high': 0xFF3A251B,
+      'surface-soft': 0xFF503326,
+      'accent': 0xFFFFD7B5,
+      'accent-deep': 0xFFD9A27D,
+      'planned': 0xFFFF9A68,
+      'info': 0xFFFF9A68,
+    }),
+  );
+
+  static final nord = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF101419,
+      'background-lift': 0xFF171D24,
+      'surface': 0xFF1C232B,
+      'surface-high': 0xFF27313C,
+      'surface-soft': 0xFF34414E,
+      'accent': 0xFFD8DEE9,
+      'accent-deep': 0xFFAAB6C5,
+      'planned': 0xFF88C0D0,
+      'completed': 0xFF81A1C1,
+      'info': 0xFF88C0D0,
+    }),
+  );
+
+  static final amber = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF15110A,
+      'background-lift': 0xFF1E180D,
+      'surface': 0xFF261E11,
+      'surface-high': 0xFF352A16,
+      'surface-soft': 0xFF49391D,
+      'accent': 0xFFFFE6A8,
+      'accent-deep': 0xFFD7B96D,
+      'planned': 0xFFE7B85C,
+      'info': 0xFFE7B85C,
+    }),
+  );
+
+  static final monochrome = ThemePalette._(
+    Map.unmodifiable({
+      ..._defaultValues,
+      'background': 0xFF090A0B,
+      'background-lift': 0xFF121416,
+      'surface': 0xFF181A1D,
+      'surface-high': 0xFF222529,
+      'surface-soft': 0xFF30343A,
+      'accent': 0xFFE2E5E9,
+      'accent-deep': 0xFFAEB4BC,
+      'planned': 0xFFB6C0CC,
+      'watching': 0xFF91C6A5,
+      'completed': 0xFF91ADD0,
+      'info': 0xFFB6C0CC,
+    }),
+  );
+
   final Map<String, int> colors;
 
   static ThemePalette parseCss(String css) {
@@ -225,6 +318,7 @@ class AppThemeDefinition {
     required this.id,
     required this.name,
     required this.palette,
+    this.description = '',
     this.css,
     this.builtIn = true,
   });
@@ -232,6 +326,7 @@ class AppThemeDefinition {
   final String id;
   final String name;
   final ThemePalette palette;
+  final String description;
   final String? css;
   final bool builtIn;
 
@@ -239,19 +334,74 @@ class AppThemeDefinition {
     id: 'graphite',
     name: 'графит',
     palette: ThemePalette.defaultPalette,
+    description: 'нейтральная тёмная палитра',
   );
 
   static final violet = AppThemeDefinition(
     id: 'violet',
     name: 'аметист',
     palette: ThemePalette.violet,
+    description: 'фиолетовые поверхности и мягкий акцент',
   );
 
   static final ocean = AppThemeDefinition(
     id: 'ocean',
     name: 'океан',
     palette: ThemePalette.ocean,
+    description: 'холодные синие оттенки',
   );
 
-  static final builtIns = <AppThemeDefinition>[graphite, violet, ocean];
+  static final forest = AppThemeDefinition(
+    id: 'forest',
+    name: 'лес',
+    palette: ThemePalette.forest,
+    description: 'зелёная палитра лесной ночи',
+  );
+
+  static final sakura = AppThemeDefinition(
+    id: 'sakura',
+    name: 'сакура',
+    palette: ThemePalette.sakura,
+    description: 'тёплый розовый акцент',
+  );
+
+  static final sunset = AppThemeDefinition(
+    id: 'sunset',
+    name: 'закат',
+    palette: ThemePalette.sunset,
+    description: 'янтарный свет на тёплом фоне',
+  );
+
+  static final nord = AppThemeDefinition(
+    id: 'nord',
+    name: 'север',
+    palette: ThemePalette.nord,
+    description: 'приглушённые оттенки северного неба',
+  );
+
+  static final amber = AppThemeDefinition(
+    id: 'amber',
+    name: 'янтарь',
+    palette: ThemePalette.amber,
+    description: 'золотистые поверхности и акценты',
+  );
+
+  static final monochrome = AppThemeDefinition(
+    id: 'monochrome',
+    name: 'монохром',
+    palette: ThemePalette.monochrome,
+    description: 'сдержанная палитра без ярких цветов',
+  );
+
+  static final List<AppThemeDefinition> builtIns = List.unmodifiable([
+    graphite,
+    violet,
+    ocean,
+    forest,
+    sakura,
+    sunset,
+    nord,
+    amber,
+    monochrome,
+  ]);
 }

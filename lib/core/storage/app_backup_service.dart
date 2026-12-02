@@ -10,6 +10,8 @@ import 'playback_settings_store.dart';
 
 const _backupFormat = 'anishka-backup';
 const _backupVersion = 1;
+const _configFormat = 'anishka-config';
+const _configVersion = 1;
 const maxBackupBytes = 8 * 1024 * 1024;
 
 /// Validated backup data and a preview of what will be imported.
@@ -66,37 +68,10 @@ class BackupPreview {
       );
     }
 
-    final settings = _stringMap(
+    final settings = _parseSettings(
       root['settings'],
-      'В резервной копии отсутствуют настройки приложения.',
+      errorPrefix: 'резервной копии',
     );
-    const settingKeys = {'appearance', 'playback', 'sources', 'images'};
-    if (settings.length != settingKeys.length ||
-        !settingKeys.every(settings.containsKey)) {
-      throw const FormatException(
-        'Структура настроек резервной копии повреждена.',
-      );
-    }
-    final appearance = _stringMap(
-      settings['appearance'],
-      'Настройки внешнего вида повреждены.',
-    );
-    AppSettingsStore.validateAppearanceBackup(appearance);
-    final playback = _stringMap(
-      settings['playback'],
-      'Настройки плеера повреждены.',
-    );
-    _validatePlayback(playback);
-    final sources = _stringMap(
-      settings['sources'],
-      'Настройки источников повреждены.',
-    );
-    _validateSources(sources);
-    final images = _stringMap(
-      settings['images'],
-      'Настройки изображений повреждены.',
-    );
-    _validateImages(images);
 
     final rawLibrary = root['library'];
     if (rawLibrary is! Map) {
@@ -134,8 +109,61 @@ class BackupPreview {
 
     return BackupPreview._(
       exportedAt: DateTime.parse(timestamp),
-      settings: Map.unmodifiable(settings),
+      settings: _freezeMap(settings),
       library: preview,
+    );
+  }
+}
+
+/// A validated settings profile that can be applied without touching a library.
+@immutable
+class AppConfigPreview {
+  const AppConfigPreview._({required this.exportedAt, required this.settings});
+
+  final DateTime exportedAt;
+  final Map<String, dynamic> settings;
+
+  int get customThemeCount {
+    final appearance = settings['appearance'] as Map<String, dynamic>;
+    return (appearance['customThemes'] as List).length;
+  }
+
+  static AppConfigPreview parse(String source) {
+    if (utf8.encode(source).length > maxBackupBytes) {
+      throw const FormatException('Файл конфигурации превышает 8 МБ.');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException {
+      throw const FormatException('Файл содержит некорректный JSON.');
+    }
+    if (decoded is! Map) {
+      throw const FormatException('Конфигурация должна быть JSON-объектом.');
+    }
+    final root = _stringMap(decoded, 'Структура конфигурации повреждена.');
+    const keys = {'format', 'version', 'exportedAt', 'settings'};
+    if (root.length != keys.length || !keys.every(root.containsKey)) {
+      throw const FormatException(
+        'Неизвестный или повреждённый формат конфигурации.',
+      );
+    }
+    if (root['format'] != _configFormat || root['version'] != _configVersion) {
+      throw const FormatException(
+        'Формат или версия конфигурации не поддерживается.',
+      );
+    }
+    final timestamp = root['exportedAt'];
+    if (timestamp is! String || DateTime.tryParse(timestamp) == null) {
+      throw const FormatException(
+        'Дата создания конфигурации имеет неверный формат.',
+      );
+    }
+    return AppConfigPreview._(
+      exportedAt: DateTime.parse(timestamp),
+      settings: _freezeMap(
+        _parseSettings(root['settings'], errorPrefix: 'конфигурации'),
+      ),
     );
   }
 }
@@ -158,43 +186,127 @@ class AppBackupService {
     'format': _backupFormat,
     'version': _backupVersion,
     'exportedAt': DateTime.now().toUtc().toIso8601String(),
-    'settings': {
-      'appearance': appearance.toAppearanceJson(),
-      'playback': playback.toBackupJson(),
-      'sources': services.toBackupJson(),
-      'images': appearance.toImageSettingsJson(),
-    },
+    'settings': _settingsJson(),
     'library': library.toBackupJson(),
+  });
+
+  String exportConfigJson() => const JsonEncoder.withIndent('  ').convert({
+    'format': _configFormat,
+    'version': _configVersion,
+    'exportedAt': DateTime.now().toUtc().toIso8601String(),
+    'settings': _settingsJson(),
   });
 
   Future<void> importJson(
     BackupPreview preview, {
     required bool replaceLibrary,
   }) async {
-    final settings = preview.settings;
-    final appearanceSettings = _stringMap(
-      settings['appearance'],
-      'Настройки внешнего вида повреждены.',
-    );
-    final playbackSettings = _stringMap(
-      settings['playback'],
-      'Настройки плеера повреждены.',
-    );
-    final sourceSettings = _stringMap(
-      settings['sources'],
-      'Настройки источников повреждены.',
-    );
-    final imageSettings = _stringMap(
-      settings['images'],
-      'Настройки изображений повреждены.',
-    );
-
-    appearance.restoreAppearance(appearanceSettings);
-    playback.restoreBackup(playbackSettings);
-    appearance.restoreImageSettings(imageSettings);
+    await _restoreSettings(preview.settings);
     library.importBackup(preview.library, replace: replaceLibrary);
-    await services.restoreBackup(sourceSettings);
   }
+
+  Future<void> importConfig(AppConfigPreview preview) =>
+      _restoreSettings(preview.settings);
+
+  Map<String, Object?> _settingsJson() => {
+    'appearance': appearance.toAppearanceJson(),
+    'playback': playback.toBackupJson(),
+    'sources': services.toBackupJson(),
+    'images': appearance.toImageSettingsJson(),
+  };
+
+  Future<void> _restoreSettings(Map<String, dynamic> settings) async {
+    final previous = _settingsJson();
+    try {
+      await _applySettings(settings);
+    } catch (_) {
+      // If storage or a provider update fails mid-restore, put the previous
+      // configuration back before surfacing the original error.
+      try {
+        await _applySettings(previous);
+      } catch (_) {
+        // Preserve the first error; rollback is best effort on storage failure.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _applySettings(Map<String, dynamic> settings) async {
+    await services.restoreBackup(
+      _stringMap(settings['sources'], 'Настройки источников повреждены.'),
+    );
+    appearance.restoreAppearance(
+      _stringMap(settings['appearance'], 'Настройки внешнего вида повреждены.'),
+    );
+    playback.restoreBackup(
+      _stringMap(settings['playback'], 'Настройки плеера повреждены.'),
+    );
+    appearance.restoreImageSettings(
+      _stringMap(settings['images'], 'Настройки изображений повреждены.'),
+    );
+  }
+}
+
+Map<String, dynamic> _parseSettings(
+  Object? value, {
+  required String errorPrefix,
+}) {
+  final settings = _stringMap(
+    value,
+    'В $errorPrefix отсутствуют настройки приложения.',
+  );
+  const keys = {'appearance', 'playback', 'sources', 'images'};
+  if (settings.length != keys.length || !keys.every(settings.containsKey)) {
+    throw FormatException('Структура настроек $errorPrefix повреждена.');
+  }
+  final appearance = _stringMap(
+    settings['appearance'],
+    'Настройки внешнего вида $errorPrefix повреждены.',
+  );
+  AppSettingsStore.validateAppearanceBackup(appearance);
+  final playback = _stringMap(
+    settings['playback'],
+    'Настройки плеера $errorPrefix повреждены.',
+  );
+  _validatePlayback(playback);
+  final sources = _stringMap(
+    settings['sources'],
+    'Настройки источников $errorPrefix повреждены.',
+  );
+  _validateSources(sources);
+  final images = _stringMap(
+    settings['images'],
+    'Настройки изображений $errorPrefix повреждены.',
+  );
+  _validateImages(images);
+  return {
+    'appearance': appearance,
+    'playback': playback,
+    'sources': sources,
+    'images': images,
+  };
+}
+
+Map<String, dynamic> _freezeMap(Map<String, dynamic> value) =>
+    Map<String, dynamic>.unmodifiable({
+      for (final entry in value.entries) entry.key: _freezeJson(entry.value),
+    });
+
+Object? _freezeJson(Object? value) {
+  if (value is Map) {
+    final frozen = <String, dynamic>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) {
+        throw const FormatException('В конфигурации найдён неверный ключ.');
+      }
+      frozen[entry.key as String] = _freezeJson(entry.value);
+    }
+    return Map<String, dynamic>.unmodifiable(frozen);
+  }
+  if (value is List) {
+    return List<Object?>.unmodifiable(value.map(_freezeJson));
+  }
+  return value;
 }
 
 Map<String, dynamic> _stringMap(Object? value, String error) {
