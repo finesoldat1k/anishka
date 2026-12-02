@@ -187,7 +187,7 @@ class _AboutScreenState extends State<AboutScreen>
                             ])
                               Tab(
                                 height: 32 + 24 * textScale,
-                                icon: Icon(tab.$1, size: 16),
+                                icon: AppIcon(tab.$1, size: 16),
                                 text: tab.$2,
                               ),
                           ],
@@ -276,24 +276,97 @@ class _AppearanceTab extends StatelessWidget {
         title: 'размер текста',
         subtitle: 'дополняет системный размер шрифта',
         icon: AppIcons.textT,
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final size in AppTextSize.values)
-              PreferenceChip(
-                label: size.label,
-                selected: settings.textSize == size,
-                onPressed: () => settings.setTextSize(size),
-              ),
-          ],
+        child: _AppearanceScaleChoices<AppTextSize>(
+          value: settings.textSize,
+          options: AppTextSize.values,
+          label: (size) => size.label,
+          onChanged: settings.setTextSize,
         ),
       ),
-      const SizedBox(height: 16),
-      const Text(
-        'настройки сохраняются автоматически',
-        style: preferenceHintStyle,
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'размер значков',
+        subtitle: 'масштабирует значки во всём приложении',
+        icon: AppIcons.images,
+        child: _AppearanceScaleChoices<AppIconSize>(
+          value: settings.iconSize,
+          options: AppIconSize.values,
+          label: (size) => size.label,
+          onChanged: settings.setIconSize,
+        ),
       ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'размер карточек аниме',
+        subtitle: 'изменяет размер постеров и число карточек в строке',
+        icon: AppIcons.filmStrip,
+        child: _AppearanceScaleChoices<AnimeCardSize>(
+          value: settings.animeCardSize,
+          options: AnimeCardSize.values,
+          label: (size) => size.label,
+          onChanged: settings.setAnimeCardSize,
+        ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'плотность интерфейса',
+        subtitle: 'настройка расстояний между элементами и карточками',
+        icon: AppIcons.squaresFour,
+        child: _AppearanceScaleChoices<InterfaceDensity>(
+          value: settings.density,
+          options: InterfaceDensity.values,
+          label: (density) => density.label,
+          onChanged: settings.setDensity,
+        ),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          const Text(
+            'настройки сохраняются автоматически',
+            style: preferenceHintStyle,
+          ),
+          TextButton.icon(
+            onPressed: settings.isAppearanceDefault
+                ? null
+                : settings.resetAppearance,
+            icon: const AppIcon(AppIcons.arrowCounterClockwise, size: 16),
+            label: const Text('сбросить вид'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _AppearanceScaleChoices<T> extends StatelessWidget {
+  const _AppearanceScaleChoices({
+    required this.value,
+    required this.options,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<T> options;
+  final String Function(T value) label;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final option in options)
+        PreferenceChip(
+          label: label(option),
+          selected: value == option,
+          onPressed: () => onChanged(option),
+        ),
     ],
   );
 }
@@ -569,7 +642,7 @@ class _HealthCard extends StatelessWidget {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(AppIcons.arrowClockwise, size: 16),
+                : const AppIcon(AppIcons.arrowClockwise, size: 16),
             label: Text(checking ? 'проверяем' : 'проверить источники'),
           ),
         ),
@@ -656,7 +729,7 @@ class _PriorityListState extends State<_PriorityList> {
                   child: const SizedBox(
                     width: 48,
                     height: 48,
-                    child: Icon(
+                    child: AppIcon(
                       AppIcons.dotsThreeVertical,
                       size: 20,
                       color: AppColors.textMuted,
@@ -766,7 +839,7 @@ class _DataTab extends StatelessWidget {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(AppIcons.x, size: 16),
+                    : const AppIcon(AppIcons.x, size: 16),
                 label: Text(clearing ? 'очищаем' : 'очистить'),
               ),
             ),
@@ -1003,7 +1076,7 @@ class _SourceRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Icon(
+              const AppIcon(
                 AppIcons.arrowSquareOut,
                 size: 16,
                 color: AppColors.textMuted,

@@ -18,7 +18,11 @@ double animeCardExtent(
   double width, {
   bool dense = false,
 }) {
-  return AnimeCardMetrics(width, dense: dense).extent(context, width);
+  return AnimeCardMetrics.forContext(
+    context,
+    width,
+    dense: dense,
+  ).extent(context, width);
 }
 
 SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(
@@ -28,20 +32,23 @@ SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(
   int maxColumns = 8,
 }) {
   final spacing = width < 600 ? 12.0 : 18.0;
+  final sizing = Theme.of(context).extension<AppSizingTheme>();
+  final densityScale = sizing?.densityScale ?? 1;
   final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
   final growth = ((width - 600) / 1000).clamp(0.0, 1.0);
   final minWidth =
       (width < 600 ? 136 : (dense ? 156 : 172 + 72 * growth)) *
+      (sizing?.cardScale ?? 1) *
       textScale.clamp(1.0, 1.5);
-  final columns = ((width + spacing) / (minWidth + spacing)).floor().clamp(
-    1,
-    maxColumns,
-  );
-  final tileWidth = (width - spacing * (columns - 1)) / columns;
+  final itemSpacing = spacing * densityScale;
+  final columns = ((width + itemSpacing) / (minWidth + itemSpacing))
+      .floor()
+      .clamp(1, maxColumns);
+  final tileWidth = (width - itemSpacing * (columns - 1)) / columns;
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
-    crossAxisSpacing: spacing,
-    mainAxisSpacing: width < 600 ? 20 : 26,
+    crossAxisSpacing: itemSpacing,
+    mainAxisSpacing: (width < 600 ? 20 : 26) * densityScale,
     mainAxisExtent: animeCardExtent(context, tileWidth, dense: dense),
   );
 }
@@ -85,7 +92,8 @@ class _AnimeCardState extends State<AnimeCard> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = AnimeCardMetrics(
+        final metrics = AnimeCardMetrics.forContext(
+          context,
           constraints.maxWidth,
           dense: widget.dense,
         );
@@ -215,7 +223,7 @@ class _AnimeCardState extends State<AnimeCard> {
                       child: Row(
                         children: [
                           if (adapter.score != null) ...[
-                            Icon(
+                            AppIcon(
                               AppIcons.star,
                               size: metrics.metaSize + 1,
                               color: AppColors.gold,
@@ -279,7 +287,7 @@ class _FavoriteMark extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
       ),
-      child: const Icon(
+      child: const AppIcon(
         AppIcons.heart,
         size: 14,
         color: AppColors.accentBright,

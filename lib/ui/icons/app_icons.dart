@@ -1,4 +1,58 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_theme.dart';
+
+class AppIcon extends StatelessWidget {
+  const AppIcon(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.semanticLabel,
+    this.textDirection,
+    this.fill,
+    this.weight,
+    this.grade,
+    this.opticalSize,
+    this.shadows,
+    this.applyTextScaling,
+    this.blendMode,
+  });
+
+  final IconData? icon;
+  final double? size;
+  final Color? color;
+  final String? semanticLabel;
+  final TextDirection? textDirection;
+  final double? fill;
+  final double? weight;
+  final double? grade;
+  final double? opticalSize;
+  final List<Shadow>? shadows;
+  final bool? applyTextScaling;
+  final BlendMode? blendMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scale = theme.extension<AppSizingTheme>()?.iconScale ?? 1;
+    final defaultSize = IconTheme.of(context).size ?? 24;
+    return Icon(
+      icon,
+      size: (size ?? defaultSize) * scale,
+      color: color,
+      semanticLabel: semanticLabel,
+      textDirection: textDirection,
+      fill: fill,
+      weight: weight,
+      grade: grade,
+      opticalSize: opticalSize,
+      shadows: shadows,
+      applyTextScaling: applyTextScaling,
+      blendMode: blendMode,
+    );
+  }
+}
 
 /// Phosphor icon set (regular weight), bundled with the app.
 ///

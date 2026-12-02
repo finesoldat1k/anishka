@@ -217,7 +217,7 @@ class _EpisodeCardState extends State<EpisodeCard>
                                 : Colors.white.withValues(alpha: 0.16),
                           ),
                         ),
-                        child: Icon(
+                        child: AppIcon(
                           AppIcons.play,
                           size: widget.compact ? 17 : 19,
                           color: enabled

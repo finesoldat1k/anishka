@@ -46,7 +46,7 @@ class PlayerControlButton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (icon != null) Icon(icon, size: 21),
+          if (icon != null) AppIcon(icon, size: 21),
           if (icon != null && label != null) const SizedBox(width: 8),
           if (label != null)
             Text(
@@ -99,7 +99,7 @@ class PlayerPlayButton extends StatelessWidget {
     ),
     icon: Transform.translate(
       offset: Offset(playing || completed ? 0 : 1, 0),
-      child: Icon(
+      child: AppIcon(
         completed
             ? AppIcons.arrowCounterClockwise
             : playing
@@ -341,7 +341,7 @@ class PlayerCompletionAction extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
+                  AppIcon(
                     hasNext ? AppIcons.play : AppIcons.checkCircle,
                     size: 20,
                   ),

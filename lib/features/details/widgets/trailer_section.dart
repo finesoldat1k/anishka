@@ -213,7 +213,7 @@ class _TrailerCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: AppIcon(
                       playing ? AppIcons.pause : AppIcons.play,
                       size: compact ? 24 : 30,
                       color: Colors.white,

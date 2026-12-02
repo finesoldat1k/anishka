@@ -71,8 +71,18 @@ class _AnishkaAppState extends State<AnishkaApp> {
           child: MaterialApp.router(
             title: 'анишка',
             debugShowCheckedModeBanner: false,
-            theme: buildAppTheme(),
-            darkTheme: buildAppTheme(),
+            theme: buildAppTheme(
+              iconScale: widget.settings.iconSize.scale,
+              cardScale: widget.settings.animeCardSize.scale,
+              densityScale: widget.settings.density.scale,
+              visualDensity: widget.settings.density.visualDensity,
+            ),
+            darkTheme: buildAppTheme(
+              iconScale: widget.settings.iconSize.scale,
+              cardScale: widget.settings.animeCardSize.scale,
+              densityScale: widget.settings.density.scale,
+              visualDensity: widget.settings.density.visualDensity,
+            ),
             themeMode: ThemeMode.dark,
             scrollBehavior: const AppScrollBehavior(),
             shortcuts: KeyboardScroll.shortcuts,

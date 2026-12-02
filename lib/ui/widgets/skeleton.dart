@@ -416,7 +416,11 @@ class AnimeCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = AnimeCardMetrics(constraints.maxWidth, dense: dense);
+        final metrics = AnimeCardMetrics.forContext(
+          context,
+          constraints.maxWidth,
+          dense: dense,
+        );
         final titleSize = MediaQuery.textScalerOf(context)
             .scale(metrics.titleSize);
         return Column(
@@ -491,7 +495,10 @@ class AnimeListTileSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final metrics = AnimeListMetrics(constraints.maxWidth);
+      final metrics = AnimeListMetrics.forContext(
+        context,
+        constraints.maxWidth,
+      );
       final scaler = MediaQuery.textScalerOf(context);
       return Container(
         padding: EdgeInsets.all(metrics.padding),

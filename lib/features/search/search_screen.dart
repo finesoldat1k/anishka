@@ -296,7 +296,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         child: Row(
           children: [
-            const Icon(
+            const AppIcon(
               AppIcons.magnifyingGlass,
               size: 20,
               color: AppColors.textMuted,
@@ -351,7 +351,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   width: 48,
                   height: 48,
                 ),
-                icon: const Icon(
+                icon: const AppIcon(
                   AppIcons.x,
                   size: 17,
                   color: AppColors.textMuted,
@@ -610,7 +610,11 @@ class _HistoryChip extends StatelessWidget {
                 child: SizedBox(
                   width: 44,
                   height: 48,
-                  child: Icon(AppIcons.x, size: 12, color: AppColors.textMuted),
+                  child: AppIcon(
+                    AppIcons.x,
+                    size: 12,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ),
             ],
@@ -661,7 +665,7 @@ class _VisitedChip extends StatelessWidget {
                   color: AppColors.surfaceHigh,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
+                child: const AppIcon(
                   AppIcons.filmStrip,
                   color: AppColors.textMuted,
                 ),

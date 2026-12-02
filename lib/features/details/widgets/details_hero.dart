@@ -598,7 +598,7 @@ class _BookmarkButtonState extends State<_BookmarkButton>
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      AppIcon(
                         active ? AppIcons.bookmark : AppIcons.bookmarkSimple,
                         size: 17,
                         color: foreground,
@@ -618,7 +618,7 @@ class _BookmarkButtonState extends State<_BookmarkButton>
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Icon(
+                      AppIcon(
                         AppIcons.caretDown,
                         size: 14,
                         color: active

@@ -89,7 +89,7 @@ class RelatedReleases extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          const Icon(
+                          const AppIcon(
                             AppIcons.arrowRight,
                             size: 13,
                             color: AppColors.textMuted,

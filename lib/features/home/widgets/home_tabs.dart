@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../ui/icons/app_icons.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/theme/app_theme.dart';
@@ -180,7 +182,7 @@ class _TabButtonState extends State<_TabButton> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
+                AppIcon(
                   widget.tab.icon,
                   size: 16,
                   color: selected

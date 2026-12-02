@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
+import '../icons/app_icons.dart';
+
 const preferenceHintStyle = TextStyle(
   fontFamily: AppFonts.body,
   fontSize: 11.5,
@@ -94,7 +96,7 @@ class PreferenceIcon extends StatelessWidget {
       color: AppColors.planned.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(12),
     ),
-    child: Icon(icon, size: 20, color: AppColors.planned),
+    child: AppIcon(icon, size: 20, color: AppColors.planned),
   );
 }
 
@@ -117,7 +119,7 @@ class PreferenceChip extends StatelessWidget {
     label: Text(label),
     avatar: icon == null
         ? null
-        : Icon(
+        : AppIcon(
             icon,
             size: 16,
             color: selected ? AppColors.planned : AppColors.textMuted,

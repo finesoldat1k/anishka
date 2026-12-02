@@ -169,7 +169,11 @@ class _StillsViewerState extends State<StillsViewer> {
                       child: SizedBox(
                         width: 44,
                         height: 44,
-                        child: Icon(AppIcons.x, size: 22, color: Colors.white),
+                        child: AppIcon(
+                          AppIcons.x,
+                          size: 22,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -211,7 +215,7 @@ class _StillsViewerState extends State<StillsViewer> {
                           horizontal: isMobile ? 8 : 16,
                         ),
                         alignment: Alignment.centerLeft,
-                        child: Icon(
+                        child: AppIcon(
                           AppIcons.caretLeft,
                           size: isMobile ? 36 : 48,
                           color: Colors.white.withValues(alpha: 0.85),
@@ -238,7 +242,7 @@ class _StillsViewerState extends State<StillsViewer> {
                           horizontal: isMobile ? 8 : 16,
                         ),
                         alignment: Alignment.centerRight,
-                        child: Icon(
+                        child: AppIcon(
                           AppIcons.caretRight,
                           size: isMobile ? 36 : 48,
                           color: Colors.white.withValues(alpha: 0.85),

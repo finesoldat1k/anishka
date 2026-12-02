@@ -50,7 +50,7 @@ class HomeHeader extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      const AppIcon(
                         AppIcons.magnifyingGlass,
                         size: 19,
                         color: AppColors.textMuted,
@@ -91,7 +91,11 @@ class HomeHeader extends StatelessWidget {
               child: const SizedBox(
                 width: 48,
                 height: 48,
-                child: Icon(AppIcons.gear, size: 20, color: AppColors.textSoft),
+                child: AppIcon(
+                  AppIcons.gear,
+                  size: 20,
+                  color: AppColors.textSoft,
+                ),
               ),
             ),
           ),

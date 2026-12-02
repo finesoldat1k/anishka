@@ -596,7 +596,7 @@ class _VoiceSearch extends StatelessWidget {
       isDense: true,
       hintText: 'найти студию или перевод',
       fillColor: AppColors.backgroundLift,
-      prefixIcon: const Icon(
+      prefixIcon: const AppIcon(
         AppIcons.magnifyingGlass,
         size: 18,
         color: AppColors.textMuted,
@@ -609,7 +609,7 @@ class _VoiceSearch extends StatelessWidget {
                 controller.clear();
                 onChanged('');
               },
-              icon: const Icon(AppIcons.x, size: 17),
+              icon: const AppIcon(AppIcons.x, size: 17),
             ),
     ),
   );
@@ -661,7 +661,7 @@ class _TranslationFilters extends StatelessWidget {
           language != null || kind != null || searchController.text.isNotEmpty
           ? IconButton(
               tooltip: 'сбросить фильтры',
-              icon: const Icon(AppIcons.arrowCounterClockwise, size: 18),
+              icon: const AppIcon(AppIcons.arrowCounterClockwise, size: 18),
               onPressed: onReset,
             )
           : null,
@@ -889,7 +889,7 @@ class _SourceLibraryCard extends StatelessWidget {
                       turns: expanded ? 0.5 : 0,
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
-                      child: const Icon(
+                      child: const AppIcon(
                         AppIcons.caretDown,
                         size: 19,
                         color: AppColors.textSoft,
@@ -1168,7 +1168,7 @@ class _VoiceTileState extends State<_VoiceTile>
                     offset: _hovered ? const Offset(0.16, 0) : Offset.zero,
                     duration: const Duration(milliseconds: 170),
                     curve: Curves.easeOutCubic,
-                    child: Icon(
+                    child: AppIcon(
                       AppIcons.caretRight,
                       size: 20,
                       color: _hovered || widget.current

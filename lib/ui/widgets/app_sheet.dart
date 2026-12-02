@@ -163,7 +163,7 @@ class _AppSheetState extends State<AppSheet> {
                                 IconButton(
                                   tooltip: 'закрыть',
                                   onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(AppIcons.x, size: 20),
+                                  icon: const AppIcon(AppIcons.x, size: 20),
                                   constraints: const BoxConstraints(
                                     minWidth: 48,
                                     minHeight: 48,

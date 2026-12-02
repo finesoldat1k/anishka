@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../ui/icons/app_icons.dart';
 import 'app_ink_well.dart';
 
 /// Semantic colour of an action. Grey is the resting state; the tone only
@@ -120,7 +121,7 @@ class _GradientButtonState extends State<GradientButton>
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (widget.icon != null) ...[
-          Icon(widget.icon, size: 18, color: iconColor),
+          AppIcon(widget.icon, size: 18, color: iconColor),
           const SizedBox(width: 9),
         ],
         Flexible(

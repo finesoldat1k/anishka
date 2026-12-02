@@ -18,6 +18,30 @@ void main() {
       final services = await _pumpSettings(tester, Size(width, 900));
       expect(find.byType(Tab), findsNWidgets(5));
       expect(find.text('вид каталога'), findsOneWidget);
+      final settings = Provider.of<AppSettingsStore>(
+        tester.element(find.byType(AboutScreen)),
+        listen: false,
+      );
+
+      await tester.ensureVisible(find.text('маленькие'));
+      await tester.tap(find.text('маленькие'));
+      await tester.pumpAndSettle();
+      expect(settings.iconSize, AppIconSize.small);
+
+      await tester.ensureVisible(find.text('компактные'));
+      await tester.tap(find.text('компактные'));
+      await tester.pumpAndSettle();
+      expect(settings.animeCardSize, AnimeCardSize.compact);
+
+      await tester.ensureVisible(find.text('просторная'));
+      await tester.tap(find.text('просторная'));
+      await tester.pumpAndSettle();
+      expect(settings.density, InterfaceDensity.comfortable);
+
+      await tester.ensureVisible(find.text('сбросить вид'));
+      await tester.tap(find.text('сбросить вид'));
+      await tester.pumpAndSettle();
+      expect(settings.isAppearanceDefault, isTrue);
 
       for (final section in ['плеер', 'источники', 'данные', 'о приложении']) {
         final tab = find.descendant(

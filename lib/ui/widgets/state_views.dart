@@ -56,7 +56,7 @@ class EmptyState extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: AppIcon(
                       icon,
                       size: compact ? 24 : 28,
                       color: AppColors.accentBright,

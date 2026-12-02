@@ -2482,7 +2482,7 @@ class _SeekFeedbackCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
+          AppIcon(
             forward ? AppIcons.arrowRight : AppIcons.arrowLeft,
             size: 27,
             color: AppColors.accentBright,

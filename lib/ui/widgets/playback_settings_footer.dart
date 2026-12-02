@@ -31,7 +31,7 @@ class PlaybackSettingsFooter extends StatelessWidget {
               minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
             ),
-            icon: const Icon(
+            icon: const AppIcon(
               AppIcons.arrowCounterClockwise,
               size: 15,
               color: AppColors.textMuted,

@@ -234,7 +234,7 @@ class _RefreshButton extends StatelessWidget {
                     padding: EdgeInsets.all(11),
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(AppIcons.arrowClockwise, size: 18),
+                : const AppIcon(AppIcons.arrowClockwise, size: 18),
           ),
         ),
       ),

@@ -292,7 +292,7 @@ class _RouteError extends StatelessWidget {
                         color: AppColors.accent.withValues(alpha: 0.25),
                       ),
                     ),
-                    child: const Icon(
+                    child: const AppIcon(
                       AppIcons.compass,
                       color: AppColors.accentBright,
                       size: 26,

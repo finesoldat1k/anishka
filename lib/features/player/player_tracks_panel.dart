@@ -177,7 +177,7 @@ class _TrackHint extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: tone),
+        AppIcon(icon, size: 18, color: tone),
         const SizedBox(width: 10),
         Expanded(child: Text(message, style: preferenceHintStyle)),
       ],

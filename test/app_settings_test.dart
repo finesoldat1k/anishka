@@ -15,6 +15,9 @@ void main() {
     final settings = AppSettingsStore(prefs);
     settings.setViewMode(AnimeViewMode.list);
     settings.setTextSize(AppTextSize.large);
+    settings.setIconSize(AppIconSize.large);
+    settings.setAnimeCardSize(AnimeCardSize.compact);
+    settings.setDensity(InterfaceDensity.comfortable);
     settings.setPreferredProxy('images.weserv.nl');
     settings.setProxyEnabled(false);
     settings.dispose();
@@ -23,6 +26,9 @@ void main() {
     addTearDown(restored.dispose);
     expect(restored.viewMode, AnimeViewMode.list);
     expect(restored.textSize, AppTextSize.large);
+    expect(restored.iconSize, AppIconSize.large);
+    expect(restored.animeCardSize, AnimeCardSize.compact);
+    expect(restored.density, InterfaceDensity.comfortable);
     expect(restored.proxyEnabled, isFalse);
     expect(restored.preferredProxy, 'images.weserv.nl');
     expect(ImageProxyConfig.enabled, isFalse);
@@ -33,14 +39,38 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'anishka.appearance.view.v1': 'removed',
       'anishka.appearance.text.v1': 'removed',
+      'anishka.appearance.icons.v1': 'removed',
+      'anishka.appearance.cards.v1': 'removed',
+      'anishka.appearance.density.v1': 'removed',
       'anishka.images.proxy.preferred.v1': 'removed',
     });
     final settings = AppSettingsStore(await SharedPreferences.getInstance());
     addTearDown(settings.dispose);
     expect(settings.viewMode, AnimeViewMode.grid);
     expect(settings.textSize, AppTextSize.standard);
+    expect(settings.iconSize, AppIconSize.standard);
+    expect(settings.animeCardSize, AnimeCardSize.standard);
+    expect(settings.density, InterfaceDensity.standard);
     expect(settings.preferredProxy, isNull);
     expect(ImageProxyConfig.preferredProxy, isNull);
+  });
+
+  test('appearance reset restores every default', () async {
+    final settings = AppSettingsStore(await SharedPreferences.getInstance());
+    addTearDown(settings.dispose);
+    settings
+      ..setViewMode(AnimeViewMode.list)
+      ..setTextSize(AppTextSize.large)
+      ..setIconSize(AppIconSize.small)
+      ..setAnimeCardSize(AnimeCardSize.large)
+      ..setDensity(InterfaceDensity.compact);
+
+    settings.resetAppearance();
+
+    expect(settings.isAppearanceDefault, isTrue);
+    final restored = AppSettingsStore(await SharedPreferences.getInstance());
+    addTearDown(restored.dispose);
+    expect(restored.isAppearanceDefault, isTrue);
   });
 
   test(

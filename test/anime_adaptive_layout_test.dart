@@ -6,6 +6,7 @@ import 'package:anishka/core/utils/layout.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/app_image.dart';
+import 'package:anishka/ui/icons/app_icons.dart';
 import 'package:anishka/ui/widgets/skeleton.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +28,122 @@ final _anime = ShikimoriAnime(
 final _release = AnimeRelease.fromShikimoriDetails(_anime.toDetailsPreview());
 
 void main() {
+  for (final grid in [true, false]) {
+    testWidgets(
+      '${grid ? 'grid' : 'list'} respects card sizing and keeps its skeleton aligned',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final library = LibraryStore(await SharedPreferences.getInstance());
+        addTearDown(library.dispose);
+        addTearDown(tester.view.reset);
+
+        final posterWidths = <double>[];
+        for (final width in [320.0, 1280.0]) {
+          tester.view.physicalSize = Size(width, 1200);
+          tester.view.devicePixelRatio = 1;
+
+          for (final scale in [0.85, 1.2]) {
+            final densityScale = scale == 0.85 ? 0.8 : 1.2;
+
+            Widget app({
+              required bool loading,
+            }) => ChangeNotifierProvider<LibraryStore>.value(
+              value: library,
+              child: MaterialApp(
+                theme: buildAppTheme(
+                  iconScale: scale,
+                  cardScale: scale,
+                  densityScale: densityScale,
+                ),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(disableAnimations: true),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      SizedBox(
+                        height: 48,
+                        child: const Center(
+                          child: AppIcon(AppIcons.house, size: 20),
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: kMaxContentWidth,
+                            ),
+                            child: CustomScrollView(
+                              slivers: [
+                                SliverPadding(
+                                  padding: EdgeInsets.all(
+                                    pagePadding(
+                                      width.clamp(0, kMaxContentWidth),
+                                    ),
+                                  ),
+                                  sliver: loading
+                                      ? grid
+                                            ? const SliverAnimeGridSkeleton()
+                                            : const SliverAnimeListSkeleton()
+                                      : grid
+                                      ? SliverAnimeGrid(
+                                          items: [_release],
+                                          onTap: (_) {},
+                                        )
+                                      : SliverAnimeList(
+                                          items: [_release],
+                                          onTap: (_) {},
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+
+            await tester.pumpWidget(app(loading: false));
+            await tester.pumpAndSettle();
+
+            final renderedIcon = tester.widget<Icon>(
+              find.descendant(
+                of: find.byType(AppIcon).first,
+                matching: find.byType(Icon),
+              ),
+            );
+            expect(renderedIcon.size, closeTo(20 * scale, 0.01));
+
+            final card = grid
+                ? find.byType(AnimeCard).first
+                : find.byType(AnimeListTile).first;
+            final loadedSize = tester.getSize(card);
+            final poster = tester.getSize(
+              find.descendant(of: card, matching: find.byType(AppImage)).first,
+            );
+            posterWidths.add(poster.width);
+
+            await tester.pumpWidget(app(loading: true));
+            await tester.pumpAndSettle();
+            final skeleton = grid
+                ? find.byType(AnimeCardSkeleton).first
+                : find.byType(AnimeListTileSkeleton).first;
+            final skeletonSize = tester.getSize(skeleton);
+            expect(skeletonSize.width, closeTo(loadedSize.width, 0.01));
+            expect(skeletonSize.height, closeTo(loadedSize.height, 0.01));
+            expect(tester.takeException(), isNull);
+          }
+        }
+        expect(posterWidths.last, greaterThan(posterWidths.first));
+      },
+    );
+  }
+
   for (final grid in [true, false]) {
     testWidgets(
       '${grid ? 'grid' : 'list'} grows on desktop and matches its skeleton',

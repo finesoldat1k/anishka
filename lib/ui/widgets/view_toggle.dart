@@ -83,7 +83,7 @@ class _ToggleButton extends StatelessWidget {
                     : Colors.transparent,
               ),
             ),
-            child: Icon(
+            child: AppIcon(
               icon,
               size: 17,
               color: selected ? AppColors.accentBright : AppColors.textMuted,

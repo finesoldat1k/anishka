@@ -381,7 +381,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
                         Row(
                           children: [
                             if (score != null && score > 0) ...[
-                              const Icon(
+                              const AppIcon(
                                 AppIcons.star,
                                 size: 13,
                                 color: AppColors.gold,
@@ -449,7 +449,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Icon(
+                  AppIcon(
                     AppIcons.caretRight,
                     size: 20,
                     color: AppColors.textFaint,

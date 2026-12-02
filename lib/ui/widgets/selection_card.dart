@@ -69,7 +69,7 @@ class SelectionCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(
+                    AppIcon(
                       icon,
                       size: 22,
                       color: selected ? AppColors.planned : AppColors.textMuted,
@@ -90,7 +90,7 @@ class SelectionCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Icon(
+                  AppIcon(
                     selected ? AppIcons.checkCircle : AppIcons.circle,
                     size: 21,
                     color: selected ? AppColors.planned : AppColors.textFaint,

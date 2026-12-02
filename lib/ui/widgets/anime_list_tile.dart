@@ -23,7 +23,10 @@ class SliverAnimeList<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final metrics = AnimeListMetrics(constraints.crossAxisExtent);
+        final metrics = AnimeListMetrics.forContext(
+          context,
+          constraints.crossAxisExtent,
+        );
         return SliverList.separated(
           itemCount: items.length,
           separatorBuilder: (context, index) =>
@@ -71,7 +74,10 @@ class _AnimeListTileState extends State<AnimeListTile> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final metrics = AnimeListMetrics(constraints.maxWidth);
+        final metrics = AnimeListMetrics.forContext(
+          context,
+          constraints.maxWidth,
+        );
         return ConstrainedBox(
           constraints: BoxConstraints(minHeight: metrics.extent(context)),
           child: MouseRegion(
@@ -145,7 +151,7 @@ class _AnimeListTileState extends State<AnimeListTile> {
                                 children: [
                                   if (adapter.score != null &&
                                       adapter.score! > 0) ...[
-                                    Icon(
+                                    AppIcon(
                                       AppIcons.star,
                                       size: metrics.metaSize + 2,
                                       color: AppColors.gold,
@@ -177,7 +183,7 @@ class _AnimeListTileState extends State<AnimeListTile> {
                                   if (favorite)
                                     const Padding(
                                       padding: EdgeInsets.only(left: 8),
-                                      child: Icon(
+                                      child: AppIcon(
                                         AppIcons.heart,
                                         size: 14,
                                         color: AppColors.accentBright,
@@ -197,7 +203,7 @@ class _AnimeListTileState extends State<AnimeListTile> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Icon(
+                        AppIcon(
                           AppIcons.caretRight,
                           size: metrics.iconSize,
                           color: _hovered
@@ -270,7 +276,10 @@ class SliverAnimeListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final metrics = AnimeListMetrics(constraints.crossAxisExtent);
+        final metrics = AnimeListMetrics.forContext(
+          context,
+          constraints.crossAxisExtent,
+        );
         return SliverSkeletonList(
           count: count,
           itemExtent: metrics.extent(context),

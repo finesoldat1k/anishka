@@ -163,7 +163,7 @@ class _ImageFallback extends StatelessWidget {
       ),
       child: Center(
         child: initial == null
-            ? const Icon(
+            ? const AppIcon(
                 AppIcons.filmSlate,
                 color: AppColors.textFaint,
                 size: 28,

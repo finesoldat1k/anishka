@@ -71,7 +71,7 @@ class PlayerSettingsPanel extends StatelessWidget {
                           ])
                             Tab(
                               height: 32 + 24 * scale,
-                              icon: Icon(icon, size: 16),
+                              icon: AppIcon(icon, size: 16),
                               text: label,
                             ),
                         ],

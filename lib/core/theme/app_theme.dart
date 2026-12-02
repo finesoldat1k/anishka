@@ -2,12 +2,50 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 
+class AppSizingTheme extends ThemeExtension<AppSizingTheme> {
+  const AppSizingTheme({
+    this.iconScale = 1,
+    this.cardScale = 1,
+    this.densityScale = 1,
+  });
+
+  final double iconScale;
+  final double cardScale;
+  final double densityScale;
+
+  @override
+  AppSizingTheme copyWith({
+    double? iconScale,
+    double? cardScale,
+    double? densityScale,
+  }) => AppSizingTheme(
+    iconScale: iconScale ?? this.iconScale,
+    cardScale: cardScale ?? this.cardScale,
+    densityScale: densityScale ?? this.densityScale,
+  );
+
+  @override
+  AppSizingTheme lerp(covariant AppSizingTheme? other, double t) {
+    if (other == null) return this;
+    return AppSizingTheme(
+      iconScale: iconScale + (other.iconScale - iconScale) * t,
+      cardScale: cardScale + (other.cardScale - cardScale) * t,
+      densityScale: densityScale + (other.densityScale - densityScale) * t,
+    );
+  }
+}
+
 abstract final class AppFonts {
   static const display = 'Unbounded';
   static const body = 'Onest';
 }
 
-ThemeData buildAppTheme() {
+ThemeData buildAppTheme({
+  double iconScale = 1,
+  double cardScale = 1,
+  double densityScale = 1,
+  double visualDensity = 0,
+}) {
   const scheme = ColorScheme.dark(
     primary: AppColors.text,
     onPrimary: AppColors.background,
@@ -25,6 +63,10 @@ ThemeData buildAppTheme() {
   final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
+    visualDensity: VisualDensity(
+      horizontal: visualDensity,
+      vertical: visualDensity,
+    ),
     colorScheme: scheme,
     fontFamily: AppFonts.body,
     scaffoldBackgroundColor: Colors.transparent,
@@ -98,6 +140,13 @@ ThemeData buildAppTheme() {
   );
 
   return base.copyWith(
+    extensions: [
+      AppSizingTheme(
+        iconScale: iconScale,
+        cardScale: cardScale,
+        densityScale: densityScale,
+      ),
+    ],
     textTheme: textTheme,
     primaryTextTheme: textTheme,
     appBarTheme: const AppBarTheme(
