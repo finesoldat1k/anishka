@@ -5,14 +5,14 @@ import '../../core/theme/app_theme.dart';
 
 import '../icons/app_icons.dart';
 
-final TextStyle preferenceHintStyle = TextStyle(
+TextStyle get preferenceHintStyle => TextStyle(
   fontFamily: AppFonts.body,
-  fontSize: 11.5,
-  height: 1.45,
+  fontSize: 12,
+  height: 1.5,
   color: AppColors.textMuted,
 );
 
-final TextStyle preferenceValueStyle = TextStyle(
+TextStyle get preferenceValueStyle => TextStyle(
   fontFamily: AppFonts.display,
   fontSize: 28,
   height: 1.2,
@@ -41,10 +41,10 @@ class PreferenceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(16),
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width >= 900 ? 20 : 16),
     decoration: BoxDecoration(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       border: Border.all(color: AppColors.border),
     ),
     child: Column(
@@ -62,7 +62,7 @@ class PreferenceCard extends StatelessWidget {
                     title,
                     style: TextStyle(
                       fontFamily: AppFonts.body,
-                      fontSize: 13,
+                      fontSize: 14.5,
                       height: 1.35,
                       fontWeight: FontWeight.w600,
                       color: AppColors.text,
@@ -78,7 +78,7 @@ class PreferenceCard extends StatelessWidget {
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         child,
       ],
     ),
@@ -91,12 +91,64 @@ class PreferenceIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
+    padding: const EdgeInsets.all(9),
     decoration: BoxDecoration(
-      color: AppColors.planned.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
+      color: AppColors.backgroundLift,
+      borderRadius: BorderRadius.circular(11),
     ),
-    child: AppIcon(icon, size: 20, color: AppColors.planned),
+    child: AppIcon(icon, size: 18, color: AppColors.textSoft),
+  );
+}
+
+/// A label and its control share one row when there is room, and stack on touch
+/// screens or with larger text. Used for related settings within one card.
+class PreferenceSettingRow extends StatelessWidget {
+  const PreferenceSettingRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final label = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              color: AppColors.textSoft,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(subtitle, style: preferenceHintStyle),
+        ],
+      );
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      if (constraints.maxWidth < 650 * scale) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [label, const SizedBox(height: 12), child],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(flex: 4, child: label),
+          const SizedBox(width: 24),
+          Expanded(
+            flex: 6,
+            child: Align(alignment: Alignment.centerRight, child: child),
+          ),
+        ],
+      );
+    },
   );
 }
 
@@ -127,16 +179,18 @@ class PreferenceChip extends StatelessWidget {
     selected: selected,
     onSelected: (_) => onPressed(),
     showCheckmark: false,
-    selectedColor: AppColors.planned.withValues(alpha: 0.16),
+    selectedColor: AppColors.planned.withValues(alpha: 0.12),
     backgroundColor: AppColors.backgroundLift,
     side: BorderSide(
-      color: selected ? AppColors.planned : AppColors.borderStrong,
+      color: selected
+          ? AppColors.planned.withValues(alpha: .45)
+          : AppColors.border,
     ),
     labelStyle: TextStyle(
       fontFamily: AppFonts.body,
       fontSize: 12,
       fontWeight: FontWeight.w600,
-      color: selected ? AppColors.text : AppColors.textSoft,
+      color: selected ? AppColors.planned : AppColors.textSoft,
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

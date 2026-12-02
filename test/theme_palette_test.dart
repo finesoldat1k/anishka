@@ -71,7 +71,7 @@ void main() {
     addTearDown(settings.dispose);
 
     final css = ThemePalette.violet.toCss(name: 'аметист из файла');
-    final imported = settings.importCssTheme(
+    final imported = await settings.importCssTheme(
       name: 'аметист из файла',
       css: css,
     );
@@ -96,12 +96,12 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final settings = AppSettingsStore(prefs);
     addTearDown(settings.dispose);
-    final imported = settings.importCssTheme(
+    final imported = await settings.importCssTheme(
       name: 'удаляемая',
       css: ThemePalette.sakura.toCss(),
     );
 
-    expect(settings.removeCustomTheme(imported.id), isTrue);
+    expect(await settings.removeCustomTheme(imported.id), isTrue);
     expect(settings.themeId, AppThemeDefinition.graphite.id);
     expect(settings.themes.any((theme) => theme.id == imported.id), isFalse);
 
@@ -116,7 +116,7 @@ void main() {
     final settings = AppSettingsStore(prefs);
     addTearDown(settings.dispose);
     final css = ThemePalette.ocean.toCss(name: 'океан из файла');
-    settings.importCssTheme(name: 'океан из файла', css: css);
+    await settings.importCssTheme(name: 'океан из файла', css: css);
     settings.setViewMode(AnimeViewMode.list);
 
     final backup = settings.toAppearanceJson();
@@ -125,7 +125,7 @@ void main() {
 
     final restored = AppSettingsStore(prefs);
     addTearDown(restored.dispose);
-    restored.restoreAppearance(
+    await restored.restoreAppearance(
       backup.map((key, value) => MapEntry(key, value)),
     );
 

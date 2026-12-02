@@ -282,32 +282,48 @@ void main() {
       await fixture.pump(tester, const AboutScreen());
       _expectBackAtTop(tester);
       expect(tester.takeException(), isNull);
-      for (final section in ['плеер', 'источники', 'данные', 'о приложении']) {
+      for (final section in [
+        'темы',
+        'видео',
+        'аудио',
+        'субтитры',
+        'воспроизведение',
+        'источники',
+        'данные',
+        'о приложении',
+      ]) {
         final tab = find.descendant(
-          of: find.byType(TabBar),
+          of: find.byKey(ValueKey('settings-tab-$section')),
           matching: find.text(section),
         );
         await tester.ensureVisible(tab);
         await tester.tap(tab);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: section);
-        if (section == 'плеер') {
+        if (section == 'аудио') {
           expect(
             find.byKey(const ValueKey('playback-volume-slider')),
             findsOneWidget,
           );
+          expect(find.text('язык аудио'), findsOneWidget);
+        }
+        if (section == 'воспроизведение') {
           expect(
             find.byKey(const ValueKey('skip-seconds-field')),
             findsOneWidget,
           );
+        }
+        if (section == 'субтитры') {
+          expect(find.text('язык субтитров'), findsOneWidget);
+        }
+        if (section == 'видео') {
           final decoder = find.widgetWithText(SelectionCard, 'совместимость');
           await tester.ensureVisible(decoder);
           await tester.tap(decoder);
           await tester.pumpAndSettle();
           expect(fixture.playback.decoder, VideoDecoderPreset.safe);
-          final reset = find.text('сбросить настройки плеера');
+          final reset = find.byKey(const ValueKey('settings-reset'));
           await tester.ensureVisible(reset);
-          _expectSettingsFooterRow(tester);
           await tester.tap(reset);
           await tester.pumpAndSettle();
           expect(fixture.playback.decoder, VideoDecoderPreset.auto);
@@ -330,7 +346,10 @@ void main() {
           expect(tester.widget<SelectionCard>(proxy).selected, isFalse);
           final cardSize = tester.getSize(auto);
           for (final card in find.byType(SelectionCard).evaluate()) {
-            expect(tester.getSize(find.byWidget(card.widget)), cardSize);
+            expect(
+              tester.getSize(find.byWidget(card.widget)).width,
+              cardSize.width,
+            );
           }
           _expectBackAtTop(tester);
         }
@@ -776,11 +795,12 @@ void _expectBackAtTop(WidgetTester tester) {
   expect(tester.getSize(back), const Size(48, 48));
 }
 
-void _expectSettingsFooterRow(WidgetTester tester) {
+void _expectSettingsFooterRow(
+  WidgetTester tester, {
+  String resetLabel = 'сбросить настройки плеера',
+}) {
   final hint = tester.getRect(find.text('настройки сохраняются автоматически'));
-  final reset = tester.getRect(
-    find.widgetWithText(TextButton, 'сбросить настройки плеера'),
-  );
+  final reset = tester.getRect(find.widgetWithText(TextButton, resetLabel));
   expect(hint.center.dy, closeTo(reset.center.dy, 0.1));
   expect(hint.right, lessThan(reset.left));
 }

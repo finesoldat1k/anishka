@@ -31,6 +31,7 @@ import '../cache/unified_cache.dart' hide CacheStats;
 import '../models/anime_episode.dart';
 import '../repository/unified_repository.dart';
 import '../storage/service_settings_store.dart';
+import '../storage/app_config_store.dart';
 import '../utils/errors.dart';
 
 /// Health result for a single service.
@@ -62,11 +63,12 @@ class ServicesHealth {
 class AppServices extends ChangeNotifier {
   AppServices({
     required SharedPreferences prefs,
+    AppConfigStore? config,
     List<MetadataProvider>? metadataProviders,
     List<SourceProvider>? sourceProviders,
     EmbedResolverRegistry? embedResolvers,
     this.streamResolutionTimeout = const Duration(seconds: 20),
-  }) : _settings = ServiceSettingsStore(prefs),
+  }) : _settings = ServiceSettingsStore(prefs, config: config),
        _metadataProvidersOverride = metadataProviders,
        _sourceProvidersOverride = sourceProviders,
        _cache = UnifiedCache(),
@@ -87,6 +89,7 @@ class AppServices extends ChangeNotifier {
   }
 
   final ServiceSettingsStore _settings;
+  int _configRevision = 0;
   final UnifiedCache _cache;
   final PersistentCache _persistent;
   final EmbedResolverRegistry _embedResolvers;
@@ -501,6 +504,13 @@ class AppServices extends ChangeNotifier {
   }
 
   void _onSettingsChanged() {
+    final revision = _settings.config?.revision ?? 0;
+    if (_configRevision != revision) {
+      _configRevision = revision;
+      _cache.clear();
+      // Cache cleanup must not turn an imported config into an async error.
+      unawaited(_persistent.clear().catchError((Object _) {}));
+    }
     _rebuildRegistry();
     notifyListeners();
   }
@@ -533,6 +543,7 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
+    _settings.dispose();
     super.dispose();
   }
 }

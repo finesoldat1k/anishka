@@ -84,7 +84,7 @@ void main() {
       ..setVolume(42)
       ..setSkipSeconds(30);
     final css = ThemePalette.violet.toCss(name: 'тестовая тема');
-    source.settings.importCssTheme(name: 'тестовая тема', css: css);
+    await source.settings.importCssTheme(name: 'тестовая тема', css: css);
 
     final exported = source.backup.exportJson();
     final root = jsonDecode(exported) as Map<String, dynamic>;
@@ -122,7 +122,7 @@ void main() {
         positionSeconds: 99.25,
       );
     source.settings.setViewMode(AnimeViewMode.list);
-    source.settings.importCssTheme(
+    await source.settings.importCssTheme(
       name: 'тестовая тема',
       css: ThemePalette.violet.toCss(),
     );
@@ -163,13 +163,13 @@ void main() {
       final anime = release(4, name: 'в конфиг не попадает');
       source.library.setStatus(anime, CollectionStatus.watching);
       source.settings.setViewMode(AnimeViewMode.list);
-      source.settings.importCssTheme(
+      await source.settings.importCssTheme(
         name: 'розовая',
         css: ThemePalette.sakura.toCss(),
       );
       source.playback.setVolume(31);
 
-      final json = source.backup.exportConfigJson();
+      final json = await source.backup.exportConfigJson();
       final root = jsonDecode(json) as Map<String, dynamic>;
       expect(root['format'], 'anishka-config');
       expect(root['version'], 1);
@@ -201,8 +201,9 @@ void main() {
     addTearDown(target.dispose);
     target.settings.setViewMode(AnimeViewMode.list);
     final before = target.settings.viewMode;
-    final valid =
-        jsonDecode(target.backup.exportConfigJson()) as Map<String, dynamic>;
+    final valid = jsonDecode(
+      await target.backup.exportConfigJson(),
+    ) as Map<String, dynamic>;
     valid['version'] = 99;
 
     expect(

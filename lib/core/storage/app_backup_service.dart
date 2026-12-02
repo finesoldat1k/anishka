@@ -7,6 +7,7 @@ import '../services/app_services.dart';
 import 'app_settings_store.dart';
 import 'library_store.dart';
 import 'playback_settings_store.dart';
+import 'config_schema.dart';
 
 const _backupFormat = 'anishka-backup';
 const _backupVersion = 1;
@@ -118,14 +119,21 @@ class BackupPreview {
 /// A validated settings profile that can be applied without touching a library.
 @immutable
 class AppConfigPreview {
-  const AppConfigPreview._({required this.exportedAt, required this.settings});
+  const AppConfigPreview._({
+    required this.exportedAt,
+    required this.settings,
+    required this.source,
+    required this.version,
+  });
 
   final DateTime exportedAt;
   final Map<String, dynamic> settings;
+  final String source;
+  final int version;
 
   int get customThemeCount {
     final appearance = settings['appearance'] as Map<String, dynamic>;
-    return (appearance['customThemes'] as List).length;
+    return (appearance['customThemes'] as List?)?.length ?? 0;
   }
 
   static AppConfigPreview parse(String source) {
@@ -142,6 +150,22 @@ class AppConfigPreview {
       throw const FormatException('Конфигурация должна быть JSON-объектом.');
     }
     final root = _stringMap(decoded, 'Структура конфигурации повреждена.');
+    if (root['format'] == configFormat && root['version'] == configVersion) {
+      final timestamp = root['updatedAt'];
+      if (timestamp is! String || DateTime.tryParse(timestamp) == null) {
+        throw const FormatException(
+          'Дата изменения конфигурации имеет неверный формат.',
+        );
+      }
+      return AppConfigPreview._(
+        exportedAt: DateTime.parse(timestamp),
+        settings: _freezeMap(
+          normalizeConfigSettings(root['settings'], strict: true),
+        ),
+        source: source,
+        version: configVersion,
+      );
+    }
     const keys = {'format', 'version', 'exportedAt', 'settings'};
     if (root.length != keys.length || !keys.every(root.containsKey)) {
       throw const FormatException(
@@ -164,6 +188,8 @@ class AppConfigPreview {
       settings: _freezeMap(
         _parseSettings(root['settings'], errorPrefix: 'конфигурации'),
       ),
+      source: source,
+      version: _configVersion,
     );
   }
 }
@@ -190,12 +216,14 @@ class AppBackupService {
     'library': library.toBackupJson(),
   });
 
-  String exportConfigJson() => const JsonEncoder.withIndent('  ').convert({
-    'format': _configFormat,
-    'version': _configVersion,
-    'exportedAt': DateTime.now().toUtc().toIso8601String(),
-    'settings': _settingsJson(),
-  });
+  Future<String> exportConfigJson() async => appearance.config == null
+      ? const JsonEncoder.withIndent('  ').convert({
+          'format': _configFormat,
+          'version': _configVersion,
+          'exportedAt': DateTime.now().toUtc().toIso8601String(),
+          'settings': _settingsJson(),
+        })
+      : await appearance.config!.exportJson();
 
   Future<void> importJson(
     BackupPreview preview, {
@@ -205,8 +233,32 @@ class AppBackupService {
     library.importBackup(preview.library, replace: replaceLibrary);
   }
 
-  Future<void> importConfig(AppConfigPreview preview) =>
-      _restoreSettings(preview.settings);
+  Future<void> importConfig(AppConfigPreview preview) async {
+    final config = appearance.config;
+    if (config != null && preview.version == configVersion) {
+      await config.importJson(
+        preview.source,
+        themeIds: appearance.themes.map((theme) => theme.id).toSet(),
+      );
+      return;
+    }
+    if (config == null && preview.version == configVersion) {
+      await _restoreSettings({
+        ...preview.settings,
+        'appearance': {
+          ...preview.settings['appearance'] as Map<String, dynamic>,
+          'customThemes': appearance.toAppearanceJson()['customThemes'],
+        },
+      });
+      return;
+    }
+    await _restoreSettings(preview.settings);
+  }
+
+  Future<AppConfigPreview> previewConfig(String source) async {
+    await appearance.config?.backupCurrent();
+    return AppConfigPreview.parse(source);
+  }
 
   Map<String, Object?> _settingsJson() => {
     'appearance': appearance.toAppearanceJson(),
@@ -216,6 +268,27 @@ class AppBackupService {
   };
 
   Future<void> _restoreSettings(Map<String, dynamic> settings) async {
+    final config = appearance.config;
+    final themes = appearance.themeRepository;
+    if (config != null && themes != null) {
+      final importedThemes = AppSettingsStore.themesFromBackup(
+        _stringMap(
+          settings['appearance'],
+          'Настройки внешнего вида повреждены.',
+        ),
+      );
+      final source = const JsonEncoder.withIndent('  ').convert({
+        'format': configFormat,
+        'version': configVersion,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        'settings': normalizeConfigSettings(settings, strict: true),
+      });
+      await themes.restore(
+        importedThemes,
+        apply: () => config.importJson(source, themeIds: themes.themeIds),
+      );
+      return;
+    }
     final previous = _settingsJson();
     try {
       await _applySettings(settings);
@@ -235,7 +308,7 @@ class AppBackupService {
     await services.restoreBackup(
       _stringMap(settings['sources'], 'Настройки источников повреждены.'),
     );
-    appearance.restoreAppearance(
+    await appearance.restoreAppearance(
       _stringMap(settings['appearance'], 'Настройки внешнего вида повреждены.'),
     );
     playback.restoreBackup(

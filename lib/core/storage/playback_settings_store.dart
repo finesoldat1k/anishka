@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/translation.dart';
+import 'app_config_store.dart';
+import 'settings_persistence.dart';
 
 enum AudioLanguagePreference {
   auto('авто', MediaLanguage.unknown),
@@ -148,8 +150,10 @@ enum VideoQualityPreference {
 
 /// Persisted playback preferences shared by the settings screen and player.
 class PlaybackSettingsStore extends ChangeNotifier {
-  PlaybackSettingsStore(this._prefs) {
+  PlaybackSettingsStore(SharedPreferences prefs, {this.config})
+    : _prefs = SettingsPersistence(prefs, config) {
     _load();
+    config?.addListener(_onConfigChanged);
   }
 
   static const _decoderKey = 'anishka.playback.decoder.v1';
@@ -163,7 +167,22 @@ class PlaybackSettingsStore extends ChangeNotifier {
   static const _audioLanguageKey = 'anishka.playback.audio.language.v1';
   static const _subtitleKey = 'anishka.playback.subtitles.v1';
 
-  final SharedPreferences _prefs;
+  final SettingsPersistence _prefs;
+  final AppConfigStore? config;
+  int _configRevision = 0;
+
+  void _onConfigChanged() {
+    if (_configRevision == config!.revision) return;
+    _configRevision = config!.revision;
+    _load();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    config?.removeListener(_onConfigChanged);
+    super.dispose();
+  }
 
   VideoDecoderPreset _decoder = VideoDecoderPreset.auto;
   VideoBufferPreset _buffer = VideoBufferPreset.standard;
@@ -363,6 +382,25 @@ class PlaybackSettingsStore extends ChangeNotifier {
       if (value <= wantedValue) return option;
     }
     return sorted.last;
+  }
+
+  void resetVideo() {
+    setDecoder(VideoDecoderPreset.auto);
+    setBuffer(VideoBufferPreset.standard);
+    setQuality(VideoQualityPreference.auto);
+  }
+
+  void resetAudio() {
+    setVolume(100);
+    setAudioLanguage(AudioLanguagePreference.auto);
+  }
+
+  void resetSubtitles() => setSubtitles(SubtitlePreference.auto);
+
+  void resetPlayback() {
+    setSkipSeconds(90);
+    setAutoNextEpisode(false);
+    setEpisodeActionLeadSeconds(120);
   }
 
   void reset() {

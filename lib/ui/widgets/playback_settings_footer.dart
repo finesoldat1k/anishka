@@ -5,8 +5,13 @@ import '../icons/app_icons.dart';
 import 'preference_card.dart';
 
 class PlaybackSettingsFooter extends StatelessWidget {
-  const PlaybackSettingsFooter({super.key, required this.onReset});
+  const PlaybackSettingsFooter({
+    super.key,
+    required this.onReset,
+    this.label = 'сбросить настройки плеера',
+  });
   final VoidCallback onReset;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -37,7 +42,7 @@ class PlaybackSettingsFooter extends StatelessWidget {
               color: AppColors.textMuted,
             ),
             label: Text(
-              'сбросить настройки плеера',
+              label,
               textAlign: TextAlign.right,
               style: preferenceHintStyle,
             ),

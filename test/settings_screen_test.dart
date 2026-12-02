@@ -7,6 +7,7 @@ import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/theme/theme_palette.dart';
 import 'package:anishka/features/about/about_screen.dart';
+import 'package:anishka/features/about/theme_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,8 +19,16 @@ void main() {
   for (final width in [360.0, 1280.0]) {
     testWidgets('settings sections fit a $width px viewport', (tester) async {
       final services = await _pumpSettings(tester, Size(width, 900));
-      expect(find.byType(Tab), findsNWidgets(5));
+      expect(find.byKey(const ValueKey('settings-tab-аудио')), findsOneWidget);
       expect(find.text('вид каталога'), findsOneWidget);
+      final title = tester.getRect(
+        find.byKey(const ValueKey('settings-page-title')),
+      );
+      final navigation = tester.getRect(
+        find.byKey(const ValueKey('settings-navigation')),
+      );
+      expect(title.left, closeTo(navigation.left, .1));
+      expect(title.overlaps(tester.getRect(find.byTooltip('назад'))), isFalse);
       final settings = Provider.of<AppSettingsStore>(
         tester.element(find.byType(AboutScreen)),
         listen: false,
@@ -40,22 +49,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.density, InterfaceDensity.comfortable);
 
-      await tester.ensureVisible(find.text('сбросить вид'));
-      await tester.tap(find.text('сбросить вид'));
+      await tester.ensureVisible(find.byKey(const ValueKey('settings-reset')));
+      await tester.tap(find.byKey(const ValueKey('settings-reset')));
       await tester.pumpAndSettle();
       expect(settings.isAppearanceDefault, isTrue);
 
-      for (final section in ['плеер', 'источники', 'данные', 'о приложении']) {
-        final tab = find.descendant(
-          of: find.byType(TabBar),
-          matching: find.text(section),
-        );
-        await tester.ensureVisible(tab);
-        await tester.tap(tab);
+      for (final section in [
+        'темы',
+        'видео',
+        'аудио',
+        'субтитры',
+        'воспроизведение',
+        'источники',
+        'данные',
+        'о приложении',
+      ]) {
+        final tab = find.byKey(ValueKey('settings-tab-$section'));
+        final target = find.descendant(of: tab, matching: find.text(section));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: section);
-        if (section == 'плеер') {
+        if (section == 'видео') {
           expect(find.text('предпочитаемое качество'), findsOneWidget);
+          expect(find.text('громкость'), findsNothing);
+        }
+        if (section == 'аудио') {
+          expect(find.text('громкость'), findsOneWidget);
+          expect(find.text('язык аудио'), findsOneWidget);
+          expect(find.text('язык субтитров'), findsNothing);
+        }
+        if (section == 'субтитры') {
+          expect(find.text('язык субтитров'), findsOneWidget);
+          expect(find.text('язык аудио'), findsNothing);
+        }
+        if (section == 'воспроизведение') {
           expect(find.text('следующие серии'), findsOneWidget);
           final autoNext = find.byKey(
             const ValueKey('auto-next-episode-switch'),
@@ -89,6 +117,8 @@ void main() {
     tester,
   ) async {
     await _pumpSettings(tester, const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
+    await tester.pumpAndSettle();
     final settings = Provider.of<AppSettingsStore>(
       tester.element(find.byType(AboutScreen)),
       listen: false,
@@ -110,7 +140,9 @@ void main() {
     expect(settings.themeId, AppThemeDefinition.violet.id);
     expect(AppColors.planned, Color(ThemePalette.violet['planned']));
 
-    await tester.ensureVisible(find.text('сбросить тему'));
+    await tester.ensureVisible(find.byTooltip('действия с темой'));
+    await tester.tap(find.byTooltip('действия с темой'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('сбросить тему'));
     await tester.pumpAndSettle();
     expect(settings.themeId, AppThemeDefinition.graphite.id);
@@ -121,13 +153,13 @@ void main() {
     tester,
   ) async {
     await _pumpSettings(tester, const Size(1280, 900));
-    await tester.tap(find.text('данные'));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-данные')));
     await tester.pumpAndSettle();
 
-    expect(find.text('экспортировать JSON'), findsOneWidget);
-    expect(find.text('импортировать JSON'), findsOneWidget);
-    expect(find.text('экспортировать конфиг'), findsOneWidget);
-    expect(find.text('импортировать конфиг'), findsOneWidget);
+    expect(find.byKey(const ValueKey('backup-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('backup-import')), findsOneWidget);
+    expect(find.byKey(const ValueKey('config-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('config-import')), findsOneWidget);
   });
 
   testWidgets('selected custom theme can be removed from settings', (
@@ -138,13 +170,17 @@ void main() {
       tester.element(find.byType(AboutScreen)),
       listen: false,
     );
-    final theme = settings.importCssTheme(
+    await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
+    await tester.pumpAndSettle();
+    final theme = await settings.importCssTheme(
       name: 'удалить в тесте',
       css: ThemePalette.forest.toCss(),
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('удалить выбранную тему'));
+    await tester.ensureVisible(find.byTooltip('действия с темой'));
+    await tester.tap(find.byTooltip('действия с темой'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('удалить выбранную тему'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('удалить').last);
@@ -159,15 +195,14 @@ void main() {
   ) async {
     await _pumpSettings(
       tester,
-      const Size(1280, 650),
+      const Size(1280, 520),
       platform: TargetPlatform.linux,
     );
-    await tester.tap(find.text('плеер'));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-аудио')));
     await tester.pumpAndSettle();
 
     final volume = find.text('громкость');
     final at = tester.getCenter(volume);
-    expect(tester.getRect(find.byType(TabBar)).contains(at), isFalse);
     final position = Scrollable.of(
       tester.element(volume),
       axis: Axis.vertical,
@@ -190,6 +225,122 @@ void main() {
     await tester.pumpAndSettle();
     expect(position.pixels, start + 53);
   }, skip: kIsWeb);
+
+  for (final width in [360.0, 1280.0]) {
+    testWidgets('theme editor clones and edits a theme at $width px', (
+      tester,
+    ) async {
+      await _pumpSettings(tester, Size(width, 900));
+      final settings = Provider.of<AppSettingsStore>(
+        tester.element(find.byType(AboutScreen)),
+        listen: false,
+      );
+      final tab = find.byKey(const ValueKey('settings-tab-темы'));
+      final target = find.descendant(of: tab, matching: find.text('темы'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('клонировать выбранную'));
+      await tester.tap(find.text('клонировать выбранную'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ThemeEditor), findsOneWidget);
+      final name = find.byKey(const ValueKey('theme-name-field'));
+      await tester.ensureVisible(name);
+      await tester.enterText(name, 'моя палитра');
+      final accents = find.text('акценты');
+      await tester.ensureVisible(accents);
+      await tester.tap(accents);
+      await tester.pumpAndSettle();
+      final color = find.byKey(const ValueKey('theme-color-planned'));
+      await tester.ensureVisible(color);
+      await tester.enterText(color, '#38BDF8');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('save-theme-button')));
+      await tester.pumpAndSettle();
+      expect(settings.selectedTheme.name, 'моя палитра');
+      expect(settings.themePalette['planned'], 0xff38bdf8);
+      final id = settings.themeId;
+      expect(settings.themes.where((theme) => !theme.builtIn), hasLength(1));
+
+      await tester.ensureVisible(find.text('редактировать тему'));
+      await tester.tap(find.text('редактировать тему'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(name);
+      await tester.enterText(name, 'после изменения');
+      await tester.tap(find.byKey(const ValueKey('save-theme-button')));
+      await tester.pumpAndSettle();
+      expect(settings.themeId, id);
+      expect(settings.selectedTheme.name, 'после изменения');
+      expect(settings.themes.where((theme) => !theme.builtIn), hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('all sections menu opens a distant section on a phone', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(360, 780));
+    await tester.tap(find.byTooltip('все разделы настроек'));
+    await tester.pumpAndSettle();
+    final subtitles = find.byKey(const ValueKey('settings-menu-субтитры'));
+    await tester.ensureVisible(subtitles);
+    await tester.tap(subtitles);
+    await tester.pumpAndSettle();
+    expect(find.text('язык субтитров'), findsOneWidget);
+    expect(find.text('язык аудио'), findsNothing);
+    expect(find.text('разделы настроек'), findsNothing);
+  });
+
+  testWidgets(
+    'invalid editor colors cannot save and cancel restores live preview',
+    (tester) async {
+      await _pumpSettings(tester, const Size(1280, 900));
+      final settings = Provider.of<AppSettingsStore>(
+        tester.element(find.byType(AboutScreen)),
+        listen: false,
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('создать тему'));
+      await tester.tap(find.text('создать тему'));
+      await tester.pumpAndSettle();
+      final preview = find.widgetWithText(
+        SwitchListTile,
+        'предпросмотр во всём приложении',
+      );
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
+      final background = find.byKey(const ValueKey('theme-color-background'));
+      await tester.ensureVisible(background);
+      await tester.enterText(background, '#010203');
+      await tester.pumpAndSettle();
+      expect(settings.themePalette['background'], 0xff010203);
+      expect(settings.themeId, 'graphite');
+      await tester.ensureVisible(find.text('текст'));
+      await tester.tap(find.text('текст'));
+      await tester.pumpAndSettle();
+      final text = find.byKey(const ValueKey('theme-color-text'));
+      await tester.ensureVisible(text);
+      await tester.enterText(text, '#010203');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('theme-validation-error')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('save-theme-button')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('отмена').last);
+      await tester.pumpAndSettle();
+      expect(settings.themePalette.colors, ThemePalette.defaultPalette.colors);
+      expect(settings.themes.where((theme) => !theme.builtIn), isEmpty);
+    },
+  );
 }
 
 Future<_Services> _pumpSettings(

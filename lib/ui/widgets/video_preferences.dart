@@ -22,6 +22,10 @@ class VideoPreferences extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (showQuality) ...[
+        _QualityPreference(settings: settings),
+        const SizedBox(height: 16),
+      ],
       PreferenceCard(
         title: 'декодирование',
         subtitle: 'как устройство обрабатывает видео',
@@ -75,26 +79,29 @@ class VideoPreferences extends StatelessWidget {
           },
         ),
       ),
-      if (showQuality) ...[
-        const SizedBox(height: 12),
-        PreferenceCard(
-          title: 'предпочитаемое качество',
-          subtitle: 'для следующих серий · с учётом доступного у источника',
-          icon: AppIcons.highDefinition,
-          child: PreferenceChoices<VideoQualityPreference>(
-            value: settings.quality,
-            options: [
-              for (final preset in VideoQualityPreference.values)
-                PreferenceOption(
-                  value: preset,
-                  title: preset.label,
-                  subtitle: preset.description,
-                ),
-            ],
-            onChanged: settings.setQuality,
-          ),
-        ),
-      ],
     ],
+  );
+}
+
+class _QualityPreference extends StatelessWidget {
+  const _QualityPreference({required this.settings});
+  final PlaybackSettingsStore settings;
+  @override
+  Widget build(BuildContext context) => PreferenceCard(
+    title: 'предпочитаемое качество',
+    subtitle: 'для следующих серий · с учётом доступного у источника',
+    icon: AppIcons.highDefinition,
+    child: PreferenceChoices<VideoQualityPreference>(
+      value: settings.quality,
+      options: [
+        for (final preset in VideoQualityPreference.values)
+          PreferenceOption(
+            value: preset,
+            title: preset.label,
+            subtitle: preset.description,
+          ),
+      ],
+      onChanged: settings.setQuality,
+    ),
   );
 }

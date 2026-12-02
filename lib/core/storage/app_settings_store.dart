@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/image_proxy.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_palette.dart';
+import 'app_config_store.dart';
+import 'settings_persistence.dart';
+import 'theme_repository.dart';
 
 enum AnimeViewMode { grid, list }
 
@@ -53,7 +56,14 @@ enum InterfaceDensity {
 
 /// Device preferences, loaded before the first frame and shared by all pages.
 class AppSettingsStore extends ChangeNotifier {
-  AppSettingsStore(this._prefs) {
+  AppSettingsStore(SharedPreferences prefs, {this.config, this.themeRepository})
+    : _prefs = SettingsPersistence(prefs, config) {
+    _load();
+    config?.addListener(_onConfigChanged);
+    themeRepository?.addListener(_onThemesChanged);
+  }
+
+  void _load() {
     _viewMode = AnimeViewMode.values.firstWhere(
       (value) => value.name == _prefs.getString(_viewKey),
       orElse: () => AnimeViewMode.grid,
@@ -79,7 +89,7 @@ class AppSettingsStore extends ChangeNotifier {
     _themeId = _findTheme(savedTheme) == null
         ? AppThemeDefinition.graphite.id
         : savedTheme!;
-    AppColors.activate(selectedTheme.palette);
+    AppColors.activate(themePalette);
     _proxyEnabled = _prefs.getBool(_proxyKey) ?? true;
     final savedProxy = _prefs.getString(_preferredProxyKey);
     _preferredProxy = ImageProxyConfig.proxies
@@ -99,7 +109,11 @@ class AppSettingsStore extends ChangeNotifier {
   static const _proxyKey = 'anishka.images.proxy.enabled.v1';
   static const _preferredProxyKey = 'anishka.images.proxy.preferred.v1';
 
-  final SharedPreferences _prefs;
+  final SettingsPersistence _prefs;
+  final AppConfigStore? config;
+  final ThemeRepository? themeRepository;
+  int _configRevision = 0;
+  ThemePalette? _previewPalette;
   late AnimeViewMode _viewMode;
   late AppTextSize _textSize;
   late AppIconSize _iconSize;
@@ -116,7 +130,7 @@ class AppSettingsStore extends ChangeNotifier {
   AnimeCardSize get animeCardSize => _animeCardSize;
   InterfaceDensity get density => _density;
   String get themeId => _themeId;
-  ThemePalette get themePalette => selectedTheme.palette;
+  ThemePalette get themePalette => _previewPalette ?? selectedTheme.palette;
   AppThemeDefinition get selectedTheme => _findTheme(_themeId)!;
   List<AppThemeDefinition> get themes => [
     ...AppThemeDefinition.builtIns,
@@ -188,11 +202,15 @@ class AppSettingsStore extends ChangeNotifier {
     return false;
   }
 
-  bool removeCustomTheme(String id) {
+  Future<bool> removeCustomTheme(String id) async {
     final index = _customThemes.indexWhere((theme) => theme.id == id);
     if (index < 0) return false;
-    _customThemes.removeAt(index);
-    _persistCustomThemes();
+    if (themeRepository case final repository?) {
+      await repository.remove(id);
+    } else {
+      _customThemes.removeAt(index);
+      await _persistCustomThemes();
+    }
     if (_themeId == id) {
       _themeId = AppThemeDefinition.graphite.id;
       AppColors.activate(AppThemeDefinition.graphite.palette);
@@ -202,40 +220,67 @@ class AppSettingsStore extends ChangeNotifier {
     return true;
   }
 
-  AppThemeDefinition importCssTheme({
+  Future<AppThemeDefinition> importCssTheme({
     required String name,
     required String css,
-  }) {
-    final cleanName = name.trim();
-    if (cleanName.isEmpty || cleanName.length > 48) {
+  }) async {
+    final palette = ThemePalette.parseCss(css);
+    final id = ThemeRepository.themeIdFromCss(css);
+    if (themeRepository case final repository?) {
+      final theme = await repository.save(
+        name: name,
+        palette: palette,
+        id: id,
+        allowCreateId: true,
+      );
+      selectTheme(theme.id);
+      await config?.flush();
+      return theme;
+    }
+    return saveCustomTheme(name: name, palette: palette, id: id);
+  }
+
+  Future<AppThemeDefinition> saveCustomTheme({
+    required String name,
+    required ThemePalette palette,
+    String? id,
+  }) async {
+    final cleanName = validateThemeName(name);
+    if (id != null && !isCustomThemeId(id)) {
       throw const FormatException(
-        'Укажите название темы длиной до 48 символов.',
+        'Встроенную тему можно сохранить как новую копию.',
       );
     }
-    final palette = ThemePalette.parseCss(css);
+    // The same validation applies to files and themes made in the editor.
+    palette = ThemePalette.parseCss(palette.toCss());
+    if (themeRepository case final repository?) {
+      final theme = await repository.save(
+        name: cleanName,
+        palette: palette,
+        id: id,
+      );
+      selectTheme(theme.id);
+      await config?.flush();
+      return theme;
+    }
     final canonicalCss = palette.toCss();
-    final id = 'custom-${_stableHash(canonicalCss)}';
+    id ??= newThemeId();
     final theme = AppThemeDefinition(
       id: id,
       name: cleanName,
       palette: palette,
       css: canonicalCss,
-      description: 'пользовательская тема из CSS',
+      description: 'пользовательская тема',
       builtIn: false,
     );
     _customThemes.removeWhere((item) => item.id == id);
-    if (_customThemes.length >= 12) {
-      throw const FormatException(
-        'Можно сохранить не более 12 пользовательских тем.',
-      );
-    }
     _customThemes.add(theme);
-    _persistCustomThemes();
+    await _persistCustomThemes();
     selectTheme(id);
     return theme;
   }
 
-  void restoreAppearance(Map<String, dynamic> appearance) {
+  Future<void> restoreAppearance(Map<String, dynamic> appearance) async {
     validateAppearanceBackup(appearance);
     setViewMode(
       AnimeViewMode.values.firstWhere(
@@ -268,7 +313,7 @@ class AppSettingsStore extends ChangeNotifier {
         .map(_themeFromJson)
         .toList();
     _customThemes = themes;
-    _persistCustomThemes();
+    await _persistCustomThemes();
     final themeId = appearance['themeId'] as String;
     if (!selectTheme(themeId)) {
       throw const FormatException(
@@ -301,7 +346,7 @@ class AppSettingsStore extends ChangeNotifier {
     _validateEnum(appearance['cardSize'], AnimeCardSize.values);
     _validateEnum(appearance['density'], InterfaceDensity.values);
     final rawThemes = appearance['customThemes'];
-    if (rawThemes is! List || rawThemes.length > 12) {
+    if (rawThemes is! List) {
       throw const FormatException('Список пользовательских тем повреждён.');
     }
     final themeIds = AppThemeDefinition.builtIns
@@ -326,6 +371,15 @@ class AppSettingsStore extends ChangeNotifier {
         'В резервной копии указана неизвестная тема.',
       );
     }
+  }
+
+  static List<AppThemeDefinition> themesFromBackup(
+    Map<String, dynamic> appearance,
+  ) {
+    validateAppearanceBackup(appearance);
+    return (appearance['customThemes'] as List)
+        .map((item) => _themeFromJson((item as Map).cast<String, dynamic>()))
+        .toList();
   }
 
   Map<String, Object?> toAppearanceJson() => {
@@ -359,11 +413,12 @@ class AppSettingsStore extends ChangeNotifier {
   }
 
   List<AppThemeDefinition> _readCustomThemes() {
+    if (themeRepository case final repository?) return repository.themes;
     final json = _prefs.getString(_customThemesKey);
     if (json == null || json.isEmpty) return [];
     try {
       final decoded = jsonDecode(json);
-      if (decoded is! List || decoded.length > 12) return [];
+      if (decoded is! List) return [];
       final themes = <AppThemeDefinition>[];
       for (final item in decoded) {
         if (item is! Map) continue;
@@ -387,21 +442,16 @@ class AppSettingsStore extends ChangeNotifier {
         name.trim().isEmpty ||
         name.length > 48 ||
         css is! String ||
-        id is! String) {
+        !isCustomThemeId(id)) {
       throw const FormatException(
         'Не удалось прочитать пользовательскую тему.',
       );
     }
     final palette = ThemePalette.parseCss(css);
     final canonicalCss = palette.toCss();
-    if (id != 'custom-${_stableHash(canonicalCss)}') {
-      throw const FormatException(
-        'Идентификатор пользовательской темы повреждён.',
-      );
-    }
     return AppThemeDefinition(
-      id: id,
-      name: name,
+      id: id as String,
+      name: validateThemeName(name),
       palette: palette,
       css: canonicalCss,
       description: 'пользовательская тема из CSS',
@@ -415,21 +465,46 @@ class AppSettingsStore extends ChangeNotifier {
     'css': theme.css,
   };
 
-  void _persistCustomThemes() {
-    unawaited(
-      _prefs.setString(
+  Future<void> _persistCustomThemes() async {
+    if (themeRepository case final repository?) {
+      await repository.restore(_customThemes);
+    } else {
+      await _prefs.setString(
         _customThemesKey,
         jsonEncode(_customThemes.map(_themeToJson).toList()),
-      ),
-    );
+      );
+    }
   }
 
-  static String _stableHash(String value) {
-    var hash = 0x811c9dc5;
-    for (final unit in value.codeUnits) {
-      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  void previewTheme(ThemePalette? palette) {
+    _previewPalette = palette;
+    AppColors.activate(themePalette);
+    notifyListeners();
+  }
+
+  void _onConfigChanged() {
+    if (_configRevision == config!.revision) return;
+    _configRevision = config!.revision;
+    _load();
+    notifyListeners();
+  }
+
+  void _onThemesChanged() {
+    final selectedId = _themeId;
+    _customThemes = themeRepository!.themes;
+    if (_findTheme(selectedId) == null) {
+      _themeId = AppThemeDefinition.graphite.id;
+      unawaited(_prefs.setString(_themeKey, _themeId));
     }
-    return hash.toRadixString(16).padLeft(8, '0');
+    AppColors.activate(themePalette);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    config?.removeListener(_onConfigChanged);
+    themeRepository?.removeListener(_onThemesChanged);
+    super.dispose();
   }
 
   static void _validateEnum<T>(Object? raw, List<T> values) {

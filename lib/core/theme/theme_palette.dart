@@ -185,6 +185,17 @@ class ThemePalette {
 
   final Map<String, int> colors;
 
+  /// Draft colors are allowed while editing; saving still validates the CSS.
+  ThemePalette withColors(Map<String, int> changes) {
+    if (changes.keys.any((token) => !tokens.contains(token)) ||
+        changes.values.any((value) => value < 0 || value > 0xffffffff)) {
+      throw const FormatException('Неизвестный цвет палитры.');
+    }
+    return ThemePalette._(Map.unmodifiable({...colors, ...changes}));
+  }
+
+  static String cssColor(int value) => _cssColor(value);
+
   static ThemePalette parseCss(String css) {
     if (css.length > 64 * 1024) {
       throw const FormatException('Файл темы превышает 64 КБ.');

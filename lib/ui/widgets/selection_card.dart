@@ -7,17 +7,17 @@ import 'app_ink_well.dart';
 
 /// A whole card is a single accessible choice, including its description.
 class SelectionCard extends StatelessWidget {
-  static final TextStyle titleStyle = TextStyle(
+  static TextStyle get titleStyle => TextStyle(
     fontFamily: AppFonts.body,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.35,
     color: AppColors.text,
   );
-  static final TextStyle subtitleStyle = TextStyle(
+  static TextStyle get subtitleStyle => TextStyle(
     fontFamily: AppFonts.body,
-    fontSize: 11.5,
-    height: 1.4,
+    fontSize: 12,
+    height: 1.45,
     color: AppColors.textMuted,
   );
 
@@ -48,19 +48,21 @@ class SelectionCard extends StatelessWidget {
       child: Material(
         color: selected
             ? Color.alphaBlend(
-                AppColors.planned.withValues(alpha: 0.1),
+                AppColors.planned.withValues(alpha: 0.08),
                 AppColors.surface,
               )
-            : AppColors.surface,
+            : AppColors.backgroundLift,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(13),
           side: BorderSide(
-            color: selected ? AppColors.planned : AppColors.border,
+            color: selected
+                ? AppColors.planned.withValues(alpha: .5)
+                : AppColors.border,
           ),
         ),
         clipBehavior: Clip.antiAlias,
         child: AppInkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(13),
           onTap: enabled ? onTap : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 60),

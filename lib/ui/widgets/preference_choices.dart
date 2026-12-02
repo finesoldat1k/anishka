@@ -36,56 +36,44 @@ class PreferenceChoices<T> extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final columns = constraints.maxWidth >= 540 * textScale ? 2 : 1;
-      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-
-      double measure(String text, TextStyle style, double available) {
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(maxWidth: available.clamp(1, double.infinity));
-        final height = painter.height;
-        painter.dispose();
-        return height;
-      }
-
-      var height = 60.0;
-      for (final option in options) {
-        // Include the selection card's border as well as its padding and
-        // indicator; two pixels can move a whole word onto another line.
-        final available = width - 67 - (option.icon == null ? 0 : 34);
-        final required =
-            32 +
-            measure(option.title, SelectionCard.titleStyle, available) +
-            (option.subtitle == null
-                ? 0
-                : 4 +
-                      measure(
-                        option.subtitle!,
-                        SelectionCard.subtitleStyle,
-                        available,
-                      ));
-        if (required > height) height = required;
-      }
-
-      return Wrap(
-        spacing: 10,
-        runSpacing: 10,
+      final simple = options.every((option) => option.subtitle == null);
+      final columns = simple
+          ? (constraints.maxWidth / (138 * textScale)).floor().clamp(
+              1,
+              options.length.clamp(1, 5),
+            )
+          : constraints.maxWidth >= 540 * textScale
+          ? 2
+          : 1;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final option in options)
-            SizedBox(
-              width: width,
-              height: height.ceilToDouble() + 2,
-              child: SelectionCard(
-                key: option.key,
-                title: option.title,
-                subtitle: option.subtitle,
-                icon: option.icon,
-                selected: value == option.value,
-                onTap: () => onChanged(option.value),
+          for (var start = 0; start < options.length; start += columns) ...[
+            if (start > 0) const SizedBox(height: 10),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var slot = 0; slot < columns; slot++) ...[
+                    if (slot > 0) const SizedBox(width: 10),
+                    if (start + slot < options.length)
+                      Expanded(
+                        child: SelectionCard(
+                          key: options[start + slot].key,
+                          title: options[start + slot].title,
+                          subtitle: options[start + slot].subtitle,
+                          icon: options[start + slot].icon,
+                          selected: value == options[start + slot].value,
+                          onTap: () => onChanged(options[start + slot].value),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                  ],
+                ],
               ),
             ),
+          ],
         ],
       );
     },

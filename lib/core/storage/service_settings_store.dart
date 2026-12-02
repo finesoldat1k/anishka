@@ -2,13 +2,33 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_config_store.dart';
+import 'settings_persistence.dart';
+
 /// Persists which metadata/source providers are enabled.
 ///
 /// Notifies listeners when toggles change so the UI can react.
 class ServiceSettingsStore extends ChangeNotifier {
-  ServiceSettingsStore(this._prefs);
+  ServiceSettingsStore(SharedPreferences prefs, {this.config})
+    : _prefs = SettingsPersistence(prefs, config) {
+    config?.addListener(_onConfigChanged);
+  }
 
-  final SharedPreferences _prefs;
+  final SettingsPersistence _prefs;
+  final AppConfigStore? config;
+  int _configRevision = 0;
+
+  void _onConfigChanged() {
+    if (_configRevision == config!.revision) return;
+    _configRevision = config!.revision;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    config?.removeListener(_onConfigChanged);
+    super.dispose();
+  }
 
   static const _metadataKey = 'enabled_metadata_providers';
   static const _sourcesKey = 'enabled_source_providers';
@@ -51,7 +71,9 @@ class ServiceSettingsStore extends ChangeNotifier {
     if (list == null) return Set.of(defaultSources);
 
     final current = list.toSet();
-    final version = _prefs.getInt(_sourcesVersionKey) ?? 1;
+    final version = config == null
+        ? _prefs.getInt(_sourcesVersionKey) ?? 1
+        : _sourcesVersion;
     if (version >= _sourcesVersion) return current;
 
     current.removeAll(_removedSources);
@@ -75,7 +97,9 @@ class ServiceSettingsStore extends ChangeNotifier {
   /// Set enabled source provider IDs.
   Future<void> setEnabledSources(Set<String> ids) async {
     await _prefs.setStringList(_sourcesKey, ids.toList());
-    await _prefs.setInt(_sourcesVersionKey, _sourcesVersion);
+    if (config == null) {
+      await _prefs.setInt(_sourcesVersionKey, _sourcesVersion);
+    }
     notifyListeners();
   }
 
@@ -138,7 +162,7 @@ class ServiceSettingsStore extends ChangeNotifier {
   Future<void> reset() async {
     await _prefs.remove(_metadataKey);
     await _prefs.remove(_sourcesKey);
-    await _prefs.remove(_sourcesVersionKey);
+    if (config == null) await _prefs.remove(_sourcesVersionKey);
     await _prefs.remove(_metadataOrderKey);
     await _prefs.remove(_sourceOrderKey);
     notifyListeners();

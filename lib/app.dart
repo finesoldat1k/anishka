@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -37,6 +40,7 @@ class AnishkaApp extends StatefulWidget {
 }
 
 class _AnishkaAppState extends State<AnishkaApp> {
+  late final AppLifecycleListener _lifecycle;
   late final ModalRouteStack _modals = ModalRouteStack();
   late final GoRouter _router = createAppRouter(observers: [_modals]);
   late final PageNavigation _navigation = PageNavigation(
@@ -45,7 +49,29 @@ class _AnishkaAppState extends State<AnishkaApp> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => unawaited(_flushSettings()),
+      onPause: () => unawaited(_flushSettings()),
+      onExitRequested: () async {
+        await _flushSettings();
+        return AppExitResponse.exit;
+      },
+    );
+  }
+
+  Future<void> _flushSettings() async {
+    try {
+      await widget.settings.config?.flush();
+    } catch (_) {
+      // The config store retains the error for the settings screen.
+    }
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
     _navigation.dispose();
     _router.dispose();
     super.dispose();
