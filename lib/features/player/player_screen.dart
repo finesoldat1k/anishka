@@ -133,6 +133,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Duration? _pendingSeekTarget;
   Duration? _seekGestureStart;
   double _seekGestureSeconds = 0;
+  int _lastSavedPositionSecond = -1;
 
   bool get _isMobile =>
       !kIsWeb &&
@@ -341,7 +342,20 @@ class _PlayerScreenState extends State<PlayerScreen>
           _quality = quality.isEmpty ? 'auto' : quality;
           _loadingRelease = false;
         });
-        await _startPlayback(episode, voice, quality: quality, retry: refresh);
+        final saved = _library.progressFor(widget.releaseId);
+        final resumePosition =
+            saved != null &&
+                saved.episode == episode.ordinal &&
+                saved.voice == voice.id
+            ? Duration(milliseconds: (saved.positionSeconds * 1000).round())
+            : Duration.zero;
+        await _startPlayback(
+          episode,
+          voice,
+          quality: quality,
+          position: resumePosition,
+          retry: refresh,
+        );
         return;
       }
 
@@ -392,7 +406,20 @@ class _PlayerScreenState extends State<PlayerScreen>
         _loadingRelease = false;
       });
 
-      await _startPlayback(episode, voice, quality: quality, retry: refresh);
+      final saved = _library.progressFor(widget.releaseId);
+      final resumePosition =
+          saved != null &&
+              saved.episode == episode.ordinal &&
+              saved.voice == voice.id
+          ? Duration(milliseconds: (saved.positionSeconds * 1000).round())
+          : Duration.zero;
+      await _startPlayback(
+        episode,
+        voice,
+        quality: quality,
+        position: resumePosition,
+        retry: refresh,
+      );
     } catch (error) {
       if (!_isCurrentPlayback(token)) return;
       _recoverPlayback(error);
@@ -465,6 +492,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         final previous = _checkpoint.position;
         if (!_checkpoint.update(value)) return;
         if (_dragPosition.value == null) _position.value = value;
+        if ((value.inSeconds - _lastSavedPositionSecond).abs() >= 5) {
+          _saveCurrentProgress(position: value);
+          _lastSavedPositionSecond = value.inSeconds;
+        }
         if (value > previous && _shouldPlay) {
           final wasRecovering = _recovery.recovering;
           _recovery.progressed();
@@ -584,6 +615,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     Duration position = Duration.zero,
     bool retry = false,
   }) async {
+    final previousEpisode = _episode;
+    if (previousEpisode != null && previousEpisode.id != episode.id) {
+      _saveCurrentProgress(position: _checkpoint.position);
+    }
     final token = ++_playbackToken;
     _seekCommitTimer?.cancel();
     _pendingSeekBase = null;
@@ -600,6 +635,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         ? _totalDuration
         : Duration.zero;
     _checkpoint.restore(position);
+    _lastSavedPositionSecond = position.inSeconds;
     _position.value = _checkpoint.position;
     _buffer.value = Duration.zero;
     _dragPosition.value = null;
@@ -751,7 +787,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         releaseId: widget.releaseId,
         episode: episode.ordinal,
         voice: voice.id,
+        positionSeconds: resumePosition.inMilliseconds / 1000,
       );
+      _lastSavedPositionSecond = resumePosition.inSeconds;
       _revealControls();
       _focusNode.requestFocus();
     } catch (error) {
@@ -1040,6 +1078,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (player == null || !_acceptPlayerEvents) return;
     try {
       await player.seek(resolved);
+      if (!_isEmbedPlayback) {
+        _lastSavedPositionSecond = resolved.inSeconds;
+        _saveCurrentProgress(position: resolved);
+      }
       _recovery.watchForProgress(expected: _shouldPlay);
     } catch (error) {
       _recoverPlayback(error);
@@ -1397,17 +1439,23 @@ class _PlayerScreenState extends State<PlayerScreen>
     _playbackToken++;
     _acceptPlayerEvents = false;
     _recovery.reset();
-    final episode = _episode;
-    if (episode != null) {
-      _library.saveProgress(
-        releaseId: widget.releaseId,
-        episode: episode.ordinal,
-        voice: _voice?.id ?? defaultVoiceoverId,
-      );
-    }
+    _saveCurrentProgress(
+      position: _isEmbedPlayback ? null : _checkpoint.position,
+    );
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
     _seekCommitTimer?.cancel();
+  }
+
+  void _saveCurrentProgress({Duration? position}) {
+    final episode = _episode;
+    if (episode == null) return;
+    _library.saveProgress(
+      releaseId: widget.releaseId,
+      episode: episode.ordinal,
+      voice: _voice?.id ?? defaultVoiceoverId,
+      positionSeconds: position == null ? null : position.inMilliseconds / 1000,
+    );
   }
 
   void _goBack() {
@@ -1565,6 +1613,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final release = _release;
     final episode = _episode;
     final controller = _controller;
@@ -1815,7 +1864,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.display,
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
@@ -1828,7 +1877,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
                             episodeLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 11,
                               color: AppColors.textMuted,
@@ -1844,7 +1893,7 @@ class _EmbedPlayerScaffold extends StatelessWidget {
                           playerLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: AppColors.textMuted,
                           ),
@@ -1961,7 +2010,7 @@ class _TopBar extends StatelessWidget {
                             episodeLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 11,
                               color: AppColors.textSoft,
@@ -2289,7 +2338,7 @@ class _SeekRow extends StatelessWidget {
                     final currentLabel = Text(
                       formatDuration(shown),
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppFonts.body,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,
@@ -2329,7 +2378,7 @@ class _SeekRow extends StatelessWidget {
                     );
                     final totalLabel = Text(
                       totalMs <= 0 ? '—:—' : formatDuration(total),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppFonts.body,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,
@@ -2506,7 +2555,7 @@ class _SeekFeedbackCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 'к ${formatDuration(data.target)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppFonts.body,
                   fontSize: 11,
                   color: AppColors.textSoft,
@@ -2606,7 +2655,7 @@ class _BufferingBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(
@@ -2619,7 +2668,7 @@ class _BufferingBadge extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.body,
                 fontSize: 12,
                 color: AppColors.textSoft,

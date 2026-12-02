@@ -89,7 +89,7 @@ class RelatedReleases extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 5),
-                          const AppIcon(
+                          AppIcon(
                             AppIcons.arrowRight,
                             size: 13,
                             color: AppColors.textMuted,
@@ -112,7 +112,7 @@ class RelatedReleases extends StatelessWidget {
               : 'в каталоге shikimori нет связанных релизов для этого тайтла.',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.body,
             fontSize: 11,
             color: AppColors.textMuted,
@@ -130,7 +130,7 @@ class RelatedReleases extends StatelessWidget {
         else if (!hasItems)
           Text(
             'в каталоге shikimori нет связанных релизов для этого тайтла.',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 12.5,
               height: 1.5,

@@ -1,58 +1,66 @@
 import 'package:flutter/painting.dart';
 
-/// palette anishka: warm graphite dark theme with quiet grey controls.
-///
-/// Accent colours are reserved for *actions*: a button stays grey until it
-/// does something meaningful (favourite, bookmark, play, destructive, ...).
-/// This keeps the interface calm and makes every colour readable.
+import 'theme_palette.dart';
+
+/// App-wide CSS theme tokens. Applying a palette updates every page, widget,
+/// skeleton, dialog and player control that uses these shared colors.
 abstract final class AppColors {
-  // Warm graphite palette - slightly warmer than pure black
-  static const background = Color(0xFF0B0A09);
-  static const backgroundLift = Color(0xFF12100D);
-  static const surface = Color(0xFF171410);
-  static const surfaceHigh = Color(0xFF1F1B16);
-  static const surfaceSoft = Color(0xFF2B2620);
+  static ThemePalette _palette = ThemePalette.defaultPalette;
+
+  static ThemePalette get palette => _palette;
+
+  static void activate(ThemePalette palette) => _palette = palette;
+
+  static Color _color(String name) => Color(_palette[name]);
+
+  static Color get background => _color('background');
+  static Color get backgroundLift => _color('background-lift');
+  static Color get surface => _color('surface');
+  static Color get surfaceHigh => _color('surface-high');
+  static Color get surfaceSoft => _color('surface-soft');
 
   /// Neutral emphasis (selected tab, focused control, secondary action).
-  static const accent = Color(0xFFE4E4E7);
-  static const accentBright = Color(0xFFFFFFFF);
-  static const accentDeep = Color(0xFFA1A1AA);
-  static const accentGlow = Color(0x26FFFFFF);
+  static Color get accent => _color('accent');
+  static Color get accentBright => _color('accent-bright');
+  static Color get accentDeep => _color('accent-deep');
+  static Color get accentGlow => _color('accent-glow');
 
-  static const text = Color(0xFFF4F4F5);
-  static const textSoft = Color(0xFFC4C4C8);
-  static const textMuted = Color(0xFF8A8A91);
-  static const textFaint = Color(0xFF5F5F66);
+  static Color get text => _color('text');
+  static Color get textSoft => _color('text-soft');
+  static Color get textMuted => _color('text-muted');
+  static Color get textFaint => _color('text-faint');
+  static Color get border => _color('border');
+  static Color get borderStrong => _color('border-strong');
 
-  static const border = Color(0x14FFFFFF);
-  static const borderStrong = Color(0x24FFFFFF);
+  static Color get favorite => _color('favorite');
+  static Color get planned => _color('planned');
+  static Color get watching => _color('watching');
+  static Color get completed => _color('completed');
+  static Color get trailer => _color('trailer');
+  static Color get danger => _color('danger');
+  static Color get success => _color('success');
+  static Color get gold => _color('gold');
+  static Color get info => _color('info');
 
-  // Semantic action colours.
-  static const favorite = Color(0xFFF5C84C); // amber — favourite
-  static const planned = Color(0xFFA855F7); // purple — plans / bookmarks
-  static const watching = Color(0xFF6EE7A8); // green — watching
-  static const completed = Color(0xFF60A5FA); // blue — completed
-  static const trailer = Color(0xFFF87171); // red — trailer / destructive
-  static const danger = Color(0xFFF87171);
-  static const success = watching;
-  static const gold = favorite;
-  static const info = planned;
-
-  static const accentGradient = LinearGradient(
-    colors: [Color(0xFF2E2A32), Color(0xFF1E1C22)],
+  static LinearGradient get accentGradient => LinearGradient(
+    colors: [surfaceSoft, surfaceHigh],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  static const posterGradient = LinearGradient(
-    colors: [Color(0x000B0A09), Color(0xCC0B0A09), Color(0xFF0B0A09)],
+  static LinearGradient get posterGradient => LinearGradient(
+    colors: [
+      background.withValues(alpha: 0),
+      background.withValues(alpha: 0.8),
+      background,
+    ],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    stops: [0.35, 0.82, 1],
+    stops: const [0.35, 0.82, 1],
   );
 
-  static const cardGradient = LinearGradient(
-    colors: [Color(0xEE131317), Color(0xF516161B)],
+  static LinearGradient get cardGradient => LinearGradient(
+    colors: [surfaceHigh, surface],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

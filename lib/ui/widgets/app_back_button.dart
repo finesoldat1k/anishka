@@ -66,7 +66,7 @@ class AppBackButton extends StatelessWidget {
       backgroundColor: AppColors.backgroundLift.withValues(alpha: 0.94),
       foregroundColor: AppColors.text,
       focusColor: AppColors.accentBright.withValues(alpha: 0.24),
-      side: const BorderSide(color: AppColors.borderStrong),
+      side: BorderSide(color: AppColors.borderStrong),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     icon: const AppIcon(AppIcons.arrowLeft, size: 22),

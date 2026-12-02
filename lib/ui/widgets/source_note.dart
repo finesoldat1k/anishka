@@ -15,7 +15,7 @@ class SourceNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: padding,
-      child: const Text(
+      child: Text(
         'все права на аниме принадлежат правообладателям.',
         textAlign: TextAlign.center,
         style: TextStyle(

@@ -195,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               const SizedBox(height: 10),
                               Row(
                                 children: [
-                                  const Text(
+                                  Text(
                                     'вид',
                                     style: TextStyle(
                                       fontFamily: AppFonts.body,

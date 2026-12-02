@@ -93,6 +93,7 @@ class _RelatedScreenState extends State<RelatedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
     final hasItems = _items.isNotEmpty;
@@ -381,7 +382,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
                         Row(
                           children: [
                             if (score != null && score > 0) ...[
-                              const AppIcon(
+                              AppIcon(
                                 AppIcons.star,
                                 size: 13,
                                 color: AppColors.gold,
@@ -389,7 +390,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
                               const SizedBox(width: 3),
                               Text(
                                 formatScore(score),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppFonts.body,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -408,7 +409,7 @@ class _RelatedListTileState extends State<_RelatedListTile>
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppFonts.body,
                                   fontSize: 11,
                                   color: AppColors.textMuted,

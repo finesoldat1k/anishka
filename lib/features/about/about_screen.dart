@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -7,11 +11,14 @@ import '../../core/api/service_info.dart';
 import '../../core/cache/cache_service.dart';
 import '../../core/config/image_proxy.dart';
 import '../../core/services/app_services.dart';
+import '../../core/storage/app_backup_service.dart';
 import '../../core/storage/app_settings_store.dart';
+import '../../core/storage/library_store.dart';
 import '../../core/storage/playback_settings_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/theme_palette.dart';
 import '../../core/utils/errors.dart';
 import '../../ui/icons/app_icons.dart';
 import '../../ui/widgets/app_back_button.dart';
@@ -38,6 +45,8 @@ class _AboutScreenState extends State<AboutScreen>
   bool _clearing = false;
   ServicesHealth? _health;
   bool _checkingHealth = false;
+  bool _transferringData = false;
+  bool _transferringTheme = false;
 
   @override
   void initState() {
@@ -99,6 +108,169 @@ class _AboutScreenState extends State<AboutScreen>
     );
   }
 
+  AppBackupService _backupService() => AppBackupService(
+    library: context.read<LibraryStore>(),
+    appearance: context.read<AppSettingsStore>(),
+    playback: context.read<PlaybackSettingsStore>(),
+    services: context.read<AppServices>(),
+  );
+
+  String _fileError(Object error) => switch (error) {
+    FormatException(:final message) => message,
+    UnsupportedError() => 'выбор файлов недоступен на этой платформе',
+    _ => userMessage(error),
+  };
+
+  Future<void> _exportBackup() async {
+    if (_transferringData) return;
+    setState(() => _transferringData = true);
+    try {
+      final bytes = Uint8List.fromList(
+        utf8.encode(_backupService().exportJson()),
+      );
+      if (bytes.length > maxBackupBytes) {
+        throw const FormatException(
+          'Библиотека слишком велика для одного файла резервной копии.',
+        );
+      }
+      final output = await FilePicker.saveFile(
+        dialogTitle: 'сохранить резервную копию',
+        fileName: 'anishka-backup.json',
+        bytes: bytes,
+        mimeType: 'application/json',
+      );
+      if (!mounted || output == null) return;
+      _showSnack('резервная копия сохранена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringData = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_transferringData) return;
+    setState(() => _transferringData = true);
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'выбрать резервную копию',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (file == null) return;
+      final length = await file.length();
+      if (length != null && length > maxBackupBytes) {
+        throw const FormatException('Файл резервной копии превышает 8 МБ.');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > maxBackupBytes) {
+        throw const FormatException('Файл резервной копии превышает 8 МБ.');
+      }
+      final preview = BackupPreview.parse(utf8.decode(bytes));
+      if (!mounted) return;
+      final mode = await showDialog<_BackupImportMode>(
+        context: context,
+        builder: (context) => _BackupPreviewDialog(preview: preview),
+      );
+      if (!mounted || mode == null) return;
+      if (mode == _BackupImportMode.replace) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('заменить библиотеку?'),
+            content: const Text(
+              'Текущие списки и прогресс просмотра будут заменены данными файла. '
+              'Настройки приложения также будут восстановлены из копии.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('заменить библиотеку'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+      }
+      await _backupService().importJson(
+        preview,
+        replaceLibrary: mode == _BackupImportMode.replace,
+      );
+      if (mounted) _showSnack('резервная копия восстановлена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringData = false);
+    }
+  }
+
+  Future<void> _importTheme() async {
+    if (_transferringTheme) return;
+    setState(() => _transferringTheme = true);
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'выбрать CSS-тему',
+        type: FileType.custom,
+        allowedExtensions: const ['css'],
+      );
+      if (file == null) return;
+      final length = await file.length();
+      if (length != null && length > 64 * 1024) {
+        throw const FormatException('Файл темы превышает 64 КБ.');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 64 * 1024) {
+        throw const FormatException('Файл темы превышает 64 КБ.');
+      }
+      final css = utf8.decode(bytes);
+      final palette = ThemePalette.parseCss(css);
+      if (!mounted) return;
+      final suggestedName = file.name.replaceFirst(
+        RegExp(r'\.css$', caseSensitive: false),
+        '',
+      );
+      final name = await showDialog<String>(
+        context: context,
+        builder: (context) => _ThemeImportPreviewDialog(
+          initialName: suggestedName,
+          palette: palette,
+        ),
+      );
+      if (!mounted || name == null) return;
+      context.read<AppSettingsStore>().importCssTheme(name: name, css: css);
+      _showSnack('тема «$name» применена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringTheme = false);
+    }
+  }
+
+  Future<void> _exportTheme() async {
+    if (_transferringTheme) return;
+    setState(() => _transferringTheme = true);
+    try {
+      final theme = context.read<AppSettingsStore>().selectedTheme;
+      final css = theme.palette.toCss(name: theme.name);
+      final output = await FilePicker.saveFile(
+        dialogTitle: 'экспортировать CSS-тему',
+        fileName: '${theme.id}.css',
+        bytes: Uint8List.fromList(utf8.encode(css)),
+        mimeType: 'text/css',
+      );
+      if (!mounted || output == null) return;
+      _showSnack('CSS-тема сохранена');
+    } catch (error) {
+      if (mounted) _showSnack(_fileError(error));
+    } finally {
+      if (mounted) setState(() => _transferringTheme = false);
+    }
+  }
+
   void _back() {
     if (context.canPop()) {
       context.pop();
@@ -136,7 +308,7 @@ class _AboutScreenState extends State<AboutScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(left: 60),
                         child: Text(
                           'настройки',
@@ -197,7 +369,12 @@ class _AboutScreenState extends State<AboutScreen>
                       AnimatedBuilder(
                         animation: _tabController,
                         builder: (context, _) => [
-                          _AppearanceTab(settings: settings),
+                          _AppearanceTab(
+                            settings: settings,
+                            transferringTheme: _transferringTheme,
+                            onImportTheme: _importTheme,
+                            onExportTheme: _exportTheme,
+                          ),
                           _VideoTab(
                             settings: context.watch<PlaybackSettingsStore>(),
                           ),
@@ -212,14 +389,17 @@ class _AboutScreenState extends State<AboutScreen>
                             stats: _stats,
                             loading: _loadingStats,
                             clearing: _clearing,
+                            transferring: _transferringData,
                             onClearCache: _clearCache,
+                            onExportBackup: _exportBackup,
+                            onImportBackup: _importBackup,
                             apiCacheCount: services.persistentCacheCount,
                           ),
                           const _AboutTab(),
                         ][_tabController.index],
                       ),
                       const SizedBox(height: 20),
-                      const Text(
+                      Text(
                         'анишка · версия 1.0.0',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -241,13 +421,82 @@ class _AboutScreenState extends State<AboutScreen>
 }
 
 class _AppearanceTab extends StatelessWidget {
-  const _AppearanceTab({required this.settings});
+  const _AppearanceTab({
+    required this.settings,
+    required this.transferringTheme,
+    required this.onImportTheme,
+    required this.onExportTheme,
+  });
+
   final AppSettingsStore settings;
+  final bool transferringTheme;
+  final VoidCallback onImportTheme;
+  final VoidCallback onExportTheme;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      PreferenceCard(
+        title: 'цветовая тема',
+        subtitle: 'встроенные темы и оформление из CSS-файла',
+        icon: AppIcons.images,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final theme in settings.themes)
+                  _ThemeChoice(
+                    theme: theme,
+                    selected: theme.id == settings.themeId,
+                    onTap: () => settings.selectTheme(theme.id),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: transferringTheme ? null : onImportTheme,
+                  icon: transferringTheme
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const AppIcon(AppIcons.arrowClockwise, size: 16),
+                  label: const Text('импортировать CSS'),
+                ),
+                TextButton.icon(
+                  onPressed: transferringTheme ? null : onExportTheme,
+                  icon: const AppIcon(AppIcons.arrowSquareOut, size: 16),
+                  label: const Text('экспортировать выбранную'),
+                ),
+                TextButton.icon(
+                  onPressed: settings.themeId == AppThemeDefinition.graphite.id
+                      ? null
+                      : () => settings.selectTheme(
+                          AppThemeDefinition.graphite.id,
+                        ),
+                  icon: const AppIcon(AppIcons.arrowCounterClockwise, size: 16),
+                  label: const Text('сбросить тему'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'пользовательских тем: ${settings.themes.where((theme) => !theme.builtIn).length} из 12',
+              style: preferenceHintStyle,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       PreferenceCard(
         title: 'вид каталога',
         subtitle: 'единый вид для каталога, библиотеки и поиска',
@@ -326,7 +575,7 @@ class _AppearanceTab extends StatelessWidget {
         spacing: 8,
         runSpacing: 4,
         children: [
-          const Text(
+          Text(
             'настройки сохраняются автоматически',
             style: preferenceHintStyle,
           ),
@@ -368,6 +617,84 @@ class _AppearanceScaleChoices<T> extends StatelessWidget {
           onPressed: () => onChanged(option),
         ),
     ],
+  );
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({
+    required this.theme,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppThemeDefinition theme;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: 'тема ${theme.name}${selected ? ', выбрана' : ''}',
+    child: Material(
+      color: selected
+          ? AppColors.planned.withValues(alpha: 0.1)
+          : AppColors.backgroundLift,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected ? AppColors.planned : AppColors.border,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 132),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  theme.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? AppColors.text : AppColors.textSoft,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (final token in const [
+                      'background',
+                      'surface-high',
+                      'planned',
+                      'text',
+                      'watching',
+                    ]) ...[
+                      Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: Color(theme.palette[token]),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.borderStrong),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -672,7 +999,7 @@ class _PriorityListState extends State<_PriorityList> {
   @override
   Widget build(BuildContext context) {
     if (_providers.isEmpty) {
-      return const Text(
+      return Text(
         'включите хотя бы один источник выше',
         style: preferenceHintStyle,
       );
@@ -710,7 +1037,7 @@ class _PriorityListState extends State<_PriorityList> {
                   ),
                   child: Text(
                     '${index + 1}'.padLeft(2, '0'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.display,
                       fontSize: 11,
                       color: AppColors.planned,
@@ -721,12 +1048,12 @@ class _PriorityListState extends State<_PriorityList> {
                 Expanded(
                   child: Text(
                     _providers[index].displayName.toLowerCase(),
-                    style: const TextStyle(fontSize: 13, color: AppColors.text),
+                    style: TextStyle(fontSize: 13, color: AppColors.text),
                   ),
                 ),
                 ReorderableDragStartListener(
                   index: index,
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 48,
                     height: 48,
                     child: AppIcon(
@@ -750,7 +1077,10 @@ class _DataTab extends StatelessWidget {
     required this.stats,
     required this.loading,
     required this.clearing,
+    required this.transferring,
     required this.onClearCache,
+    required this.onExportBackup,
+    required this.onImportBackup,
     required this.apiCacheCount,
   });
 
@@ -758,7 +1088,10 @@ class _DataTab extends StatelessWidget {
   final CacheStats stats;
   final bool loading;
   final bool clearing;
+  final bool transferring;
   final VoidCallback onClearCache;
+  final VoidCallback onExportBackup;
+  final VoidCallback onImportBackup;
   final int apiCacheCount;
 
   @override
@@ -803,11 +1136,50 @@ class _DataTab extends StatelessWidget {
                 ],
                 onChanged: settings.setPreferredProxy,
               )
-            : const Text(
+            : Text(
                 'прокси выключен. изображения загружаются напрямую; '
                 'некоторые источники могут быть недоступны.',
                 style: preferenceHintStyle,
               ),
+      ),
+      const SizedBox(height: 12),
+      PreferenceCard(
+        title: 'перенос данных',
+        subtitle: 'библиотека, прогресс просмотра и настройки в одном файле',
+        icon: AppIcons.arrowSquareOut,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'JSON-копия включает списки «смотрю», «просмотрено», '
+              '«в планах», «избранное», текущую серию и позицию просмотра.',
+              style: preferenceHintStyle,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: transferring ? null : onExportBackup,
+                  icon: transferring
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const AppIcon(AppIcons.arrowSquareOut, size: 16),
+                  label: const Text('экспортировать JSON'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: transferring ? null : onImportBackup,
+                  icon: const AppIcon(AppIcons.arrowClockwise, size: 16),
+                  label: const Text('импортировать JSON'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
       const SizedBox(height: 12),
       PreferenceCard(
@@ -844,7 +1216,7 @@ class _DataTab extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'библиотека, прогресс просмотра и настройки сохранятся.',
               style: preferenceHintStyle,
             ),
@@ -855,7 +1227,234 @@ class _DataTab extends StatelessWidget {
   );
 }
 
-const _bodyStyle = TextStyle(
+enum _BackupImportMode { merge, replace }
+
+class _BackupPreviewDialog extends StatelessWidget {
+  const _BackupPreviewDialog({required this.preview});
+
+  final BackupPreview preview;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('проверка резервной копии'),
+    content: SizedBox(
+      width: 420,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'создана ${MaterialLocalizations.of(context).formatMediumDate(preview.exportedAt.toLocal())}',
+              style: preferenceHintStyle,
+            ),
+            const SizedBox(height: 16),
+            for (final item in [
+              ('смотрю', preview.watchingCount),
+              ('просмотрено', preview.completedCount),
+              ('в планах', preview.plannedCount),
+              ('избранное', preview.favoriteCount),
+              ('записи прогресса', preview.progressCount),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(item.$1)),
+                    Text(
+                      '${item.$2}',
+                      style: preferenceValueStyle.copyWith(fontSize: 15),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              'Настройки внешнего вида, плеера, источников и изображений '
+              'будут восстановлены из файла. Выберите, как поступить '
+              'с текущей библиотекой.',
+              style: preferenceHintStyle,
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('отмена'),
+      ),
+      OutlinedButton(
+        onPressed: () => Navigator.pop(context, _BackupImportMode.merge),
+        child: const Text('объединить'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _BackupImportMode.replace),
+        child: const Text('заменить'),
+      ),
+    ],
+  );
+}
+
+class _ThemeImportPreviewDialog extends StatefulWidget {
+  const _ThemeImportPreviewDialog({
+    required this.initialName,
+    required this.palette,
+  });
+
+  final String initialName;
+  final ThemePalette palette;
+
+  @override
+  State<_ThemeImportPreviewDialog> createState() =>
+      _ThemeImportPreviewDialogState();
+}
+
+class _ThemeImportPreviewDialogState extends State<_ThemeImportPreviewDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.initialName,
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    if (name.isEmpty || name.length > 48) {
+      setState(() => _error = 'введите название длиной до 48 символов');
+      return;
+    }
+    Navigator.pop(context, name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final background = Color(palette['background']);
+    final surface = Color(palette['surface']);
+    final accent = Color(palette['planned']);
+    final text = Color(palette['text']);
+    final muted = Color(palette['text-muted']);
+
+    return AlertDialog(
+      title: const Text('предпросмотр темы'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: muted.withValues(alpha: 0.35)),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'пример оформления',
+                        style: TextStyle(
+                          color: text,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'текст, фон и акцент темы',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: accent),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            child: Text(
+                              'выбранный элемент',
+                              style: TextStyle(color: text, fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final token in ThemePalette.tokens)
+                    Tooltip(
+                      message:
+                          '--$token · ${Color(palette[token]).toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: Color(palette[token]),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.borderStrong),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _name,
+                autofocus: true,
+                maxLength: 48,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  labelText: 'название темы',
+                  errorText: _error,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('отмена'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: const Text('сохранить и применить'),
+        ),
+      ],
+    );
+  }
+}
+
+final TextStyle _bodyStyle = TextStyle(
   fontFamily: AppFonts.body,
   fontSize: 13,
   height: 1.6,
@@ -883,7 +1482,7 @@ class _AboutTab extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: AppColors.planned.withValues(alpha: 0.25)),
         ),
-        child: const Row(
+        child: Row(
           children: [
             BrandMark(size: 48, showName: false),
             SizedBox(width: 16),
@@ -909,7 +1508,7 @@ class _AboutTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      const PreferenceCard(
+      PreferenceCard(
         title: 'что это',
         icon: AppIcons.sparkle,
         child: Text(
@@ -920,7 +1519,7 @@ class _AboutTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      const PreferenceCard(
+      PreferenceCard(
         title: 'источники данных',
         subtitle: 'каталог, метаданные и видео',
         icon: AppIcons.broadcast,
@@ -980,7 +1579,7 @@ class _AboutTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      const PreferenceCard(
+      PreferenceCard(
         title: 'библиотека и приватность',
         icon: AppIcons.lock,
         child: Text(
@@ -990,7 +1589,7 @@ class _AboutTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      const PreferenceCard(
+      PreferenceCard(
         title: 'дисклеймер',
         icon: AppIcons.gavel,
         child: Text(
@@ -1001,7 +1600,7 @@ class _AboutTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      const PreferenceCard(
+      PreferenceCard(
         title: 'разработка',
         icon: AppIcons.buildings,
         child: Column(
@@ -1049,7 +1648,7 @@ class _SourceRow extends StatelessWidget {
       color: AppColors.backgroundLift,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: AppInkWell(
@@ -1064,7 +1663,7 @@ class _SourceRow extends StatelessWidget {
                   children: [
                     Text(
                       name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppColors.text,
@@ -1076,7 +1675,7 @@ class _SourceRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const AppIcon(
+              AppIcon(
                 AppIcons.arrowSquareOut,
                 size: 16,
                 color: AppColors.textMuted,

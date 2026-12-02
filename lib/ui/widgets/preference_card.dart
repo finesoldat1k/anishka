@@ -5,14 +5,14 @@ import '../../core/theme/app_theme.dart';
 
 import '../icons/app_icons.dart';
 
-const preferenceHintStyle = TextStyle(
+final TextStyle preferenceHintStyle = TextStyle(
   fontFamily: AppFonts.body,
   fontSize: 11.5,
   height: 1.45,
   color: AppColors.textMuted,
 );
 
-const preferenceValueStyle = TextStyle(
+final TextStyle preferenceValueStyle = TextStyle(
   fontFamily: AppFonts.display,
   fontSize: 28,
   height: 1.2,
@@ -60,7 +60,7 @@ class PreferenceCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.body,
                       fontSize: 13,
                       height: 1.35,

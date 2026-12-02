@@ -7,14 +7,14 @@ import 'app_ink_well.dart';
 
 /// A whole card is a single accessible choice, including its description.
 class SelectionCard extends StatelessWidget {
-  static const titleStyle = TextStyle(
+  static final TextStyle titleStyle = TextStyle(
     fontFamily: AppFonts.body,
     fontSize: 13,
     fontWeight: FontWeight.w600,
     height: 1.35,
     color: AppColors.text,
   );
-  static const subtitleStyle = TextStyle(
+  static final TextStyle subtitleStyle = TextStyle(
     fontFamily: AppFonts.body,
     fontSize: 11.5,
     height: 1.4,

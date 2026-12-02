@@ -16,7 +16,11 @@ class AppBackground extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const RepaintBoundary(child: CustomPaint(painter: _AmbientPainter())),
+          RepaintBoundary(
+            child: CustomPaint(
+              painter: _AmbientPainter(glowColor: AppColors.planned),
+            ),
+          ),
           child,
         ],
       ),
@@ -25,7 +29,9 @@ class AppBackground extends StatelessWidget {
 }
 
 class _AmbientPainter extends CustomPainter {
-  const _AmbientPainter();
+  const _AmbientPainter({required this.glowColor});
+
+  final Color glowColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -41,17 +47,17 @@ class _AmbientPainter extends CustomPainter {
     glow(
       Offset(size.width * 0.08, -size.height * 0.12),
       math.max(size.width, size.height) * 0.75,
-      AppColors.planned.withValues(alpha: 0.16),
+      glowColor.withValues(alpha: 0.16),
     );
     glow(
       Offset(size.width * 1.02, size.height * 0.24),
       math.max(size.width, size.height) * 0.58,
-      AppColors.planned.withValues(alpha: 0.10),
+      glowColor.withValues(alpha: 0.10),
     );
     glow(
       Offset(size.width * 0.42, size.height * 1.08),
       math.max(size.width, size.height) * 0.62,
-      AppColors.planned.withValues(alpha: 0.07),
+      glowColor.withValues(alpha: 0.07),
     );
 
     final dotPaint = Paint()..color = const Color(0x08FFFFFF);
@@ -73,5 +79,6 @@ class _AmbientPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _AmbientPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _AmbientPainter oldDelegate) =>
+      oldDelegate.glowColor != glowColor;
 }

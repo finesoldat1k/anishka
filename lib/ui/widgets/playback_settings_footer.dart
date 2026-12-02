@@ -12,7 +12,7 @@ class PlaybackSettingsFooter extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     key: const ValueKey('playback-settings-footer'),
     children: [
-      const Expanded(
+      Expanded(
         child: Text(
           'настройки сохраняются автоматически',
           style: preferenceHintStyle,
@@ -31,12 +31,12 @@ class PlaybackSettingsFooter extends StatelessWidget {
               minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
             ),
-            icon: const AppIcon(
+            icon: AppIcon(
               AppIcons.arrowCounterClockwise,
               size: 15,
               color: AppColors.textMuted,
             ),
-            label: const Text(
+            label: Text(
               'сбросить настройки плеера',
               textAlign: TextAlign.right,
               style: preferenceHintStyle,

@@ -107,7 +107,7 @@ class _AppSheetState extends State<AppSheet> {
                     color: AppColors.backgroundLift,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
-                      side: const BorderSide(color: AppColors.borderStrong),
+                      side: BorderSide(color: AppColors.borderStrong),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: SafeArea(
@@ -139,7 +139,7 @@ class _AppSheetState extends State<AppSheet> {
                                     children: [
                                       Text(
                                         widget.title,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: AppFonts.display,
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
@@ -150,7 +150,7 @@ class _AppSheetState extends State<AppSheet> {
                                         const SizedBox(height: 4),
                                         Text(
                                           widget.subtitle!,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: AppFonts.body,
                                             fontSize: 11.5,
                                             color: AppColors.textMuted,

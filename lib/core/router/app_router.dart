@@ -292,14 +292,14 @@ class _RouteError extends StatelessWidget {
                         color: AppColors.accent.withValues(alpha: 0.25),
                       ),
                     ),
-                    child: const AppIcon(
+                    child: AppIcon(
                       AppIcons.compass,
                       color: AppColors.accentBright,
                       size: 26,
                     ),
                   ),
                   const SizedBox(height: 18),
-                  const Text(
+                  Text(
                     'страница не найдена',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -311,7 +311,7 @@ class _RouteError extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'возможно, ссылка устарела или в адресе опечатка.',
                     textAlign: TextAlign.center,
                     style: TextStyle(

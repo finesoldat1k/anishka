@@ -91,7 +91,7 @@ class _PlayerSpeedPanelState extends State<PlayerSpeedPanel> {
           child: Text(
             _label(_rate),
             key: const ValueKey('player-speed-label'),
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.display,
               fontSize: 36,
               fontWeight: FontWeight.w500,
@@ -145,7 +145,7 @@ class _PlayerSpeedPanelState extends State<PlayerSpeedPanel> {
                 child: CustomPaint(painter: _SpeedTicks(_rate)),
               ),
               const SizedBox(height: 8),
-              const DefaultTextStyle(
+              DefaultTextStyle(
                 style: preferenceHintStyle,
                 child: Row(
                   children: [

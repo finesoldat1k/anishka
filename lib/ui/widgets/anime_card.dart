@@ -287,11 +287,7 @@ class _FavoriteMark extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
       ),
-      child: const AppIcon(
-        AppIcons.heart,
-        size: 14,
-        color: AppColors.accentBright,
-      ),
+      child: AppIcon(AppIcons.heart, size: 14, color: AppColors.accentBright),
     );
   }
 }

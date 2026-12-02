@@ -171,7 +171,7 @@ class _EpisodeCardState extends State<EpisodeCard>
                           ),
                           const SizedBox(height: 4),
                           DefaultTextStyle(
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 10.5,
                               color: AppColors.textFaint,

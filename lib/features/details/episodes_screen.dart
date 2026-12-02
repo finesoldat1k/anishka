@@ -174,6 +174,7 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
     final anime = _anime;
@@ -384,7 +385,7 @@ class _VoiceBadge extends StatelessWidget {
         children: [
           Text(
             parts.join(' · ').toLowerCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 10,
               color: AppColors.textMuted,
@@ -393,7 +394,7 @@ class _VoiceBadge extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             voice.translation.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 10,
               height: 1.4,

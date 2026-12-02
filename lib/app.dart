@@ -72,12 +72,14 @@ class _AnishkaAppState extends State<AnishkaApp> {
             title: 'анишка',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(
+              palette: widget.settings.themePalette,
               iconScale: widget.settings.iconSize.scale,
               cardScale: widget.settings.animeCardSize.scale,
               densityScale: widget.settings.density.scale,
               visualDensity: widget.settings.density.visualDensity,
             ),
             darkTheme: buildAppTheme(
+              palette: widget.settings.themePalette,
               iconScale: widget.settings.iconSize.scale,
               cardScale: widget.settings.animeCardSize.scale,
               densityScale: widget.settings.density.scale,

@@ -110,8 +110,12 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                     ? null
                     : (value) {
                         _dragging = false;
-                         widget.onEnd(value);
-                         if (_hovered) { _show(value); } else { _hide(); }
+                        widget.onEnd(value);
+                        if (_hovered) {
+                          _show(value);
+                        } else {
+                          _hide();
+                        }
                       },
               ),
             ),
@@ -178,7 +182,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                                   widget.preview?.loading == true
                                       ? 'загружаем кадр…'
                                       : 'кадр недоступен',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: AppColors.textMuted,
                                   ),

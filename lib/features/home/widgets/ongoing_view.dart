@@ -221,7 +221,7 @@ class _RefreshButton extends StatelessWidget {
       message: 'обновить',
       child: Material(
         color: AppColors.surface.withValues(alpha: 0.8),
-        shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
+        shape: CircleBorder(side: BorderSide(color: AppColors.border)),
         child: AppInkWell(
           label: 'обновить',
           customBorder: const CircleBorder(),

@@ -22,7 +22,7 @@ class VoiceAvatar extends StatelessWidget {
   final double size;
   final double? radius;
 
-  static const _tones = <Color>[
+  static final _tones = <Color>[
     AppColors.planned,
     AppColors.watching,
     AppColors.completed,

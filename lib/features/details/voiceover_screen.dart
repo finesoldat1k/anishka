@@ -250,6 +250,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 760;
     final padding = pagePadding(width);
@@ -300,7 +301,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
       });
     final groups = [
       for (final id in sourceIds)
-        if ((filteredBySource[id] ?? const <AnimeSource>[]).isNotEmpty)
+        if ((filteredBySource[id] ?? <AnimeSource>[]).isNotEmpty)
           _SourceLibraryData(
             id: id,
             name: sourceNames[id] ?? _sourceDisplayName(id),
@@ -587,7 +588,7 @@ class _VoiceSearch extends StatelessWidget {
   Widget build(BuildContext context) => TextField(
     controller: controller,
     onChanged: onChanged,
-    style: const TextStyle(
+    style: TextStyle(
       fontFamily: AppFonts.body,
       fontSize: 13,
       color: AppColors.text,
@@ -596,7 +597,7 @@ class _VoiceSearch extends StatelessWidget {
       isDense: true,
       hintText: 'найти студию или перевод',
       fillColor: AppColors.backgroundLift,
-      prefixIcon: const AppIcon(
+      prefixIcon: AppIcon(
         AppIcons.magnifyingGlass,
         size: 18,
         color: AppColors.textMuted,
@@ -754,7 +755,7 @@ class _FilterGroup extends StatelessWidget {
     children: [
       Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: AppFonts.body,
           fontSize: 11.5,
           fontWeight: FontWeight.w500,
@@ -874,7 +875,7 @@ class _SourceLibraryCard extends StatelessWidget {
                             summary,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 11,
                               height: 1.35,
@@ -889,7 +890,7 @@ class _SourceLibraryCard extends StatelessWidget {
                       turns: expanded ? 0.5 : 0,
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
-                      child: const AppIcon(
+                      child: AppIcon(
                         AppIcons.caretDown,
                         size: 19,
                         color: AppColors.textSoft,
@@ -1113,7 +1114,7 @@ class _VoiceTileState extends State<_VoiceTile>
                           voice.subtitle.toLowerCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppFonts.body,
                             fontSize: 11,
                             color: AppColors.textMuted,
@@ -1133,14 +1134,14 @@ class _VoiceTileState extends State<_VoiceTile>
                             ),
                             Text(
                               '$episodeCount ${_episodesLabel(episodeCount)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppFonts.body,
                                 fontSize: 10.5,
                                 color: AppColors.textFaint,
                               ),
                             ),
                             if (voice.participants.isNotEmpty) ...[
-                              const Text(
+                              Text(
                                 '·',
                                 style: TextStyle(
                                   color: AppColors.textFaint,
@@ -1151,7 +1152,7 @@ class _VoiceTileState extends State<_VoiceTile>
                                 voice.participants.take(3).join(', '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppFonts.body,
                                   fontSize: 10.5,
                                   color: AppColors.textFaint,

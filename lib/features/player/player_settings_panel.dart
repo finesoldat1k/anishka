@@ -84,7 +84,7 @@ class PlayerSettingsPanel extends StatelessWidget {
                   if (tracksPanel != null) ...[
                     tracksPanel!,
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'предпочтения для следующих серий',
                       style: preferenceHintStyle,
                     ),

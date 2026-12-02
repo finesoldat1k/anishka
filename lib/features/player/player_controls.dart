@@ -257,7 +257,7 @@ class PlayerBottomControls extends StatelessWidget {
                       ),
                       Text(
                         '${volume.round()}%',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppFonts.body,
                           fontSize: 11,
                           color: AppColors.textMuted,

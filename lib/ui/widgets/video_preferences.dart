@@ -46,7 +46,7 @@ class VideoPreferences extends StatelessWidget {
             ),
             if (kIsWeb) ...[
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'в браузере декодирование и буфер управляются автоматически.',
                 style: preferenceHintStyle,
               ),

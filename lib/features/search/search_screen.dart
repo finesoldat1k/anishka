@@ -231,7 +231,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               _statusText(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppFonts.body,
                                 fontSize: 12,
                                 color: AppColors.textMuted,
@@ -296,7 +296,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         child: Row(
           children: [
-            const AppIcon(
+            AppIcon(
               AppIcons.magnifyingGlass,
               size: 20,
               color: AppColors.textMuted,
@@ -309,12 +309,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 cursorColor: AppColors.planned,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppFonts.body,
                   fontSize: 14,
                   color: AppColors.text,
                 ),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   filled: false,
                   isDense: true,
                   contentPadding: EdgeInsets.symmetric(vertical: 14),
@@ -351,11 +351,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   width: 48,
                   height: 48,
                 ),
-                icon: const AppIcon(
-                  AppIcons.x,
-                  size: 17,
-                  color: AppColors.textMuted,
-                ),
+                icon: AppIcon(AppIcons.x, size: 17, color: AppColors.textMuted),
               ),
           ],
         ),
@@ -536,7 +532,7 @@ class _SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontWeight: FontWeight.w600,
               fontSize: 11,
@@ -548,7 +544,7 @@ class _SectionHeader extends StatelessWidget {
         if (onClear != null)
           TextButton(
             onPressed: onClear,
-            child: const Text(
+            child: Text(
               'очистить',
               style: TextStyle(
                 fontFamily: AppFonts.body,
@@ -579,7 +575,7 @@ class _HistoryChip extends StatelessWidget {
       color: AppColors.surface.withValues(alpha: 0.8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(999),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: AppInkWell(
         onTap: onTap,
@@ -595,7 +591,7 @@ class _HistoryChip extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.body,
                     fontSize: 12,
                     color: AppColors.textSoft,
@@ -665,10 +661,7 @@ class _VisitedChip extends StatelessWidget {
                   color: AppColors.surfaceHigh,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const AppIcon(
-                  AppIcons.filmStrip,
-                  color: AppColors.textMuted,
-                ),
+                child: AppIcon(AppIcons.filmStrip, color: AppColors.textMuted),
               ),
             const SizedBox(height: 6),
             Text(
@@ -676,7 +669,7 @@ class _VisitedChip extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.display,
                 fontWeight: FontWeight.w500,
                 fontSize: 11,
@@ -713,7 +706,7 @@ class _SuggestionChip extends StatelessWidget {
       color: AppColors.surface.withValues(alpha: 0.8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(999),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: AppInkWell(
         onTap: onTap,
@@ -723,7 +716,7 @@ class _SuggestionChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 12,
               color: AppColors.textSoft,

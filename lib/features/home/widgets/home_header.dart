@@ -50,13 +50,13 @@ class HomeHeader extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const AppIcon(
+                      AppIcon(
                         AppIcons.magnifyingGlass,
                         size: 19,
                         color: AppColors.textMuted,
                       ),
                       const SizedBox(width: 11),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'поиск аниме',
                           maxLines: 1,
@@ -82,13 +82,13 @@ class HomeHeader extends StatelessWidget {
             color: AppColors.surface.withValues(alpha: 0.74),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: AppColors.border),
             ),
             child: AppInkWell(
               label: 'настройки',
               onTap: onAboutTap,
               borderRadius: BorderRadius.circular(16),
-              child: const SizedBox(
+              child: SizedBox(
                 width: 48,
                 height: 48,
                 child: AppIcon(

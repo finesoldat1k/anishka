@@ -84,6 +84,24 @@ class ServiceSettingsStore extends ChangeNotifier {
   List<String> get sourceOrder =>
       _prefs.getStringList(_sourceOrderKey) ?? const [];
 
+  Map<String, Object?> toBackupJson() => {
+    'metadataEnabled': getEnabledMetadata().toList()..sort(),
+    'videoEnabled': getEnabledSources().toList()..sort(),
+    'metadataOrder': metadataOrder,
+    'videoOrder': sourceOrder,
+  };
+
+  Future<void> restoreBackup(Map<String, dynamic> settings) async {
+    await setEnabledMetadata(
+      (settings['metadataEnabled'] as List).cast<String>().toSet(),
+    );
+    await setEnabledSources(
+      (settings['videoEnabled'] as List).cast<String>().toSet(),
+    );
+    await setMetadataOrder((settings['metadataOrder'] as List).cast<String>());
+    await setSourceOrder((settings['videoOrder'] as List).cast<String>());
+  }
+
   Future<void> setMetadataOrder(List<String> ids) async {
     await _prefs.setStringList(_metadataOrderKey, ids);
     notifyListeners();

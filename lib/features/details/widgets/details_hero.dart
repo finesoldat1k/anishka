@@ -221,7 +221,7 @@ class DetailsHero extends StatelessWidget {
           const SizedBox(height: 11),
           Text(
             note,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 11,
               color: AppColors.textMuted,
@@ -250,7 +250,7 @@ class DetailsHero extends StatelessWidget {
                   memCacheWidth: 1200,
                 )
               else
-                const ColoredBox(color: AppColors.backgroundLift),
+                ColoredBox(color: AppColors.backgroundLift),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

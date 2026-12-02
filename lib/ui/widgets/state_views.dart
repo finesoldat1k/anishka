@@ -66,7 +66,7 @@ class EmptyState extends StatelessWidget {
                   Text(
                     title.toLowerCase(),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.display,
                       fontWeight: FontWeight.w600,
                       fontSize: 18,
@@ -78,7 +78,7 @@ class EmptyState extends StatelessWidget {
                   Text(
                     message.toLowerCase(),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.body,
                       fontSize: 13,
                       height: 1.5,

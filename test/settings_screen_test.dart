@@ -2,8 +2,10 @@ import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/cache/cache_service.dart';
 import 'package:anishka/core/storage/app_settings_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
+import 'package:anishka/core/theme/app_colors.dart';
 import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
+import 'package:anishka/core/theme/theme_palette.dart';
 import 'package:anishka/features/about/about_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -82,6 +84,43 @@ void main() {
       }
     });
   }
+
+  testWidgets('theme choices apply immediately and reset to graphite', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(1280, 900));
+    final settings = Provider.of<AppSettingsStore>(
+      tester.element(find.byType(AboutScreen)),
+      listen: false,
+    );
+
+    expect(find.text('графит'), findsOneWidget);
+    expect(find.text('аметист'), findsOneWidget);
+    expect(find.text('океан'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('аметист'));
+    await tester.tap(find.text('аметист'));
+    await tester.pumpAndSettle();
+    expect(settings.themeId, AppThemeDefinition.violet.id);
+    expect(AppColors.planned, Color(ThemePalette.violet['planned']));
+
+    await tester.ensureVisible(find.text('сбросить тему'));
+    await tester.tap(find.text('сбросить тему'));
+    await tester.pumpAndSettle();
+    expect(settings.themeId, AppThemeDefinition.graphite.id);
+    expect(AppColors.planned, Color(ThemePalette.defaultPalette['planned']));
+  });
+
+  testWidgets('data tab exposes JSON export and import actions', (
+    tester,
+  ) async {
+    await _pumpSettings(tester, const Size(1280, 900));
+    await tester.tap(find.text('данные'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('экспортировать JSON'), findsOneWidget);
+    expect(find.text('импортировать JSON'), findsOneWidget);
+  });
 
   testWidgets('one Linux mouse notch animates the player settings page', (
     tester,

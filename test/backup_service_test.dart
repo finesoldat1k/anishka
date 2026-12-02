@@ -1,0 +1,190 @@
+import 'dart:convert';
+
+import 'package:anishka/core/models/anime_release.dart';
+import 'package:anishka/core/services/app_services.dart';
+import 'package:anishka/core/storage/app_backup_service.dart';
+import 'package:anishka/core/storage/app_settings_store.dart';
+import 'package:anishka/core/storage/library_store.dart';
+import 'package:anishka/core/storage/playback_settings_store.dart';
+import 'package:anishka/core/theme/theme_palette.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+AnimeRelease release(int id, {String name = 'тестовое аниме'}) {
+  return AnimeRelease.fromSnapshot({
+    'id': id,
+    'alias': 'release-$id',
+    'name': name,
+    'poster': '/storage/$id.jpg',
+    'is_ongoing': false,
+    'episodes_total': 12,
+  });
+}
+
+class BackupStores {
+  BackupStores({
+    required this.library,
+    required this.settings,
+    required this.playback,
+    required this.services,
+  });
+
+  final LibraryStore library;
+  final AppSettingsStore settings;
+  final PlaybackSettingsStore playback;
+  final AppServices services;
+
+  AppBackupService get backup => AppBackupService(
+    library: library,
+    appearance: settings,
+    playback: playback,
+    services: services,
+  );
+
+  void dispose() {
+    library.dispose();
+    settings.dispose();
+    playback.dispose();
+    services.dispose();
+  }
+}
+
+Future<BackupStores> stores() async {
+  final prefs = await SharedPreferences.getInstance();
+  return BackupStores(
+    library: LibraryStore(prefs),
+    settings: AppSettingsStore(prefs),
+    playback: PlaybackSettingsStore(prefs),
+    services: AppServices(prefs: prefs),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('export contains version, settings, categories and position', () async {
+    final source = await stores();
+    addTearDown(source.dispose);
+    final watching = release(1, name: 'смотрю');
+    final planned = release(2, name: 'в планах');
+    source.library
+      ..setStatus(watching, CollectionStatus.watching)
+      ..toggleFavorite(watching)
+      ..setStatus(planned, CollectionStatus.planned)
+      ..saveProgress(
+        releaseId: watching.id,
+        episode: 4,
+        voice: 'anilibria',
+        positionSeconds: 321.5,
+      );
+    source.settings.setViewMode(AnimeViewMode.list);
+    source.playback
+      ..setVolume(42)
+      ..setSkipSeconds(30);
+    final css = ThemePalette.violet.toCss(name: 'тестовая тема');
+    source.settings.importCssTheme(name: 'тестовая тема', css: css);
+
+    final exported = source.backup.exportJson();
+    final root = jsonDecode(exported) as Map<String, dynamic>;
+    expect(root['format'], 'anishka-backup');
+    expect(root['version'], 1);
+    expect(root['exportedAt'], isA<String>());
+    final library = root['library'] as Map<String, dynamic>;
+    expect(library['watching'], hasLength(1));
+    expect(library['planned'], hasLength(1));
+    expect(library['favorites'], hasLength(1));
+    expect((library['progress'] as Map)['1']['position_seconds'], 321.5);
+
+    final preview = BackupPreview.parse(exported);
+    expect(preview.watchingCount, 1);
+    expect(preview.plannedCount, 1);
+    expect(preview.favoriteCount, 1);
+    expect(preview.progressCount, 1);
+    expect(preview.library.progress[1]!.episode, 4);
+    expect(preview.library.progress[1]!.positionSeconds, 321.5);
+  });
+
+  test('replace restores data and merge keeps local additions', () async {
+    final source = await stores();
+    addTearDown(source.dispose);
+    final first = release(1, name: 'первое');
+    final second = release(2, name: 'второе');
+    source.library
+      ..setStatus(first, CollectionStatus.watching)
+      ..toggleFavorite(first)
+      ..setStatus(second, CollectionStatus.completed)
+      ..saveProgress(
+        releaseId: first.id,
+        episode: 3,
+        voice: 'voice-a',
+        positionSeconds: 99.25,
+      );
+    source.settings.setViewMode(AnimeViewMode.list);
+    source.settings.importCssTheme(
+      name: 'тестовая тема',
+      css: ThemePalette.violet.toCss(),
+    );
+    source.playback.setVolume(37);
+    final preview = BackupPreview.parse(source.backup.exportJson());
+
+    SharedPreferences.setMockInitialValues({});
+    final target = await stores();
+    addTearDown(target.dispose);
+    final extra = release(9, name: 'местное');
+    target.library.setStatus(extra, CollectionStatus.planned);
+
+    await target.backup.importJson(preview, replaceLibrary: true);
+    expect(target.library.countStatus(CollectionStatus.watching), 1);
+    expect(target.library.countStatus(CollectionStatus.completed), 1);
+    expect(target.library.countFavorites(), 1);
+    expect(target.library.entryFor(extra.id), isNull);
+    final progress = target.library.progressFor(first.id)!;
+    expect(progress.episode, 3);
+    expect(progress.voice, 'voice-a');
+    expect(progress.positionSeconds, 99.25);
+    expect(target.settings.viewMode, AnimeViewMode.list);
+    expect(target.settings.selectedTheme.name, 'тестовая тема');
+    expect(target.playback.volume, 37);
+
+    target.library.setStatus(extra, CollectionStatus.planned);
+    await target.backup.importJson(preview, replaceLibrary: false);
+    expect(target.library.entryFor(extra.id), isNotNull);
+    expect(target.library.countStatus(CollectionStatus.watching), 1);
+    expect(target.library.countStatus(CollectionStatus.completed), 1);
+  });
+
+  test('corrupt or unsupported files are rejected without changes', () async {
+    final target = await stores();
+    addTearDown(target.dispose);
+    final anime = release(1);
+    target.library.setStatus(anime, CollectionStatus.watching);
+
+    expect(() => BackupPreview.parse('{'), throwsA(isA<FormatException>()));
+    expect(() => BackupPreview.parse('[]'), throwsA(isA<FormatException>()));
+    expect(
+      () => BackupPreview.parse(
+        jsonEncode({
+          'format': 'anishka-backup',
+          'version': 2,
+          'exportedAt': DateTime.now().toIso8601String(),
+          'settings': const {},
+          'library': const {},
+        }),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    final valid = target.backup.exportJson();
+    final broken = jsonDecode(valid) as Map<String, dynamic>;
+    (broken['library'] as Map<String, dynamic>)['progress'] = {
+      '1': {'episode': 0, 'voice': 'x', 'updated_at': 'not-a-date'},
+    };
+    expect(
+      () => BackupPreview.parse(jsonEncode(broken)),
+      throwsA(isA<FormatException>()),
+    );
+    expect(target.library.countStatus(CollectionStatus.watching), 1);
+  });
+}

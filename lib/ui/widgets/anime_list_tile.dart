@@ -181,7 +181,7 @@ class _AnimeListTileState extends State<AnimeListTile> {
                                     ),
                                   ),
                                   if (favorite)
-                                    const Padding(
+                                    Padding(
                                       padding: EdgeInsets.only(left: 8),
                                       child: AppIcon(
                                         AppIcons.heart,

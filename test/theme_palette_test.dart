@@ -1,0 +1,117 @@
+import 'dart:io';
+
+import 'package:anishka/core/storage/app_settings_store.dart';
+import 'package:anishka/core/theme/theme_palette.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('built-in themes contain every token and survive CSS round-trip', () {
+    expect(AppThemeDefinition.builtIns, hasLength(3));
+    for (final theme in AppThemeDefinition.builtIns) {
+      expect(theme.palette.colors.keys, containsAll(ThemePalette.tokens));
+      final parsed = ThemePalette.parseCss(
+        theme.palette.toCss(name: theme.name),
+      );
+      for (final token in ThemePalette.tokens) {
+        expect(parsed[token], theme.palette[token], reason: '--$token');
+      }
+    }
+  });
+
+  test('documented example theme is importable', () {
+    final css = File('docs/example-theme.css').readAsStringSync();
+    final palette = ThemePalette.parseCss(css);
+    expect(palette.colors.keys, containsAll(ThemePalette.tokens));
+  });
+
+  test('CSS parser accepts transparency and reports invalid values', () {
+    final css = ThemePalette.defaultPalette.toCss();
+    expect(
+      ThemePalette.parseCss(css).colors,
+      ThemePalette.defaultPalette.colors,
+    );
+
+    expect(
+      () =>
+          ThemePalette.parseCss(css.replaceFirst('--border: ', '--border-x: ')),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => ThemePalette.parseCss(css.replaceFirst('#0B0A09', '#0B0A')),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => ThemePalette.parseCss(
+        css.replaceFirst('--text:', '--text: #000000; --ignored:'),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => ThemePalette.parseCss(
+        css
+            .replaceFirst('--text-soft: ', '--text-soft: ')
+            .replaceFirst(
+              RegExp(r'--text-soft: #[0-9A-Fa-f]+;'),
+              '--text-soft: #111111;',
+            ),
+      ),
+      throwsA(isA<FormatException>()),
+      reason: 'text-soft must keep enough contrast with the background',
+    );
+  });
+
+  test('imports, persists and resets a custom CSS theme', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = AppSettingsStore(prefs);
+    addTearDown(settings.dispose);
+
+    final css = ThemePalette.violet.toCss(name: 'аметист из файла');
+    final imported = settings.importCssTheme(
+      name: 'аметист из файла',
+      css: css,
+    );
+
+    expect(imported.builtIn, isFalse);
+    expect(imported.id, startsWith('custom-'));
+    expect(settings.themeId, imported.id);
+    expect(settings.themePalette['planned'], ThemePalette.violet['planned']);
+    expect(settings.themes.where((theme) => !theme.builtIn), hasLength(1));
+
+    final restored = AppSettingsStore(prefs);
+    addTearDown(restored.dispose);
+    expect(restored.themeId, imported.id);
+    expect(restored.selectedTheme.name, 'аметист из файла');
+
+    restored.selectTheme(AppThemeDefinition.graphite.id);
+    expect(restored.themeId, AppThemeDefinition.graphite.id);
+    expect(restored.isAppearanceDefault, isTrue);
+  });
+
+  test('appearance backup restores selected custom theme', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = AppSettingsStore(prefs);
+    addTearDown(settings.dispose);
+    final css = ThemePalette.ocean.toCss(name: 'океан из файла');
+    settings.importCssTheme(name: 'океан из файла', css: css);
+    settings.setViewMode(AnimeViewMode.list);
+
+    final backup = settings.toAppearanceJson();
+    expect(backup['themeId'], settings.themeId);
+    expect(backup['customThemes'], hasLength(1));
+
+    final restored = AppSettingsStore(prefs);
+    addTearDown(restored.dispose);
+    restored.restoreAppearance(
+      backup.map((key, value) => MapEntry(key, value)),
+    );
+
+    expect(restored.themeId, settings.themeId);
+    expect(restored.viewMode, AnimeViewMode.list);
+    expect(restored.selectedTheme.name, 'океан из файла');
+  });
+}

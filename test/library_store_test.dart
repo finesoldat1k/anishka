@@ -174,6 +174,59 @@ void main() {
     expect(store.all.length, 1);
   });
 
+  test('progress uses canonical id and keeps playback position', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = LibraryStore(prefs);
+
+    store.saveProgress(
+      releaseId: -9,
+      episode: 5,
+      voice: 'voice',
+      positionSeconds: 123.75,
+    );
+
+    expect(store.progressFor(9)?.episode, 5);
+    expect(store.progressFor(-9)?.positionSeconds, 123.75);
+    expect(store.lastEpisodeFor(-9), 5);
+
+    final restored = LibraryStore(prefs);
+    expect(restored.progressFor(9)?.episode, 5);
+    expect(restored.progressFor(9)?.positionSeconds, 123.75);
+  });
+
+  test('migrates legacy negative progress keys on load', () async {
+    SharedPreferences.setMockInitialValues({
+      'anishka.progress.v1':
+          '{"-11":{"episode":2,"voice":"legacy",'
+          '"updated_at":"2026-01-01T00:00:00.000","position_seconds":42.5}}',
+    });
+    final store = LibraryStore(await SharedPreferences.getInstance());
+
+    expect(store.progressFor(11)?.episode, 2);
+    expect(store.progressFor(11)?.positionSeconds, 42.5);
+    expect(store.progressFor(-11)?.episode, 2);
+  });
+
+  test('rejects non-finite or out-of-range playback positions', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = LibraryStore(prefs);
+
+    store.saveProgress(
+      releaseId: 1,
+      episode: 1,
+      voice: 'voice',
+      positionSeconds: double.nan,
+    );
+    store.saveProgress(
+      releaseId: 1,
+      episode: 1,
+      voice: 'voice',
+      positionSeconds: const Duration(days: 8).inSeconds.toDouble(),
+    );
+
+    expect(store.progressFor(1), isNull);
+  });
+
   test('libraryId prefers shikimoriId over temporary negative id', () {
     final temporary = AnimeRelease.fromSnapshot({
       'id': -3,

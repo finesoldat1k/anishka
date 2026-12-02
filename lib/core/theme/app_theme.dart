@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
+import 'theme_palette.dart';
 
 class AppSizingTheme extends ThemeExtension<AppSizingTheme> {
   const AppSizingTheme({
@@ -41,12 +42,14 @@ abstract final class AppFonts {
 }
 
 ThemeData buildAppTheme({
+  ThemePalette? palette,
   double iconScale = 1,
   double cardScale = 1,
   double densityScale = 1,
   double visualDensity = 0,
 }) {
-  const scheme = ColorScheme.dark(
+  if (palette != null) AppColors.activate(palette);
+  final scheme = ColorScheme.dark(
     primary: AppColors.text,
     onPrimary: AppColors.background,
     primaryContainer: AppColors.surfaceHigh,
@@ -75,28 +78,28 @@ ThemeData buildAppTheme({
     focusColor: AppColors.accentBright.withValues(alpha: 0.24),
   );
 
-  const display = TextStyle(
+  final display = TextStyle(
     fontFamily: AppFonts.display,
     fontWeight: FontWeight.w800,
     letterSpacing: -1.6,
     height: 1.02,
     color: AppColors.text,
   );
-  const heading = TextStyle(
+  final heading = TextStyle(
     fontFamily: AppFonts.display,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.7,
     height: 1.1,
     color: AppColors.text,
   );
-  const title = TextStyle(
+  final title = TextStyle(
     fontFamily: AppFonts.display,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.3,
     height: 1.2,
     color: AppColors.text,
   );
-  const body = TextStyle(
+  final body = TextStyle(
     fontFamily: AppFonts.body,
     fontWeight: FontWeight.w400,
     height: 1.55,
@@ -116,21 +119,21 @@ ThemeData buildAppTheme({
     bodyLarge: body.copyWith(fontSize: 16),
     bodyMedium: body.copyWith(fontSize: 14),
     bodySmall: body.copyWith(fontSize: 12.5, color: AppColors.textMuted),
-    labelLarge: const TextStyle(
+    labelLarge: TextStyle(
       fontFamily: AppFonts.body,
       fontWeight: FontWeight.w600,
       fontSize: 13,
       letterSpacing: 0.1,
       color: AppColors.text,
     ),
-    labelMedium: const TextStyle(
+    labelMedium: TextStyle(
       fontFamily: AppFonts.body,
       fontWeight: FontWeight.w600,
       fontSize: 11.5,
       letterSpacing: 0.2,
       color: AppColors.textSoft,
     ),
-    labelSmall: const TextStyle(
+    labelSmall: TextStyle(
       fontFamily: AppFonts.body,
       fontWeight: FontWeight.w500,
       fontSize: 10.5,
@@ -149,7 +152,7 @@ ThemeData buildAppTheme({
     ],
     textTheme: textTheme,
     primaryTextTheme: textTheme,
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -163,8 +166,8 @@ ThemeData buildAppTheme({
         color: AppColors.text,
       ),
     ),
-    iconTheme: const IconThemeData(color: AppColors.textSoft, size: 20),
-    dividerTheme: const DividerThemeData(
+    iconTheme: IconThemeData(color: AppColors.textSoft, size: 20),
+    dividerTheme: DividerThemeData(
       color: AppColors.border,
       thickness: 1,
       space: 1,
@@ -176,7 +179,7 @@ ThemeData buildAppTheme({
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
     ),
     dialogTheme: DialogThemeData(
@@ -201,7 +204,7 @@ ThemeData buildAppTheme({
       shadowColor: Colors.black.withValues(alpha: 0.5),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.borderStrong),
+        side: BorderSide(color: AppColors.borderStrong),
       ),
       textStyle: textTheme.bodyMedium,
     ),
@@ -212,7 +215,7 @@ ThemeData buildAppTheme({
       elevation: 8,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.borderStrong),
+        side: BorderSide(color: AppColors.borderStrong),
       ),
       insetPadding: const EdgeInsets.all(20),
     ),
@@ -234,7 +237,7 @@ ThemeData buildAppTheme({
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
+    progressIndicatorTheme: ProgressIndicatorThemeData(
       color: AppColors.planned,
       linearTrackColor: AppColors.surfaceSoft,
       circularTrackColor: AppColors.surfaceSoft,
@@ -275,7 +278,7 @@ ThemeData buildAppTheme({
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.text,
-        side: const BorderSide(color: AppColors.borderStrong),
+        side: BorderSide(color: AppColors.borderStrong),
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         textStyle: textTheme.labelLarge,
@@ -295,24 +298,24 @@ ThemeData buildAppTheme({
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.planned, width: 1.2),
+        borderSide: BorderSide(color: AppColors.planned, width: 1.2),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.danger),
+        borderSide: BorderSide(color: AppColors.danger),
       ),
       prefixIconColor: AppColors.textMuted,
       suffixIconColor: AppColors.textMuted,
     ),
-    listTileTheme: const ListTileThemeData(
+    listTileTheme: ListTileThemeData(
       iconColor: AppColors.textMuted,
       textColor: AppColors.text,
       contentPadding: EdgeInsets.symmetric(horizontal: 16),

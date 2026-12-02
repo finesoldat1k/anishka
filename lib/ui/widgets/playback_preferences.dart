@@ -91,7 +91,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 semanticFormatterCallback: (value) => '${value.round()}%',
                 onChanged: settings.setVolume,
               ),
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('0%', style: preferenceHintStyle),
@@ -127,7 +127,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 style: preferenceValueStyle,
               ),
               const SizedBox(height: 4),
-              const Text('по умолчанию — 1:30', style: preferenceHintStyle),
+              Text('по умолчанию — 1:30', style: preferenceHintStyle),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
@@ -199,12 +199,12 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('переключать автоматически'),
-                          SizedBox(height: 3),
+                          const Text('переключать автоматически'),
+                          const SizedBox(height: 3),
                           Text(
                             'запустить следующую серию в конце текущей',
                             style: preferenceHintStyle,
@@ -222,7 +222,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('показывать кнопку', style: preferenceHintStyle),
+              Text('показывать кнопку', style: preferenceHintStyle),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -241,7 +241,7 @@ class _PlaybackPreferencesState extends State<PlaybackPreferences> {
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'время показа также применяется к кнопке «вы досмотрели аниме».',
                 style: preferenceHintStyle,
               ),

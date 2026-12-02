@@ -200,6 +200,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final padding = pagePadding(width);
     final compact = width < 760;
@@ -344,7 +345,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                                   padding: EdgeInsets.symmetric(
                                     horizontal: padding,
                                   ),
-                                  child: const SourceNote(),
+                                  child: SourceNote(),
                                 ),
                               ),
                             ),
@@ -383,7 +384,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(color: AppColors.borderStrong),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(

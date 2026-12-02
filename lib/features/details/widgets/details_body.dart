@@ -218,7 +218,7 @@ class _PlainMetaLine extends StatelessWidget {
                     ),
                     child: Text(
                       expanded ? 'свернуть' : 'читать дальше',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppFonts.body,
                         fontWeight: FontWeight.w500,
                         fontSize: 12,
@@ -306,7 +306,7 @@ class _StillsSection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 3),
-          const Text(
+          Text(
             'загружаем кадры...',
             style: TextStyle(
               fontFamily: AppFonts.body,
@@ -341,7 +341,7 @@ class _StillsSection extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           _stillsLabel(stills.length),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.body,
             fontSize: 11,
             color: AppColors.textMuted,

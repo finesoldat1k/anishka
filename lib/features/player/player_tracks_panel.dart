@@ -54,7 +54,7 @@ class PlayerTracksPanel extends StatelessWidget {
                 ),
                 if (audio.isEmpty) ...[
                   const SizedBox(height: 12),
-                  const _TrackHint(
+                  _TrackHint(
                     icon: AppIcons.info,
                     message: 'других аудиодорожек у этой серии нет',
                   ),
@@ -156,15 +156,11 @@ class PlayerTracksPanel extends StatelessWidget {
 }
 
 class _TrackHint extends StatelessWidget {
-  const _TrackHint({
-    required this.icon,
-    required this.message,
-    this.tone = AppColors.textMuted,
-  });
+  const _TrackHint({required this.icon, required this.message, this.tone});
 
   final IconData icon;
   final String message;
-  final Color tone;
+  final Color? tone;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -177,7 +173,7 @@ class _TrackHint extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppIcon(icon, size: 18, color: tone),
+        AppIcon(icon, size: 18, color: tone ?? AppColors.textMuted),
         const SizedBox(width: 10),
         Expanded(child: Text(message, style: preferenceHintStyle)),
       ],

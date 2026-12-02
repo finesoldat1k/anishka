@@ -18,6 +18,7 @@ import 'package:anishka/core/storage/search_store.dart';
 import 'package:anishka/core/storage/app_settings_store.dart';
 import 'package:anishka/app.dart';
 import 'package:anishka/core/theme/app_theme.dart';
+import 'package:anishka/core/theme/theme_palette.dart';
 import 'package:anishka/features/details/details_screen.dart';
 
 void main() {
@@ -57,6 +58,49 @@ void main() {
 
     expect(library.isFavorite(42), isTrue);
     expect(find.text('в избранном'), findsOneWidget);
+  });
+
+  testWidgets('switching a theme repaints the active route', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final library = LibraryStore(prefs);
+    final search = SearchStore(prefs);
+    final playback = PlaybackSettingsStore(prefs);
+    final services = _FakeServices(prefs: prefs, result: _result());
+    final settings = AppSettingsStore(prefs);
+
+    await tester.pumpWidget(
+      AnishkaApp(
+        services: services,
+        library: library,
+        search: search,
+        playback: playback,
+        settings: settings,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('тестовое').first);
+    await tester.pumpAndSettle();
+
+    Scaffold activeScaffold() =>
+        tester.widget<Scaffold>(find.byType(Scaffold).last);
+
+    expect(
+      activeScaffold().backgroundColor,
+      Color(ThemePalette.defaultPalette['background']),
+    );
+
+    settings.selectTheme(AppThemeDefinition.violet.id);
+    await tester.pumpAndSettle();
+
+    expect(
+      activeScaffold().backgroundColor,
+      Color(ThemePalette.violet['background']),
+    );
   });
 
   testWidgets('details page reflects library changes without a reload', (

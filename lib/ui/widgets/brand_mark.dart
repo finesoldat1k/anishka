@@ -31,7 +31,7 @@ class BrandMark extends StatelessWidget {
       children: [
         mark,
         const SizedBox(width: 12),
-        const Text(
+        Text(
           'анишка',
           style: TextStyle(
             fontFamily: AppFonts.display,

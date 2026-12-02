@@ -188,6 +188,50 @@ class PlaybackSettingsStore extends ChangeNotifier {
   AudioLanguagePreference get audioLanguage => _audioLanguage;
   SubtitlePreference get subtitles => _subtitles;
 
+  Map<String, Object?> toBackupJson() => {
+    'decoder': _decoder.name,
+    'buffer': _buffer.name,
+    'quality': _quality.name,
+    'volume': _volume,
+    'skipSeconds': _skipSeconds,
+    'autoNextEpisode': _autoNextEpisode,
+    'episodeActionLeadSeconds': _episodeActionLeadSeconds,
+    'audioLanguage': _audioLanguage.name,
+    'subtitles': _subtitles.name,
+  };
+
+  void restoreBackup(Map<String, dynamic> settings) {
+    setDecoder(
+      VideoDecoderPreset.values.firstWhere(
+        (value) => value.name == settings['decoder'],
+      ),
+    );
+    setBuffer(
+      VideoBufferPreset.values.firstWhere(
+        (value) => value.name == settings['buffer'],
+      ),
+    );
+    setQuality(
+      VideoQualityPreference.values.firstWhere(
+        (value) => value.name == settings['quality'],
+      ),
+    );
+    setVolume((settings['volume'] as num).toDouble());
+    setSkipSeconds(settings['skipSeconds'] as int);
+    setAutoNextEpisode(settings['autoNextEpisode'] as bool);
+    setEpisodeActionLeadSeconds(settings['episodeActionLeadSeconds'] as int);
+    setAudioLanguage(
+      AudioLanguagePreference.values.firstWhere(
+        (value) => value.name == settings['audioLanguage'],
+      ),
+    );
+    setSubtitles(
+      SubtitlePreference.values.firstWhere(
+        (value) => value.name == settings['subtitles'],
+      ),
+    );
+  }
+
   int get bufferBytes => _buffer.bytes;
   int get cacheSeconds => _buffer.cacheSeconds;
   bool get hardwareAcceleration => _decoder.hardwareAcceleration;

@@ -117,6 +117,40 @@ class AppServices extends ChangeNotifier {
   /// Metadata registry (all providers).
   ApiServiceRegistry get registry => _registry;
 
+  ServiceSettingsStore get settingsStore => _settings;
+
+  Map<String, Object?> toBackupJson() => _settings.toBackupJson();
+
+  Future<void> restoreBackup(Map<String, dynamic> settings) async {
+    final metadataIds = _registry.allMetadata
+        .map((provider) => provider.id)
+        .toSet();
+    final sourceIds = _registry.allSources
+        .map((provider) => provider.id)
+        .toSet();
+    final safeSettings = {
+      ...settings,
+      'metadataEnabled': (settings['metadataEnabled'] as List)
+          .cast<String>()
+          .where(metadataIds.contains)
+          .toList(),
+      'videoEnabled': (settings['videoEnabled'] as List)
+          .cast<String>()
+          .where(sourceIds.contains)
+          .toList(),
+      'metadataOrder': (settings['metadataOrder'] as List)
+          .cast<String>()
+          .where(metadataIds.contains)
+          .toList(),
+      'videoOrder': (settings['videoOrder'] as List)
+          .cast<String>()
+          .where(sourceIds.contains)
+          .toList(),
+    };
+    await _invalidateProviderCache();
+    await _settings.restoreBackup(safeSettings);
+  }
+
   /// Currently enabled metadata providers.
   List<MetadataProvider> get enabledMetadata => _registry.enabledMetadata;
 

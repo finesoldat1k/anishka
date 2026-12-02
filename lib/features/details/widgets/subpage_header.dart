@@ -51,7 +51,7 @@ class SubpageHeader extends StatelessWidget {
                           eyebrow.toLowerCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppFonts.body,
                             fontWeight: FontWeight.w600,
                             fontSize: 9.5,
@@ -80,7 +80,7 @@ class SubpageHeader extends StatelessWidget {
                             subtitle!.toLowerCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.body,
                               fontSize: 11,
                               color: AppColors.textMuted,

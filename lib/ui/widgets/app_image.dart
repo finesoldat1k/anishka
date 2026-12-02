@@ -118,7 +118,7 @@ class _ImagePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -154,7 +154,7 @@ class _ImageFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     final initial = _initial;
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [AppColors.surfaceHigh, AppColors.surface],
           begin: Alignment.topLeft,
@@ -163,14 +163,10 @@ class _ImageFallback extends StatelessWidget {
       ),
       child: Center(
         child: initial == null
-            ? const AppIcon(
-                AppIcons.filmSlate,
-                color: AppColors.textFaint,
-                size: 28,
-              )
+            ? AppIcon(AppIcons.filmSlate, color: AppColors.textFaint, size: 28)
             : Text(
                 initial,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Unbounded',
                   fontWeight: FontWeight.w700,
                   fontSize: 30,

@@ -55,7 +55,7 @@ class SectionHeader extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle!.toLowerCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.body,
                     fontWeight: FontWeight.w400,
                     fontSize: 12,
