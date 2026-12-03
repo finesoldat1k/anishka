@@ -4,27 +4,14 @@ import '../../../core/models/anime_source.dart';
 import '../../../core/models/translation.dart';
 import '../../../core/utils/layout.dart';
 import '../../../ui/icons/app_icons.dart';
-import '../../../ui/widgets/app_image.dart';
 import '../../../ui/widgets/source_note.dart';
 import '../../../ui/widgets/state_views.dart';
 import '../../../ui/widgets/skeleton.dart';
 import 'filters.dart';
-import '../../../ui/widgets/subpage_header.dart';
-import 'list.dart';
-
-class VoiceGroup {
-  const VoiceGroup({
-    required this.id,
-    required this.name,
-    required this.sources,
-    required this.visibleSources,
-  });
-
-  final String id;
-  final String name;
-  final List<AnimeSource> sources;
-  final List<AnimeSource> visibleSources;
-}
+import '../catalog.dart';
+import 'header.dart';
+import 'source_card.dart';
+import 'skeleton.dart';
 
 /// Scrollable voice catalog; the owning page supplies state and actions.
 class VoiceCatalog extends StatelessWidget {
@@ -87,34 +74,13 @@ class VoiceCatalog extends StatelessWidget {
       ),
       slivers: [
         SliverToBoxAdapter(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 980),
-              child: showHeaderLoading
-                  ? SubpageHeaderSkeleton(compact: compact)
-                  : SubpageHeader(
-                      eyebrow: 'воспроизведение · шаг 1',
-                      title: title,
-                      subtitle: sources.isEmpty
-                          ? 'озвучка, оригинал и субтитры'
-                          : '${sources.length} ${_voicesLabel(sources.length)} · '
-                                '${groups.length} ${_librariesLabel(groups.length)}',
-                      compact: compact,
-                      leading: posterUrl == null || posterUrl!.isEmpty
-                          ? null
-                          : SizedBox(
-                              width: compact ? 42 : 50,
-                              child: AspectRatio(
-                                aspectRatio: 2 / 3,
-                                child: AppImage(
-                                  url: posterUrl!,
-                                  borderRadius: BorderRadius.circular(9),
-                                  memCacheWidth: 150,
-                                ),
-                              ),
-                            ),
-                    ),
-            ),
+          child: VoiceCatalogHeader(
+            title: title,
+            posterUrl: posterUrl,
+            sourceCount: sources.length,
+            groupCount: groups.length,
+            loading: showHeaderLoading,
+            compact: compact,
           ),
         ),
         if (loading && sources.isEmpty)
@@ -242,25 +208,5 @@ class VoiceCatalog extends StatelessWidget {
         ],
       ],
     );
-  }
-
-  String _voicesLabel(int count) {
-    final mod10 = count % 10;
-    final mod100 = count % 100;
-    if (mod10 == 1 && mod100 != 11) return 'вариант перевода';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-      return 'варианта перевода';
-    }
-    return 'вариантов перевода';
-  }
-
-  String _librariesLabel(int count) {
-    final mod10 = count % 10;
-    final mod100 = count % 100;
-    if (mod10 == 1 && mod100 != 11) return 'источник';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-      return 'источника';
-    }
-    return 'источников';
   }
 }

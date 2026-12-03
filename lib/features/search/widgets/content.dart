@@ -5,9 +5,10 @@ import '../../../core/storage/app_settings_store.dart';
 import '../../../core/storage/search_store.dart';
 import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../ui/icons/app_icons.dart';
-import '../../../ui/widgets/anime_card.dart';
+import '../../../ui/widgets/anime_grid.dart';
 import '../../../ui/widgets/anime_list_tile.dart';
 import '../../../ui/widgets/state_views.dart';
+import 'skeleton.dart';
 import 'start.dart';
 
 /// Empty, loading, error and result branches used to compose the search page.

@@ -48,6 +48,7 @@ void main() {
     expect(extractor.calls, [const Duration(seconds: 50)]);
     expect(seeks, 0);
     expect(find.byType(Image), findsNothing);
+    expect(find.text('кадр недоступен'), findsOneWidget);
     await mouse.moveTo(Offset(rect.left + 1, rect.center.dy));
     await tester.pump();
     expect(find.text('0:00'), findsOneWidget);
@@ -85,6 +86,96 @@ void main() {
     expect(preview.bytes, orderedEquals([10]));
     expect(extractor.calls, hasLength(2));
     preview.dispose();
+  });
+
+  testWidgets('returning to a pending timestamp reuses the decoded frame', (
+    tester,
+  ) async {
+    final frame = Completer<Uint8List?>();
+    final extractor = _Extractor()..result = (_) => frame.future;
+    final preview = FramePreviewController(extractor, delay: Duration.zero);
+    addTearDown(preview.dispose);
+
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+    preview.show(const Duration(seconds: 20));
+    await tester.pump(const Duration(milliseconds: 1));
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(extractor.calls, [const Duration(seconds: 10)]);
+
+    frame.complete(Uint8List.fromList([10]));
+    await tester.pump();
+
+    expect(preview.loading, isFalse);
+    expect(preview.bytes, orderedEquals([10]));
+    expect(extractor.calls, [const Duration(seconds: 10)]);
+  });
+
+  testWidgets('empty decoder output is unavailable and can be retried', (
+    tester,
+  ) async {
+    final extractor = _Extractor()..result = (_) async => Uint8List(0);
+    final preview = FramePreviewController(extractor, delay: Duration.zero);
+    addTearDown(preview.dispose);
+
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(preview.loading, isFalse);
+    expect(preview.bytes, isNull);
+
+    extractor.result = (_) async => Uint8List.fromList([10]);
+    preview.hide();
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(preview.bytes, orderedEquals([10]));
+    expect(extractor.calls, [
+      const Duration(seconds: 10),
+      const Duration(seconds: 10),
+    ]);
+  });
+
+  testWidgets('a failed pending frame does not cancel a newer retry', (
+    tester,
+  ) async {
+    final first = Completer<Uint8List?>();
+    final extractor = _Extractor()..result = (_) => first.future;
+    final preview = FramePreviewController(extractor, delay: Duration.zero);
+    addTearDown(preview.dispose);
+
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+    preview.hide();
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+
+    extractor.result = (_) async => Uint8List.fromList([10]);
+    first.complete(null);
+    await tester.pump();
+
+    expect(preview.loading, isFalse);
+    expect(preview.bytes, orderedEquals([10]));
+    expect(extractor.calls, [
+      const Duration(seconds: 10),
+      const Duration(seconds: 10),
+    ]);
+  });
+
+  testWidgets('late hover callbacks after disposal do not restart work', (
+    tester,
+  ) async {
+    final extractor = _Extractor();
+    final preview = FramePreviewController(extractor, delay: Duration.zero);
+
+    preview.dispose();
+    preview.show(const Duration(seconds: 10));
+    preview.hide();
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(extractor.calls, isEmpty);
+    expect(extractor.disposed, isTrue);
   });
 
   testWidgets('LRU cache is bounded and failed frames are retryable', (

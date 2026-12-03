@@ -5,11 +5,11 @@ import 'package:provider/provider.dart';
 import '../../core/models/anime_card_item.dart';
 import '../../core/storage/library_store.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
-import '../../core/utils/format.dart';
+import 'anime_info.dart';
 import 'app_image.dart';
 import 'app_ink_well.dart';
 import 'anime_layout.dart';
+import 'anime_skeleton.dart';
 import 'skeleton.dart';
 
 /// Compact, scannable list rendering of anime entries.
@@ -64,13 +64,6 @@ class _AnimeListTileState extends State<AnimeListTile> {
     final progress =
         library.progressFor(adapter.id) ??
         (libraryId != null ? library.progressFor(libraryId) : null);
-
-    final meta = <String>[
-      if (adapter.year != null) '${adapter.year}',
-      if (adapter.episodeCount != null && adapter.episodeCount! > 0)
-        '${adapter.episodeCount} сер.',
-      if (adapter.statusLabel.isNotEmpty) adapter.statusLabel,
-    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -129,77 +122,12 @@ class _AnimeListTileState extends State<AnimeListTile> {
                         ),
                         SizedBox(width: metrics.gap),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                adapter.displayTitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: AppFonts.display,
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: metrics.titleSize,
-                                  height: 1.2,
-                                  letterSpacing: -0.25,
-                                  color: AppColors.text,
-                                ),
-                              ),
-                              const SizedBox(height: 7),
-                              Row(
-                                children: [
-                                  if (adapter.score != null &&
-                                      adapter.score! > 0) ...[
-                                    AppIcon(
-                                      AppIcons.star,
-                                      size: metrics.metaSize + 2,
-                                      color: AppColors.gold,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      formatScore(adapter.score),
-                                      style: TextStyle(
-                                        fontFamily: AppFonts.body,
-                                        fontSize: metrics.metaSize,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textSoft,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 9),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      meta.join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AppFonts.body,
-                                        fontSize: metrics.metaSize,
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                  if (favorite)
-                                    Padding(
-                                      padding: EdgeInsets.only(left: 8),
-                                      child: AppIcon(
-                                        AppIcons.heart,
-                                        size: 14,
-                                        color: AppColors.accentBright,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              if (status != null) ...[
-                                const SizedBox(height: 8),
-                                _StatusPill(
-                                  status: status,
-                                  episode: progress?.episode,
-                                  fontSize: metrics.statusSize,
-                                ),
-                              ],
-                            ],
+                          child: AnimeListInfo(
+                            anime: adapter,
+                            metrics: metrics,
+                            favorite: favorite,
+                            status: status,
+                            episode: progress?.episode,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -219,50 +147,6 @@ class _AnimeListTileState extends State<AnimeListTile> {
           ),
         );
       },
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.status,
-    this.episode,
-    required this.fontSize,
-  });
-
-  final CollectionStatus status;
-  final int? episode;
-  final double fontSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (status) {
-      CollectionStatus.planned => AppColors.planned,
-      CollectionStatus.watching => AppColors.watching,
-      CollectionStatus.completed => AppColors.completed,
-    };
-    final label = status == CollectionStatus.watching && episode != null
-        ? '${status.label} · $episode серия'
-        : status.label;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.30)),
-      ),
-      child: Text(
-        label.toLowerCase(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontFamily: AppFonts.body,
-          fontSize: fontSize,
-          height: 1.3,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
     );
   }
 }

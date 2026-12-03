@@ -25,6 +25,7 @@ class FramePreviewController extends ChangeNotifier {
   Uint8List? bytes;
 
   void show(Duration position) {
+    if (_disposed) return;
     final second = position.inSeconds.clamp(0, 1 << 31);
     if (_wanted == second) return;
     _wanted = second;
@@ -44,19 +45,21 @@ class FramePreviewController extends ChangeNotifier {
     final generation = _generation;
     Uint8List? result;
     try {
-      result = await extractor.extract(Duration(seconds: second));
+      final decoded = await extractor.extract(Duration(seconds: second));
+      result = decoded == null || decoded.isEmpty ? null : decoded;
     } catch (_) {
       // A failed thumbnail must never interrupt playback or surface an error.
     }
     _running = false;
     if (_disposed) return;
-    if (result != null && result.isNotEmpty) {
+    if (result != null) {
       _cache[second] = result;
       while (_cache.length > capacity && _cache.isNotEmpty) {
         _cache.remove(_cache.keys.first);
       }
     }
-    if (generation == _generation) {
+    // A newer hover can return to the timestamp already being decoded.
+    if (generation == _generation || (_wanted == second && result != null)) {
       bytes = result;
       loading = false;
       notifyListeners();
@@ -66,6 +69,7 @@ class FramePreviewController extends ChangeNotifier {
   }
 
   void hide() {
+    if (_disposed) return;
     _timer?.cancel();
     _generation++;
     _wanted = null;

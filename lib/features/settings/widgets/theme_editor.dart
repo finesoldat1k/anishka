@@ -7,6 +7,7 @@ import '../../../core/theme/theme_palette.dart';
 import '../../../ui/widgets/app_back_button.dart';
 import '../../../ui/widgets/preference_card.dart';
 import 'color_field.dart';
+import 'color_picker.dart';
 import 'editor_actions.dart';
 import 'editor_form.dart';
 import 'editor_layout.dart';

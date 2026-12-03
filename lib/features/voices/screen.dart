@@ -14,8 +14,9 @@ import '../../core/utils/errors.dart';
 import '../../ui/widgets/app_page.dart';
 import '../../ui/widgets/app_refresh.dart';
 import '../../ui/widgets/skeleton.dart';
+import 'catalog.dart';
 import 'widgets/catalog.dart';
-import 'widgets/list.dart';
+import 'widgets/option.dart';
 
 /// First step of playback: pick a studio / voiceover track.
 class VoiceoverScreen extends StatefulWidget {
@@ -256,53 +257,12 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
 
     final sources = anime == null ? <AnimeSource>[] : _sourcesFor(anime);
     _expandLastPlayedLibrary(anime, library, sources);
-    final providerOrder = {
-      for (final (i, id) in services.preferredSourceOrder.indexed) id: i,
-    };
-    final sourceOrder = {for (final (i, source) in sources.indexed) source: i};
-    sources.sort((a, b) {
-      final byProvider = (providerOrder[a.sourceType] ?? providerOrder.length)
-          .compareTo(providerOrder[b.sourceType] ?? providerOrder.length);
-      if (byProvider != 0) return byProvider;
-      final preference = settings
-          .translationPriority(a.voiceover.translation)
-          .compareTo(settings.translationPriority(b.voiceover.translation));
-      return preference != 0
-          ? preference
-          : sourceOrder[a]!.compareTo(sourceOrder[b]!);
-    });
-    final filtered = sources.where(_matchesFilters).toList();
-
-    final sourceNames = {
-      for (final provider in services.allSources)
-        provider.id: _sourceDisplayName(provider.id),
-    };
-    final groupsBySource = <String, List<AnimeSource>>{};
-    for (final source in sources) {
-      groupsBySource.putIfAbsent(source.sourceType, () => []).add(source);
-    }
-    final filteredBySource = <String, List<AnimeSource>>{};
-    for (final source in filtered) {
-      filteredBySource.putIfAbsent(source.sourceType, () => []).add(source);
-    }
-    final sourceIds = groupsBySource.keys.toList()
-      ..sort((a, b) {
-        final byProvider = (providerOrder[a] ?? providerOrder.length).compareTo(
-          providerOrder[b] ?? providerOrder.length,
-        );
-        if (byProvider != 0) return byProvider;
-        return a.compareTo(b);
-      });
-    final groups = [
-      for (final id in sourceIds)
-        if ((filteredBySource[id] ?? <AnimeSource>[]).isNotEmpty)
-          VoiceGroup(
-            id: id,
-            name: sourceNames[id] ?? _sourceDisplayName(id),
-            sources: groupsBySource[id]!,
-            visibleSources: filteredBySource[id]!,
-          ),
-    ];
+    final catalog = VoiceCatalogData(
+      sources: sources,
+      preferredSourceOrder: services.preferredSourceOrder,
+      translationPriority: settings.translationPriority,
+      matchesFilters: _matchesFilters,
+    );
 
     return AppPage(
       onBack: _back,
@@ -318,9 +278,9 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
               showHeaderLoading: _loading && anime == null,
               loading: _loading,
               error: _error,
-              sources: sources,
-              filteredSources: filtered,
-              groups: groups,
+              sources: catalog.sources,
+              filteredSources: catalog.filteredSources,
+              groups: catalog.groups,
               language: _language,
               kind: _kind,
               searchController: _searchController,
@@ -352,15 +312,3 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     );
   }
 }
-
-String _sourceDisplayName(String id) => switch (id.toLowerCase()) {
-  'anilibria' => 'anilibria',
-  'yani' => 'yani',
-  'kodik' => 'kodik',
-  'hdrezka' => 'hdrezka',
-  'animevost' => 'animevost',
-  'sameband' => 'sameband',
-  'anilibme' => 'anilib.me',
-  'sibnet' => 'sibnet',
-  _ => id.toLowerCase(),
-};

@@ -6,10 +6,10 @@ import '../../../core/models/shikimori_anime.dart';
 import '../../../core/storage/library_store.dart';
 import '../../../core/utils/layout.dart';
 import '../../../ui/widgets/source_note.dart';
-import 'details_body.dart';
-import 'details_hero.dart';
+import 'body.dart';
+import 'hero.dart';
 import 'related_releases.dart';
-import 'trailer_section.dart';
+import 'trailer.dart';
 
 /// The ordered content sections that make up an anime details page.
 class DetailsSections extends StatelessWidget {

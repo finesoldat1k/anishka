@@ -3,12 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/anime_card_item.dart';
 import '../../../core/models/shikimori_anime.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/format.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/app_image.dart';
 import '../../../ui/widgets/app_ink_well.dart';
-import '../../../ui/widgets/skeleton.dart';
+import 'info.dart';
 
 /// List tile for related releases with description snippet and larger poster.
 class RelatedCard extends StatefulWidget {
@@ -99,17 +97,7 @@ class _RelatedCardState extends State<RelatedCard>
 
   @override
   Widget build(BuildContext context) {
-    final anime = widget.anime;
-    final adapter = AnimeCardAdapter(anime);
-    final year = adapter.year;
-    final episodeCount = adapter.episodeCount;
-    final score = adapter.score;
-    final statusLabel = adapter.statusLabel;
-    final posterUrl = adapter.posterUrl;
-    final displayTitle = adapter.displayTitle;
-
-    final descriptionSnippet = _descriptionSnippet;
-
+    final adapter = AnimeCardAdapter(widget.anime);
     final posterWidth = widget.compact ? 100.0 : 120.0;
     final posterHeight = posterWidth * 1.5;
 
@@ -155,7 +143,7 @@ class _RelatedCardState extends State<RelatedCard>
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: AppImage(
-                        url: posterUrl,
+                        url: adapter.posterUrl,
                         fit: BoxFit.cover,
                         memCacheWidth: posterWidth.round() * 2,
                       ),
@@ -163,92 +151,11 @@ class _RelatedCardState extends State<RelatedCard>
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          displayTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppFonts.display,
-                            fontWeight: FontWeight.w500,
-                            fontSize: widget.compact ? 13.5 : 15,
-                            height: 1.25,
-                            letterSpacing: -0.25,
-                            color: AppColors.text,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            if (score != null && score > 0) ...[
-                              AppIcon(
-                                AppIcons.star,
-                                size: 13,
-                                color: AppColors.gold,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                formatScore(score),
-                                style: TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSoft,
-                                ),
-                              ),
-                              const SizedBox(width: 9),
-                            ],
-                            Expanded(
-                              child: Text(
-                                [
-                                  if (year != null) '$year',
-                                  if (episodeCount != null && episodeCount > 0)
-                                    '$episodeCount сер.',
-                                  if (statusLabel.isNotEmpty) statusLabel,
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: AppFonts.body,
-                                  fontSize: 11,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_descriptionLoading) ...[
-                          const SizedBox(height: 8),
-                          const SkeletonRegion(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SkeletonLine(height: 9),
-                                SizedBox(height: 6),
-                                SkeletonLine(fraction: 0.88, height: 9),
-                                SizedBox(height: 6),
-                                SkeletonLine(fraction: 0.6, height: 9),
-                              ],
-                            ),
-                          ),
-                        ] else if (descriptionSnippet != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            descriptionSnippet,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppFonts.body,
-                              fontSize: widget.compact ? 11.5 : 12.5,
-                              height: 1.5,
-                              color: AppColors.textSoft.withValues(alpha: 0.85),
-                            ),
-                          ),
-                        ],
-                      ],
+                    child: RelatedInfo(
+                      anime: adapter,
+                      compact: widget.compact,
+                      description: _descriptionSnippet,
+                      loading: _descriptionLoading,
                     ),
                   ),
                   const SizedBox(width: 10),

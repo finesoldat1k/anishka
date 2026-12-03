@@ -3,7 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/preference_card.dart';
 import '../../../ui/widgets/preference_choices.dart';
-import 'layout.dart';
+
+String playerQualityLabel(String quality) => switch (quality) {
+  'auto' => 'авто',
+  'embed' => 'embed',
+  _ => '${quality}p',
+};
 
 class PlayerQualityPanel extends StatelessWidget {
   const PlayerQualityPanel({

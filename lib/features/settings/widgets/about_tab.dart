@@ -1,13 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
-
-import 'package:anishka/ui/icons/app_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../ui/widgets/app_ink_well.dart';
-import '../../../ui/widgets/brand_mark.dart';
+import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/preference_card.dart';
+import 'about_brand.dart';
+import 'sources.dart';
 
 /// Static product information, privacy notes, and attribution links.
 class AboutTab extends StatelessWidget {
@@ -17,66 +15,7 @@ class AboutTab extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.planned.withValues(alpha: 0.16),
-              AppColors.surface,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.planned.withValues(alpha: 0.25)),
-        ),
-        child: Row(
-          children: [
-            BrandMark(size: 48, showName: false),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'анишка',
-                        style: TextStyle(
-                          fontFamily: AppFonts.display,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.text,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.background.withValues(alpha: .4),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '1.0.0',
-                          style: preferenceHintStyle.copyWith(fontSize: 10.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text('аниме без лишнего', style: preferenceHintStyle),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      const AboutBrand(),
       const SizedBox(height: 12),
       PreferenceCard(
         title: 'что это',
@@ -98,7 +37,7 @@ class AboutTab extends StatelessWidget {
           children: [
             Text('каталог и метаданные', style: _sourceGroupStyle),
             const SizedBox(height: 8),
-            const _SourceGrid(
+            const SettingsSourceGrid(
               sources: [
                 (
                   name: 'shikimori',
@@ -115,7 +54,7 @@ class AboutTab extends StatelessWidget {
             const SizedBox(height: 18),
             Text('видеобиблиотеки', style: _sourceGroupStyle),
             const SizedBox(height: 8),
-            const _SourceGrid(
+            const SettingsSourceGrid(
               sources: [
                 (
                   name: 'anilibria',
@@ -187,7 +126,7 @@ class AboutTab extends StatelessWidget {
       PreferenceCard(
         title: 'разработка',
         icon: AppIcons.buildings,
-        child: const _SourceGrid(
+        child: const SettingsSourceGrid(
           sources: [
             (
               name: 'flutter',
@@ -224,120 +163,3 @@ TextStyle get _sourceGroupStyle => TextStyle(
   letterSpacing: .2,
   color: AppColors.textMuted,
 );
-
-class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.name, required this.role, required this.url});
-
-  final String name;
-  final String role;
-  final String url;
-
-  Future<void> _open() async {
-    try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // External links are optional.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.backgroundLift.withValues(alpha: .5),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: AppColors.border),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: AppInkWell(
-      onTap: _open,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.planned.withValues(alpha: .11),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Text(
-                name.characters.first.toLowerCase(),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.planned,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name.toLowerCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    role.toLowerCase(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: preferenceHintStyle.copyWith(fontSize: 10.5),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppIcon(
-              AppIcons.arrowSquareOut,
-              size: 15,
-              color: AppColors.textMuted,
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _SourceGrid extends StatelessWidget {
-  const _SourceGrid({required this.sources});
-
-  final List<({String name, String role, String url})> sources;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final columns = ((constraints.maxWidth + 10) / (250 * scale + 10))
-          .floor()
-          .clamp(1, 3);
-      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-      return Wrap(
-        spacing: 10,
-        runSpacing: 8,
-        children: [
-          for (final source in sources)
-            SizedBox(
-              width: width,
-              child: _SourceRow(
-                name: source.name,
-                role: source.role,
-                url: source.url,
-              ),
-            ),
-        ],
-      );
-    },
-  );
-}

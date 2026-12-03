@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../ui/widgets/app_refresh.dart';
 import '../../../ui/widgets/skeleton.dart';
 import '../../../ui/widgets/state_views.dart';
-import 'details_skeleton.dart';
+import 'skeleton.dart';
 import 'status.dart';
 
 /// Keeps the page content visible while a refresh is in progress.

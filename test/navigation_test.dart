@@ -20,7 +20,7 @@ import 'package:anishka/core/utils/keyboard.dart';
 import 'package:anishka/features/details/screen.dart';
 import 'package:anishka/features/episodes/screen.dart';
 import 'package:anishka/features/voices/screen.dart';
-import 'package:anishka/features/details/widgets/stills_viewer.dart';
+import 'package:anishka/features/details/widgets/viewer.dart';
 import 'package:anishka/features/home/screen.dart';
 import 'package:anishka/features/home/widgets/library_view.dart';
 import 'package:anishka/features/home/widgets/ongoing_view.dart';

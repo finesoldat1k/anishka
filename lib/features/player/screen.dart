@@ -28,8 +28,8 @@ import 'frame_preview_controller.dart';
 import 'playback_tracks.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/completion.dart';
+import 'widgets/embed.dart';
 import 'widgets/episode_picker_sheet.dart';
-import 'widgets/layout.dart';
 import 'widgets/quality.dart';
 import 'widgets/seek_feedback.dart';
 import 'widgets/shortcuts.dart';
@@ -38,6 +38,7 @@ import 'widgets/player_surface.dart';
 import 'widgets/settings_panel.dart';
 import 'widgets/speed_panel.dart';
 import 'widgets/tracks_panel.dart';
+import 'widgets/top_bar.dart';
 import 'widgets/viewport.dart';
 
 /// полноэкранный плеер anishka: hls через media_kit и собственные контролы.

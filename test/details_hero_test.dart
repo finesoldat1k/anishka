@@ -8,7 +8,7 @@ import 'package:anishka/core/models/anime_source.dart';
 import 'package:anishka/core/models/shikimori_anime.dart';
 import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/details/widgets/details_hero.dart';
+import 'package:anishka/features/details/widgets/hero.dart';
 
 void main() {
   testWidgets('bookmark menu opens and saves the selected status', (

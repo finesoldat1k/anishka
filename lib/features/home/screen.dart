@@ -8,14 +8,11 @@ import '../../core/models/shikimori_anime.dart';
 import '../../core/storage/library_store.dart';
 import '../../core/storage/app_settings_store.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/layout.dart';
-import '../../ui/widgets/view_toggle.dart';
 import 'home_tab.dart';
+import 'widgets/content.dart';
 import 'widgets/home_header.dart';
-import 'widgets/home_tabs.dart';
-import 'widgets/library_view.dart';
-import 'widgets/ongoing_view.dart';
+import 'widgets/navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -115,47 +112,13 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeTab.completed: library.countStatus(CollectionStatus.completed),
     };
 
-    final content = switch (_tab) {
-      HomeTab.airing => OngoingView(
-        key: const ValueKey('airing'),
-        onOpen: _openAnime,
-        grid: mode == AnimeViewMode.grid,
-      ),
-      HomeTab.favorites => LibraryView(
-        key: const ValueKey('favorites'),
-        tab: HomeTab.favorites,
-        entries: library.favorites(),
-        onOpen: _openAnime,
-        onBrowse: () => _selectTab(HomeTab.airing),
-        grid: mode == AnimeViewMode.grid,
-      ),
-      HomeTab.watching => LibraryView(
-        key: const ValueKey('watching'),
-        tab: HomeTab.watching,
-        entries: library.byStatus(CollectionStatus.watching),
-        onOpen: _openAnime,
-        onBrowse: () => _selectTab(HomeTab.airing),
-        grid: mode == AnimeViewMode.grid,
-      ),
-      HomeTab.planned => LibraryView(
-        key: const ValueKey('planned'),
-        tab: HomeTab.planned,
-        entries: library.byStatus(CollectionStatus.planned),
-        onOpen: _openAnime,
-        onBrowse: () => _selectTab(HomeTab.airing),
-        grid: mode == AnimeViewMode.grid,
-      ),
-      HomeTab.completed => LibraryView(
-        key: const ValueKey('completed'),
-        tab: HomeTab.completed,
-        entries: library.byStatus(CollectionStatus.completed),
-        onOpen: _openAnime,
-        onBrowse: () => _selectTab(HomeTab.airing),
-        grid: mode == AnimeViewMode.grid,
-      ),
-    };
-
-    final viewToggle = ViewToggle(mode: mode, onChanged: settings.setViewMode);
+    final content = HomeContent(
+      tab: _tab,
+      library: library,
+      grid: mode == AnimeViewMode.grid,
+      onOpen: _openAnime,
+      onBrowse: () => _selectTab(HomeTab.airing),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -183,45 +146,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: padding),
-                    child: compact && !short
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              HomeTabs(
-                                selected: _tab,
-                                onSelected: _selectTab,
-                                counts: counts,
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Text(
-                                    'вид',
-                                    style: TextStyle(
-                                      fontFamily: AppFonts.body,
-                                      fontSize: 10.5,
-                                      color: AppColors.textFaint,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  viewToggle,
-                                ],
-                              ),
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: HomeTabs(
-                                  selected: _tab,
-                                  onSelected: _selectTab,
-                                  counts: counts,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              viewToggle,
-                            ],
-                          ),
+                    child: HomeNavigation(
+                      compact: compact,
+                      short: short,
+                      selected: _tab,
+                      onSelected: _selectTab,
+                      counts: counts,
+                      mode: mode,
+                      onModeChanged: settings.setViewMode,
+                    ),
                   ),
                   SizedBox(height: short ? 8 : 16),
                   Expanded(

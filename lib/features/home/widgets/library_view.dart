@@ -5,7 +5,7 @@ import '../../../core/models/anime_release.dart';
 import '../../../core/storage/library_store.dart';
 import '../../../core/theme/app_scroll_behavior.dart';
 import '../../../core/utils/format.dart';
-import '../../../ui/widgets/anime_card.dart';
+import '../../../ui/widgets/anime_grid.dart';
 import '../../../ui/widgets/anime_list_tile.dart';
 import '../../../ui/widgets/section_header.dart';
 import '../../../ui/widgets/state_views.dart';

@@ -11,6 +11,7 @@ import '../../../ui/widgets/state_views.dart';
 import '../../../ui/widgets/episode_card.dart';
 import 'header.dart';
 import 'list.dart';
+import 'skeleton.dart';
 
 /// The episode page's scrollable presentation, independent of route state.
 class EpisodeCatalog extends StatefulWidget {

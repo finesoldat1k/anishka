@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart' show AppFonts;
 import '../../../core/utils/format.dart';
 import '../../../ui/icons/app_icons.dart';
 import '../../../ui/widgets/anime_card.dart';
+import '../../../ui/widgets/anime_skeleton.dart';
 import '../../../ui/widgets/app_ink_well.dart';
 import '../../../ui/widgets/skeleton.dart';
 

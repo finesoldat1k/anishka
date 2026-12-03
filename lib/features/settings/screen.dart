@@ -17,11 +17,13 @@ import '../../core/theme/app_scroll_behavior.dart';
 import '../../core/theme/theme_palette.dart';
 import '../../core/utils/errors.dart';
 import '../../ui/widgets/app_page.dart';
+import 'widgets/backup_preview.dart';
+import 'widgets/config_preview.dart';
 import 'widgets/content.dart';
-import 'widgets/dialogs.dart';
 import 'widgets/layout.dart';
 import 'widgets/sections.dart';
 import 'widgets/theme_editor.dart';
+import 'widgets/theme_import.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
