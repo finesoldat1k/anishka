@@ -14,14 +14,13 @@ import 'package:anishka/data/api/metadata/shikimori.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/api/sources/yani.dart' as yani_src;
 import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_franchise.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
-import 'package:anishka/data/models/translation.dart';
-import 'package:anishka/data/models/voiceover.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
 
 /// TTL constants.
@@ -44,6 +43,7 @@ class UnifiedRepository implements AnimeRepository {
 
   final ApiServiceRegistry _registry;
   final UnifiedCache _cache;
+  final AnimeModelMapper _mapper = const AnimeModelMapper();
 
   /// Optional AniList lookup for Shikimori entries whose poster is missing.
   final AniListPosterService? _posterFallback;
@@ -263,10 +263,7 @@ class UnifiedRepository implements AnimeRepository {
         attempts: 2,
         timeout: const Duration(seconds: 8),
       );
-      return list
-          .map(_convertToShikimoriAnime)
-          .where((anime) => anime.id > 0)
-          .toList();
+      return list.map(_mapper.toAnime).where((anime) => anime.id > 0).toList();
     } else {
       // Other providers: search for popular anime
       final list = await _safe<List<UnifiedMetadata>>(
@@ -278,7 +275,7 @@ class UnifiedRepository implements AnimeRepository {
       if (list == null) {
         throw const ApiException('не удалось загрузить каталог.');
       }
-      return list.map(_convertToShikimoriAnime).toList();
+      return list.map(_mapper.toAnime).toList();
     }
   }
 
@@ -345,7 +342,7 @@ class UnifiedRepository implements AnimeRepository {
     bool refresh = false,
   }) async {
     final results = await search(query: query, refresh: refresh);
-    return results.map(_convertToShikimoriAnime).toList();
+    return results.map(_mapper.toAnime).toList();
   }
 
   /// Base details — try Shikimori first, then AniList/Jikan/Yani fallback.
@@ -364,7 +361,7 @@ class UnifiedRepository implements AnimeRepository {
     if (base == null) {
       throw Exception('Аниме не найдено: $id');
     }
-    return _convertToShikimoriDetails(base);
+    return _mapper.toDetails(base);
   }
 
   /// Enriched details — all providers contribute all fields.
@@ -373,7 +370,7 @@ class UnifiedRepository implements AnimeRepository {
     bool refresh = false,
   }) async {
     final enriched = await getEnrichedMetadata(id, refresh: refresh);
-    return _convertToShikimoriDetails(enriched);
+    return _mapper.toDetails(enriched);
   }
 
   /// Last fully loaded result, if it is still fresh.
@@ -970,7 +967,7 @@ class UnifiedRepository implements AnimeRepository {
 
     onPartial?.call(
       AnimeWithSources(
-        shikimoriAnime: _convertToShikimoriDetails(baseDetails),
+        shikimoriAnime: _mapper.toDetails(baseDetails),
         sources: const [],
         related: const [],
       ),
@@ -991,10 +988,10 @@ class UnifiedRepository implements AnimeRepository {
     final related = results[2] as List<ShikimoriAnime>;
 
     // 3. Convert enriched metadata to legacy ShikimoriAnimeDetails for UI.
-    final shikimoriDetails = _convertToShikimoriDetails(enriched);
+    final shikimoriDetails = _mapper.toDetails(enriched);
 
     // 4. Build AnimeSource objects from UnifiedSources.
-    final animeSources = _buildAnimeSources(shikimoriDetails, sources);
+    final animeSources = _mapper.toSources(shikimoriDetails, sources);
 
     // 5. Deduplicate by voiceover.
     final deduplicated = _deduplicateSources(animeSources);
@@ -1025,81 +1022,10 @@ class UnifiedRepository implements AnimeRepository {
         final bYear = b.year ?? 9999;
         return aYear.compareTo(bYear);
       });
-      return filtered.map(_convertToShikimoriAnime).toList();
+      return filtered.map(_mapper.toAnime).toList();
     } catch (_) {
       return const [];
     }
-  }
-
-  List<AnimeSource> _buildAnimeSources(
-    ShikimoriAnimeDetails shikimori,
-    List<UnifiedSource> sources,
-  ) {
-    final animeSources = <AnimeSource>[];
-
-    for (final source in sources) {
-      if (source.episodes.isEmpty) continue;
-
-      final episodes = source.episodes.map(_convertEpisode).toList()
-        ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
-
-      final release = AnimeRelease(
-        id: shikimori.id,
-        alias: '',
-        name: shikimori.displayTitle,
-        englishName: shikimori.name,
-        description: shikimori.descriptionText,
-        year: shikimori.year,
-        type: shikimori.kind,
-        season: null,
-        ageRating: shikimori.rating?.toUpperCase(),
-        shikimoriRating: shikimori.scoreValue,
-        internalRating: null,
-        posterPath: shikimori.posterOriginalUrl ?? shikimori.metadataPoster,
-        posterThumbPath: shikimori.posterUrl,
-        backgroundPath: shikimori.backgroundUrl ?? shikimori.metadataBackground,
-        isOngoing: shikimori.isOngoing,
-        isInProduction: shikimori.status == 'anons',
-        episodesTotal: episodes.length,
-        genres: shikimori.allGenres,
-        members: const [],
-        episodes: episodes,
-        publishDay: null,
-        blockedByGeo: false,
-        blockedByCopyrights: false,
-        freshAt: null,
-        notification: null,
-        shikimoriId: shikimori.id,
-      );
-
-      final voiceover = GenericVoiceover(
-        id:
-            '${source.providerId}_${_stableId(source.title)}'
-            '${source.translation.identity == const TranslationInfo().identity ? '' : '_${source.translation.identity}'}',
-        title: source.title,
-        subtitle: source.subtitle ?? '${source.providerId} · ${source.title}',
-        source: source.providerId,
-        // Older caches from these providers put anime frames in the logo field.
-        logoUrl:
-            const {'kodik', 'hdrezka', 'sameband'}.contains(source.providerId)
-            ? null
-            : source.logoUrl,
-        episodeCount: episodes.length,
-        translation: source.translation,
-      );
-
-      animeSources.add(
-        AnimeSource(
-          id: source.id,
-          shikimoriAnime: shikimori,
-          release: release,
-          voiceover: voiceover,
-          sourceType: source.providerId,
-        ),
-      );
-    }
-
-    return animeSources;
   }
 
   List<AnimeSource> _deduplicateSources(List<AnimeSource> sources) {
@@ -1130,15 +1056,6 @@ class UnifiedRepository implements AnimeRepository {
     });
 
     return result;
-  }
-
-  String _stableId(String value) {
-    var hash = 0x811c9dc5;
-    for (final unit in value.toLowerCase().codeUnits) {
-      hash ^= unit;
-      hash = (hash * 0x01000193) & 0xFFFFFFFF;
-    }
-    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   String _normalizeTitle(String? value) {
@@ -1174,7 +1091,7 @@ class UnifiedRepository implements AnimeRepository {
         ?.getSource(source.id)
         .timeout(const Duration(seconds: 8));
     if (fresh == null || fresh.episodes.isEmpty) return null;
-    final sources = _buildAnimeSources(source.shikimoriAnime, [fresh]);
+    final sources = _mapper.toSources(source.shikimoriAnime, [fresh]);
     return sources.isEmpty ? null : sources.first;
   }
 
@@ -1195,7 +1112,7 @@ class UnifiedRepository implements AnimeRepository {
             .timeout(const Duration(seconds: 8));
         if (fresh != null) {
           for (final item in fresh.episodes) {
-            if (item.ordinal == episode.ordinal) return _convertEpisode(item);
+            if (item.ordinal == episode.ordinal) return _mapper.toEpisode(item);
           }
         }
       } else {
@@ -1292,7 +1209,7 @@ class UnifiedRepository implements AnimeRepository {
     if (source == null || source.episodes.isEmpty) {
       throw Exception('Release not found: $id');
     }
-    return _animeReleaseFromSource(id, source);
+    return _mapper.toRelease(id, source);
   }
 
   /// Franchise releases for a release id (best-effort; sources do not expose
@@ -1305,164 +1222,5 @@ class UnifiedRepository implements AnimeRepository {
     // Source providers do not expose a franchise endpoint. Return empty so the
     // legacy flow degrades gracefully instead of failing.
     return const [];
-  }
-
-  AnimeRelease _animeReleaseFromSource(int id, UnifiedSource source) {
-    final episodes =
-        source.episodes
-            .map(
-              (e) => AnimeEpisode(
-                id: e.id,
-                ordinal: e.ordinal,
-                name: e.title,
-                hls480: e.hls480,
-                hls720: e.hls720,
-                hls1080: e.hls1080,
-                durationSeconds: e.duration,
-                previewPath: e.posterUrl,
-                openingStart: e.openingStart,
-                openingStop: e.openingStop,
-                endingStart: e.endingStart,
-                endingStop: e.endingStop,
-                sortOrder: e.ordinal,
-                resolverSource: e.resolverSource,
-                resolverId: e.resolverId,
-                embedUrl: e.embedUrl,
-                embedLabel: e.embedLabel,
-                streamHeaders: e.streamHeaders,
-              ),
-            )
-            .toList()
-          ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
-
-    return AnimeRelease(
-      id: id,
-      alias: '',
-      name: source.title,
-      englishName: source.title,
-      description: '',
-      year: null,
-      type: null,
-      season: null,
-      ageRating: null,
-      shikimoriRating: null,
-      internalRating: null,
-      posterPath: source.logoUrl,
-      posterThumbPath: source.logoUrl,
-      backgroundPath: null,
-      isOngoing: false,
-      isInProduction: false,
-      episodesTotal: episodes.length,
-      genres: const [],
-      members: const [],
-      episodes: episodes,
-      publishDay: null,
-      blockedByGeo: false,
-      blockedByCopyrights: false,
-      freshAt: null,
-      notification: null,
-      shikimoriId: null,
-    );
-  }
-
-  // ============ legacy model conversion ============
-
-  ShikimoriAnimeDetails _convertToShikimoriDetails(UnifiedMetadata m) {
-    return ShikimoriAnimeDetails(
-      id: m.shikimoriId > 0 ? m.shikimoriId : m.id,
-      name: m.englishTitle ?? m.title,
-      russian: m.title,
-      kind: m.kind ?? 'tv',
-      score: (m.score ?? 0).toString(),
-      status: m.status ?? 'released',
-      episodes: m.episodes ?? 0,
-      episodesAired: m.episodes ?? 0,
-      image: ShikimoriImage(
-        original: m.posterUrl,
-        preview: m.posterUrl,
-        x96: null,
-        x48: null,
-      ),
-      url: '',
-      airedOn: null,
-      releasedOn: null,
-      duration: m.duration,
-      description: m.description ?? '',
-      descriptionHtml: m.description,
-      rating: m.ageRating,
-      english: m.englishTitle != null ? [m.englishTitle!] : null,
-      japanese: m.japaneseTitle != null ? [m.japaneseTitle!] : null,
-      synonyms: null,
-      genres: m.genres
-          .map((g) => ShikimoriGenre(id: g.hashCode, name: g, russian: g))
-          .toList(),
-      studios: m.studios
-          .map((s) => ShikimoriStudio(id: s.hashCode, name: s))
-          .toList(),
-      videos: const [],
-      trailerUrl: m.trailerUrl,
-      trailerThumbnail: m.trailerThumbnail,
-      trailerSite: m.trailerSite,
-      screenshots: m.screenshots,
-      franchise: m.franchise,
-      metadataPoster: m.posterUrl,
-      metadataBackground: m.backgroundUrl,
-      metadataScore: m.score,
-      metadataYear: m.year,
-      metadataEpisodes: m.episodes,
-      metadataDuration: m.duration,
-      metadataDescription: m.description,
-      metadataEnglishTitle: m.englishTitle,
-      metadataGenres: m.genres,
-      metadataStudios: m.studios,
-      anilibriaPosterFallback: null,
-      anilibriaBackgroundFallback: null,
-    );
-  }
-
-  ShikimoriAnime _convertToShikimoriAnime(UnifiedMetadata m) {
-    return ShikimoriAnime(
-      id: m.shikimoriId > 0 ? m.shikimoriId : m.id,
-      name: m.englishTitle ?? m.title,
-      russian: m.title,
-      kind: m.kind ?? 'tv',
-      score: (m.score ?? 0).toString(),
-      status: m.status ?? 'released',
-      episodes: m.episodes ?? 0,
-      episodesAired: m.episodes ?? 0,
-      image: ShikimoriImage(
-        original: m.posterUrl,
-        preview: m.posterUrl,
-        x96: null,
-        x48: null,
-      ),
-      url: '',
-      airedOn: m.year != null ? '${m.year}-01-01' : null,
-      releasedOn: null,
-    );
-  }
-
-  AnimeEpisode _convertEpisode(UnifiedEpisode e) {
-    return AnimeEpisode(
-      id: e.id,
-      ordinal: e.ordinal,
-      name: e.title,
-      hls480: e.hls480,
-      hls720: e.hls720,
-      hls1080: e.hls1080,
-      durationSeconds: e.duration,
-      previewPath: e.posterUrl,
-      openingStart: e.openingStart,
-      openingStop: e.openingStop,
-      endingStart: e.endingStart,
-      endingStop: e.endingStop,
-      sortOrder: e.ordinal,
-      resolverSource: e.resolverSource,
-      resolverId: e.resolverId,
-      embedUrl: e.embedUrl,
-      embedLabel: e.embedLabel,
-      streamHeaders: e.streamHeaders,
-      subtitles: e.subtitles,
-    );
   }
 }

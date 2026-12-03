@@ -37,6 +37,26 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test('feature UI does not depend on another feature UI', () {
+    final violations = <String>[];
+    for (final file in dartFiles('lib/ui')) {
+      final parts = file.path.split('/');
+      final uiIndex = parts.lastIndexOf('ui');
+      if (uiIndex < 0 || uiIndex + 1 >= parts.length) continue;
+      final feature = parts[uiIndex + 1];
+      if (feature == 'core') continue;
+      for (final uri in dependencies(file)) {
+        final match = RegExp(r'package:anishka/ui/([^/]+)/').firstMatch(uri);
+        if (match != null &&
+            match.group(1) != feature &&
+            match.group(1) != 'core') {
+          violations.add('${file.path}: $uri');
+        }
+      }
+    }
+    expect(violations, isEmpty);
+  });
+
   test('view models do not import widgets, navigation or network clients', () {
     final violations = [
       for (final file in dartFiles(

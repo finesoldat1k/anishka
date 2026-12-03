@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:anishka/data/models/shikimori_anime.dart';
-import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/anime_catalog_repository.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/view_models/view_model.dart';
 import 'package:anishka/utils/errors.dart';
@@ -22,7 +22,7 @@ class SearchViewModel extends ViewModel {
     'клинок, рассекающий демонов',
   ];
 
-  final AnimeRepository _repository;
+  final AnimeCatalogRepository _repository;
   final SearchStore _history;
   final Duration debounceDuration;
   Timer? _debounce;

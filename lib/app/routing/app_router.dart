@@ -1,6 +1,7 @@
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
+import 'package:anishka/ui/core/navigation/related_route_args.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/app_back_button.dart';
@@ -9,7 +10,6 @@ import 'package:anishka/ui/details/details_screen.dart';
 import 'package:anishka/ui/episodes/episodes_screen.dart';
 import 'package:anishka/ui/home/home_screen.dart';
 import 'package:anishka/ui/player/player_screen.dart';
-import 'package:anishka/ui/related/models/related_args.dart';
 import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
 import 'package:anishka/ui/settings/settings_screen.dart';
@@ -168,7 +168,7 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
           final id = int.tryParse(state.pathParameters['id'] ?? '');
           if (id == null || id <= 0) return const _RouteError().asPage(state);
           final extra = state.extra;
-          final args = extra is RelatedArgs ? extra : null;
+          final args = extra is RelatedRouteArgs ? extra : null;
           final items =
               args?.items ??
               (extra is List

@@ -18,7 +18,9 @@ class RelatedCatalog extends StatelessWidget {
     required this.error,
     required this.onRetry,
     required this.onOpen,
-    required this.loadDescription,
+    required this.descriptionFor,
+    required this.descriptionLoadingFor,
+    required this.onLoadDescription,
   });
 
   final int? animeId;
@@ -28,7 +30,9 @@ class RelatedCatalog extends StatelessWidget {
   final String? error;
   final VoidCallback onRetry;
   final ValueChanged<ShikimoriAnime> onOpen;
-  final Future<String?> Function(ShikimoriAnime anime) loadDescription;
+  final String? Function(ShikimoriAnime anime) descriptionFor;
+  final bool Function(ShikimoriAnime anime) descriptionLoadingFor;
+  final ValueChanged<ShikimoriAnime> onLoadDescription;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +114,9 @@ class RelatedCatalog extends StatelessWidget {
                   anime: anime,
                   onTap: () => onOpen(anime),
                   compact: compact,
-                  loadDescription: () => loadDescription(anime),
+                  description: descriptionFor(anime),
+                  descriptionLoading: descriptionLoadingFor(anime),
+                  onLoadDescription: () => onLoadDescription(anime),
                 );
               },
             ),

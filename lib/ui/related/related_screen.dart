@@ -84,7 +84,9 @@ class _RelatedScreenState extends State<RelatedScreen> {
               onRetry: () => _model.load(refresh: true),
               onOpen: (anime) =>
                   context.push('/anime/shikimori/${anime.id}', extra: anime),
-              loadDescription: _model.loadDescription,
+              descriptionFor: _model.descriptionFor,
+              descriptionLoadingFor: _model.descriptionLoadingFor,
+              onLoadDescription: _model.loadDescription,
             ),
           ),
         ),

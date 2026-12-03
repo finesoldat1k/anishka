@@ -12,6 +12,12 @@ class FakeAnimeRepository implements AnimeRepository {
     void Function(AnimeWithSources)? onPartial,
   )?
   details;
+  Future<ShikimoriAnimeDetails> Function(
+    int id,
+    bool refresh,
+    String? titleHint,
+  )?
+  animeDetails;
   Future<AnimeRelease> Function(int id)? loadRelease;
   AnimeWithSources? cached;
 
@@ -41,6 +47,13 @@ class FakeAnimeRepository implements AnimeRepository {
     String? titleHint,
     void Function(AnimeWithSources partial)? onPartial,
   }) => details!(shikimoriId, refresh, onPartial);
+
+  @override
+  Future<ShikimoriAnimeDetails> getShikimoriDetails(
+    int id, {
+    bool refresh = false,
+    String? titleHint,
+  }) => animeDetails!(id, refresh, titleHint);
 
   @override
   Future<AnimeRelease> release(int id, {bool refresh = false}) =>

@@ -2,11 +2,11 @@ import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
+import 'package:anishka/ui/core/navigation/related_route_args.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
 import 'package:anishka/ui/details/view_models/details_view_model.dart';
 import 'package:anishka/ui/details/widgets/details_content.dart';
 import 'package:anishka/ui/details/widgets/details_sections.dart';
-import 'package:anishka/ui/related/models/related_args.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -103,7 +103,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                   ),
                   onViewAllRelated: () => context.push(
                     '/anime/shikimori/${widget.shikimoriId}/related',
-                    extra: RelatedArgs(
+                    extra: RelatedRouteArgs(
                       items: anime.related,
                       title: anime.displayTitle,
                     ),

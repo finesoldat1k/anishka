@@ -108,54 +108,59 @@ Future<void> main() async {
     });
   }
   late final GoRouter router;
+  Widget homePage() => Scaffold(
+    body: Stack(
+      children: [
+        Positioned(
+          left: 80,
+          top: 80,
+          width: 80,
+          height: 80,
+          child: ValueListenableBuilder(
+            valueListenable: taps,
+            builder: (_, value, _) => ColoredBox(
+              color: value.isEven
+                  ? const Color(0xFF00FF00)
+                  : const Color(0xFFFF0000),
+            ),
+          ),
+        ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ElevatedButton(
+                key: probe,
+                focusNode: probeFocus,
+                onPressed: () {
+                  taps.value++;
+                  debugPrint('SMOKE TAP ${taps.value}');
+                },
+                child: const Text('probe input'),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                key: opener,
+                focusNode: openerFocus,
+                onPressed: () => unawaited(router.push('/watch')),
+                child: const Text('open video'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
   router = GoRouter(
     initialLocation: '/anime/shikimori/1',
     routes: [
       GoRoute(
         path: '/anime/shikimori/:id',
-        builder: (context, state) => Scaffold(
-          body: Stack(
-            children: [
-              Positioned(
-                left: 80,
-                top: 80,
-                width: 80,
-                height: 80,
-                child: ValueListenableBuilder(
-                  valueListenable: taps,
-                  builder: (_, value, _) => ColoredBox(
-                    color: value.isEven
-                        ? const Color(0xFF00FF00)
-                        : const Color(0xFFFF0000),
-                  ),
-                ),
-              ),
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ElevatedButton(
-                      key: probe,
-                      focusNode: probeFocus,
-                      onPressed: () {
-                        taps.value++;
-                        debugPrint('SMOKE TAP ${taps.value}');
-                      },
-                      child: const Text('probe input'),
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      key: opener,
-                      focusNode: openerFocus,
-                      onPressed: () => unawaited(router.push('/watch')),
-                      child: const Text('open video'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        builder: (context, state) => homePage(),
+      ),
+      GoRoute(
+        path: '/anime/shikimori/:id/voices/:voiceId/episodes',
+        builder: (context, state) => homePage(),
       ),
       GoRoute(
         path: '/watch',
@@ -186,8 +191,20 @@ Future<void> main() async {
   var announcedHome = false;
   var announcedPlayback = false;
   var ticks = 0;
+  var lastKnownWatchRoute = false;
   Timer.periodic(const Duration(milliseconds: 500), (_) {
-    final home = !router.state.uri.path.startsWith('/watch');
+    final configuration = router.routerDelegate.currentConfiguration;
+    if (configuration.matches.isNotEmpty) {
+      lastKnownWatchRoute = configuration.matches.any(
+        (match) =>
+            match is ImperativeRouteMatch &&
+            match.matches.uri.path.startsWith('/watch'),
+      );
+      if (!lastKnownWatchRoute) {
+        lastKnownWatchRoute = configuration.uri.path.startsWith('/watch');
+      }
+    }
+    final home = !lastKnownWatchRoute;
     homeTicks = home ? homeTicks + 1 : 0;
     if (home && homeTicks >= 4 && !announcedHome) {
       Offset center(GlobalKey key) {

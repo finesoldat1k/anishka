@@ -1,12 +1,12 @@
 import 'package:anishka/data/models/shikimori_anime.dart';
-import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/anime_catalog_repository.dart';
 import 'package:anishka/ui/core/view_models/view_model.dart';
 import 'package:anishka/utils/errors.dart';
 
 class OngoingViewModel extends ViewModel {
   OngoingViewModel({required this._repository, this.pageSize = 30});
 
-  final AnimeRepository _repository;
+  final AnimeCatalogRepository _repository;
   final int pageSize;
   List<ShikimoriAnime> _items = const [];
   int _page = 1;

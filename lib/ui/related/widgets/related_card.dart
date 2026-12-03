@@ -14,13 +14,17 @@ class RelatedCard extends StatefulWidget {
     required this.anime,
     required this.onTap,
     required this.compact,
-    required this.loadDescription,
+    required this.description,
+    required this.descriptionLoading,
+    required this.onLoadDescription,
   });
 
   final ShikimoriAnime anime;
   final VoidCallback onTap;
   final bool compact;
-  final Future<String?> Function() loadDescription;
+  final String? description;
+  final bool descriptionLoading;
+  final VoidCallback onLoadDescription;
 
   @override
   State<RelatedCard> createState() => _RelatedCardState();
@@ -30,8 +34,6 @@ class _RelatedCardState extends State<RelatedCard>
     with SingleTickerProviderStateMixin {
   bool _hovered = false;
   bool _pressed = false;
-  String? _descriptionSnippet;
-  bool _descriptionLoading = true;
   late final AnimationController _pressController;
   late final Animation<double> _pressAnimation;
 
@@ -45,32 +47,14 @@ class _RelatedCardState extends State<RelatedCard>
     _pressAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
       CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
     );
-    _loadDescription();
-  }
-
-  Future<void> _loadDescription() async {
-    final animeId = widget.anime.id;
-    try {
-      final description = await widget.loadDescription();
-      if (!mounted || widget.anime.id != animeId) return;
-      setState(() {
-        _descriptionSnippet = description;
-        _descriptionLoading = false;
-      });
-    } catch (_) {
-      if (mounted && widget.anime.id == animeId) {
-        setState(() => _descriptionLoading = false);
-      }
-    }
+    widget.onLoadDescription();
   }
 
   @override
   void didUpdateWidget(covariant RelatedCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.anime.id == widget.anime.id) return;
-    _descriptionSnippet = null;
-    _descriptionLoading = true;
-    _loadDescription();
+    widget.onLoadDescription();
   }
 
   @override
@@ -153,8 +137,8 @@ class _RelatedCardState extends State<RelatedCard>
                     child: RelatedInfo(
                       anime: adapter,
                       compact: widget.compact,
-                      description: _descriptionSnippet,
-                      loading: _descriptionLoading,
+                      description: widget.description,
+                      loading: widget.descriptionLoading,
                     ),
                   ),
                   const SizedBox(width: 10),

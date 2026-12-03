@@ -1,7 +1,7 @@
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
-import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/anime_details_repository.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/view_models/view_model.dart';
@@ -9,7 +9,7 @@ import 'package:anishka/utils/errors.dart';
 
 class DetailsViewModel extends ViewModel {
   DetailsViewModel({
-    required AnimeRepository repository,
+    required AnimeDetailsRepository repository,
     required this._library,
     required this._history,
     required this.animeId,
@@ -26,7 +26,7 @@ class DetailsViewModel extends ViewModel {
     _loading = _anime == null;
   }
 
-  final AnimeRepository _repository;
+  final AnimeDetailsRepository _repository;
   final LibraryStore _library;
   final SearchStore _history;
   final int animeId;

@@ -5,7 +5,7 @@ import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/voiceover.dart';
-import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/anime_playback_repository.dart';
 import 'package:anishka/data/services/playback/frame_extractor.dart';
 import 'package:anishka/data/services/playback/playback_stream_cache.dart';
 import 'package:anishka/data/storage/library_store.dart';
@@ -59,7 +59,7 @@ class PlayerViewModel extends ViewModel {
   int get focusRequest => _focusRequest;
   static const _hideDelay = Duration(seconds: 3);
 
-  final AnimeRepository _repository;
+  final AnimePlaybackRepository _repository;
   final LibraryStore _library;
   final PlaybackSettingsStore _playbackSettings;
 

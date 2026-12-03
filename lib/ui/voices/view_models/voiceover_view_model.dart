@@ -3,7 +3,7 @@ import 'dart:collection';
 
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/translation.dart';
-import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/anime_details_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
@@ -31,7 +31,7 @@ class VoiceoverViewModel extends ViewModel {
   }
 
   static final _expandedByServices = Expando<Map<int, Set<String>>>();
-  final AnimeRepository _repository;
+  final AnimeDetailsRepository _repository;
   final AppServices _services;
   final LibraryStore _library;
   final PlaybackSettingsStore _settings;
