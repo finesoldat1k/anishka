@@ -26,6 +26,17 @@ abstract interface class SourceProvider implements ServiceInfo {
   Future<List<UnifiedSource>> search(String query);
 }
 
+/// Optional lookup that needs all title variants to map IDs and studio tracks.
+///
+/// The provider owns matching and expansion for this path, and returns complete
+/// sources. The repository loader supplies a single deadline for the operation.
+abstract interface class MultiTitleSourceProvider implements SourceProvider {
+  Future<List<UnifiedSource>?> findSources(
+    int shikimoriId, {
+    required List<String> queries,
+  });
+}
+
 /// Optional capability for providers that resolve streams lazily.
 ///
 /// Implemented by scraped sources (HDRezka, Kodik, ...) where episode URLs are

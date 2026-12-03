@@ -8,11 +8,8 @@
 
 import 'dart:async';
 
-import 'package:anishka/data/api/exceptions.dart';
-import 'package:anishka/data/api/metadata/anilist_posters.dart';
-import 'package:anishka/data/api/metadata/shikimori.dart';
+import 'package:anishka/data/api/metadata/poster_provider.dart';
 import 'package:anishka/data/api/service_registry.dart';
-import 'package:anishka/data/api/sources/yani.dart' as yani_src;
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/anime_episode.dart';
@@ -21,7 +18,13 @@ import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/repositories/anime_metadata_merger.dart';
+import 'package:anishka/data/repositories/anime_poster_enricher.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
+import 'package:anishka/data/repositories/loaders/anime_metadata_loader.dart';
+import 'package:anishka/data/repositories/loaders/anime_source_loader.dart';
+import 'package:anishka/data/repositories/repository_request_policy.dart';
+import 'package:anishka/utils/normalize_title.dart';
 
 /// TTL constants.
 const _detailsTtl = Duration(minutes: 30);
@@ -38,15 +41,17 @@ class UnifiedRepository implements AnimeRepository {
     required this._cache,
     this._streamResolver,
     this._streamResolverDetailed,
-    this._posterFallback,
-  });
+    PosterProvider? posterFallback,
+  }) : _posters = AnimePosterEnricher(provider: posterFallback);
 
   final ApiServiceRegistry _registry;
   final UnifiedCache _cache;
   final AnimeModelMapper _mapper = const AnimeModelMapper();
-
-  /// Optional AniList lookup for Shikimori entries whose poster is missing.
-  final AniListPosterService? _posterFallback;
+  final AnimeSourceLoader _sourceLoader = const AnimeSourceLoader();
+  final AnimeMetadataLoader _metadataLoader = const AnimeMetadataLoader();
+  final AnimeMetadataMerger _metadataMerger = const AnimeMetadataMerger();
+  final RepositoryRequestPolicy _requests = const RepositoryRequestPolicy();
+  final AnimePosterEnricher _posters;
 
   /// Resolve an episode stream URL (injected by [AppServices]).
   final Future<String?> Function(AnimeEpisode, {required String quality})?
@@ -58,126 +63,6 @@ class UnifiedRepository implements AnimeRepository {
     required String quality,
   })?
   _streamResolverDetailed;
-
-  // ============ retry / timeout helpers ============
-
-  /// Run [action] with up to [attempts] attempts and a per-attempt timeout.
-  /// The last error is thrown if every attempt fails.
-  Future<T> _withRetry<T>(
-    Future<T> Function() action, {
-    int attempts = 2,
-    Duration timeout = const Duration(seconds: 8),
-  }) async {
-    Exception? last;
-    for (var i = 0; i < attempts; i++) {
-      try {
-        return await action().timeout(timeout);
-      } catch (e) {
-        // Retrying an authorization/not-found/rate-limit response immediately
-        // cannot fix it and amplifies pressure on the provider.
-        if (e is ApiException &&
-            e.statusCode != null &&
-            e.statusCode! >= 400 &&
-            e.statusCode! < 500 &&
-            e.statusCode != 408) {
-          rethrow;
-        }
-        if (e is FormatException) rethrow;
-        last = e is Exception ? e : Exception(e.toString());
-      }
-    }
-    throw last!;
-  }
-
-  /// Run [action] best-effort: never throws, returns [onError] (default null)
-  /// on any failure. Used for optional enrichment that must not block the page.
-  Future<T?> _safe<T>(Future<T?> Function() action, {T? onError}) async {
-    try {
-      return await action();
-    } catch (_) {
-      return onError;
-    }
-  }
-
-  /// Fill missing card posters from AniList (best-effort).
-  ///
-  /// Shikimori publishes `missing_original.jpg` for many newly added ongoing
-  /// entries. The model hides that placeholder, so those cards used to render
-  /// only the film icon. AniList uses the same MAL IDs and usually has the
-  /// real artwork already.
-  Future<List<ShikimoriAnime>> _withCardPosters(
-    List<ShikimoriAnime> items,
-  ) async {
-    final fallback = _posterFallback;
-    if (fallback == null || items.isEmpty) return items;
-    final missing = items
-        .where((item) => item.posterUrl == null)
-        .map((item) => item.id)
-        .toList();
-    if (missing.isEmpty) return items;
-
-    final posters = await fallback
-        .postersForIds(missing)
-        .timeout(
-          const Duration(seconds: 4),
-          onTimeout: () => const <int, String>{},
-        );
-    if (posters.isEmpty) return items;
-    return [
-      for (final item in items)
-        if (item.posterUrl == null && posters[item.id] != null)
-          item.copyWith(
-            image: ShikimoriImage(
-              original: posters[item.id],
-              preview: posters[item.id],
-              x96: posters[item.id],
-              x48: posters[item.id],
-            ),
-          )
-        else
-          item,
-    ];
-  }
-
-  Future<UnifiedMetadata> _withPosterFallback(UnifiedMetadata value) async {
-    final fallback = _posterFallback;
-    if (fallback == null || value.posterUrl != null || value.shikimoriId <= 0) {
-      return value;
-    }
-    final poster = await fallback
-        .posterFor(value.shikimoriId)
-        .timeout(const Duration(seconds: 4), onTimeout: () => null);
-    if (poster == null || poster.isEmpty) return value;
-    return value.copyWith(posterUrl: poster);
-  }
-
-  /// Batched poster fallback for search results.
-  Future<List<UnifiedMetadata>> _withMetadataPosters(
-    List<UnifiedMetadata> items,
-  ) async {
-    final fallback = _posterFallback;
-    if (fallback == null || items.isEmpty) return items;
-    final missing = items
-        .where((item) => item.posterUrl == null && item.shikimoriId > 0)
-        .map((item) => item.shikimoriId)
-        .toList();
-    if (missing.isEmpty) return items;
-
-    final posters = await fallback
-        .postersForIds(missing)
-        .timeout(
-          const Duration(seconds: 4),
-          onTimeout: () => const <int, String>{},
-        );
-    if (posters.isEmpty) return items;
-    return [
-      for (final item in items)
-        if (item.posterUrl == null && posters[item.shikimoriId] != null)
-          item.copyWith(posterUrl: posters[item.shikimoriId])
-        else
-          item,
-    ];
-  }
 
   // ============ cached loaders ============
 
@@ -214,18 +99,21 @@ class UnifiedRepository implements AnimeRepository {
     // Try providers in priority order (sequential, not parallel)
     for (final provider in providers) {
       try {
-        final list = await _loadPopularFromProvider(
+        final items = await _metadataLoader.loadPopular(
           provider,
-          limit,
-          order,
-          status,
-          kind,
+          limit: limit,
           page: page,
+          order: order,
+          status: status,
+          kind: kind,
         );
+        final list = items.map(_mapper.toAnime).toList();
         receivedResponse = true;
         if (list.isNotEmpty) {
           _registry.reportMetadataSuccess(provider.id);
-          final enriched = await _withCardPosters(list.take(limit).toList());
+          final enriched = await _posters.enrichCards(
+            list.take(limit).toList(),
+          );
           _cache.set(cacheKey, enriched, ttl: const Duration(minutes: 10));
           return enriched;
         }
@@ -240,43 +128,6 @@ class UnifiedRepository implements AnimeRepository {
       _cache.set(cacheKey, <ShikimoriAnime>[], ttl: const Duration(minutes: 1));
     }
     return const [];
-  }
-
-  /// Load popular items from a single provider with retry.
-  Future<List<ShikimoriAnime>> _loadPopularFromProvider(
-    MetadataProvider provider,
-    int limit,
-    String order,
-    String? status,
-    String? kind, {
-    int page = 1,
-  }) async {
-    if (provider is Shikimori) {
-      final list = await _withRetry(
-        () => provider.getPopular(
-          limit: limit,
-          page: page,
-          order: order,
-          status: status,
-          kind: kind,
-        ),
-        attempts: 2,
-        timeout: const Duration(seconds: 8),
-      );
-      return list.map(_mapper.toAnime).where((anime) => anime.id > 0).toList();
-    } else {
-      // Other providers: search for popular anime
-      final list = await _safe<List<UnifiedMetadata>>(
-        () => provider
-            .search(query: 'popular', limit: limit)
-            .timeout(const Duration(seconds: 8)),
-        onError: null,
-      );
-      if (list == null) {
-        throw const ApiException('не удалось загрузить каталог.');
-      }
-      return list.map(_mapper.toAnime).toList();
-    }
   }
 
   Future<List<UnifiedMetadata>> search({
@@ -304,7 +155,7 @@ class UnifiedRepository implements AnimeRepository {
     // Try providers in priority order. First successful provider wins.
     for (final provider in providers) {
       try {
-        final list = await _withRetry<List<UnifiedMetadata>>(
+        final list = await _requests.run<List<UnifiedMetadata>>(
           () => provider.search(query: trimmed, limit: limit),
           attempts: 2,
           timeout: const Duration(seconds: 8),
@@ -312,7 +163,7 @@ class UnifiedRepository implements AnimeRepository {
         receivedResponse = true;
         if (list.isNotEmpty) {
           _registry.reportMetadataSuccess(provider.id);
-          final enriched = await _withMetadataPosters(
+          final enriched = await _posters.enrichMetadata(
             list.take(limit).toList(),
           );
           _cache.set(cacheKey, enriched, ttl: const Duration(minutes: 5));
@@ -394,14 +245,16 @@ class UnifiedRepository implements AnimeRepository {
     if (providers.isEmpty) return null;
 
     // 1. Try Shikimori first (canonical ID).
-    final shikimori = _registry.getMetadataProvider('shikimori') as Shikimori?;
+    final shikimori = providers
+        .where((provider) => provider.id == 'shikimori')
+        .firstOrNull;
     if (shikimori != null) {
       try {
         final cacheKey = CacheKeys.shikimoriDetails(shikimoriId);
         final result = await _cache.getOrLoadPersistent<UnifiedMetadata>(
           key: cacheKey,
           loader: () async {
-            final details = await _withRetry<UnifiedMetadata?>(
+            final details = await _requests.run<UnifiedMetadata?>(
               () => shikimori.getDetails(shikimoriId),
               attempts: 2,
               timeout: const Duration(seconds: 8),
@@ -418,7 +271,9 @@ class UnifiedRepository implements AnimeRepository {
           encoder: (value) => value.toJson(),
         );
         if (result.shikimoriId > 0) {
-          return await _withPosterFallback(result);
+          return await _posters.enrichDetails(
+            result.copyWith(shikimoriId: shikimoriId),
+          );
         }
       } catch (_) {
         // Fall through to other providers.
@@ -433,20 +288,12 @@ class UnifiedRepository implements AnimeRepository {
         final result = await _cache.getOrLoadPersistent<UnifiedMetadata>(
           key: CacheKeys.fallbackDetails(shikimoriId),
           loader: () async {
-            final results = await Future.wait(
-              otherProviders.map((p) async {
-                try {
-                  final list = await p
-                      .search(query: titleHint, limit: 5)
-                      .timeout(const Duration(seconds: 8));
-                  return list.where((m) => m.title.isNotEmpty).toList();
-                } catch (_) {
-                  return <UnifiedMetadata>[];
-                }
-              }),
+            final result = await _metadataLoader.searchDetails(
+              providers: otherProviders,
+              title: titleHint,
             );
-            for (final list in results) {
-              if (list.isNotEmpty) return list.first;
+            if (result != null) {
+              return result.copyWith(shikimoriId: shikimoriId);
             }
             throw Exception('Аниме не найдено: $shikimoriId');
           },
@@ -456,14 +303,18 @@ class UnifiedRepository implements AnimeRepository {
               UnifiedMetadata.fromJson(json as Map<String, dynamic>),
           encoder: (value) => value.toJson(),
         );
-        if (result.title.isNotEmpty) return result;
+        if (result.title.isNotEmpty) {
+          return result.copyWith(shikimoriId: shikimoriId);
+        }
       } catch (_) {
         // Fall through to the provider-specific lookup below.
       }
     }
 
     // 3. Try Yani by shikimoriId directly (Yani indexes by shikimori_id).
-    final yani = _registry.getMetadataProvider('yani');
+    final yani = providers
+        .where((provider) => provider.id == 'yani')
+        .firstOrNull;
     if (yani != null) {
       try {
         final cacheKey = CacheKeys.yaniDetails(shikimoriId);
@@ -473,7 +324,9 @@ class UnifiedRepository implements AnimeRepository {
             final byId = await yani
                 .getDetails(shikimoriId)
                 .timeout(const Duration(seconds: 8));
-            if (byId != null && byId.title.isNotEmpty) return byId;
+            if (byId != null && byId.title.isNotEmpty) {
+              return byId.copyWith(shikimoriId: shikimoriId);
+            }
             throw Exception('Аниме не найдено в Yani: $shikimoriId');
           },
           ttl: _detailsTtl,
@@ -482,7 +335,9 @@ class UnifiedRepository implements AnimeRepository {
               UnifiedMetadata.fromJson(json as Map<String, dynamic>),
           encoder: (value) => value.toJson(),
         );
-        if (result.title.isNotEmpty) return result;
+        if (result.title.isNotEmpty) {
+          return result.copyWith(shikimoriId: shikimoriId);
+        }
       } catch (_) {}
     }
 
@@ -510,7 +365,7 @@ class UnifiedRepository implements AnimeRepository {
     // Try providers in priority order (sequential, but only 2 providers max)
     for (final provider in screenshotProviders) {
       try {
-        final list = await _withRetry<List<String>>(
+        final list = await _requests.run<List<String>>(
           () => provider.getScreenshots(shikimoriId),
           attempts: 1, // Reduced attempts for screenshots
           timeout: const Duration(seconds: 6), // Reduced timeout
@@ -539,11 +394,13 @@ class UnifiedRepository implements AnimeRepository {
     }
 
     // Only Shikimori implements getRelatedByFranchise
-    final shikimori = _registry.getMetadataProvider('shikimori');
+    final shikimori = _registry.enabledMetadata
+        .where((provider) => provider.id == 'shikimori')
+        .firstOrNull;
     if (shikimori == null) return const [];
 
     try {
-      final items = await _withRetry<List<UnifiedMetadata>>(
+      final items = await _requests.run<List<UnifiedMetadata>>(
         () => shikimori.getRelatedByFranchise(franchise, limit: limit),
         attempts: 1,
         timeout: const Duration(seconds: 6),
@@ -595,103 +452,20 @@ class UnifiedRepository implements AnimeRepository {
         .toList();
 
     // Parallel enrichment — every provider is best-effort.
-    final futures = <Future<UnifiedMetadata?>>[];
-    for (final provider in providers) {
-      futures.add(_safe(() => provider.getDetails(shikimoriId)).then((m) => m));
-    }
+    final (enrichments, screenshots) = await (
+      _metadataLoader.loadEnrichments(
+        shikimoriId: shikimoriId,
+        providers: providers,
+      ),
+      getScreenshots(shikimoriId),
+    ).wait;
 
-    final results = await Future.wait(futures);
-
-    // Also get screenshots from all providers.
-    final screenshotsFuture = getScreenshots(shikimoriId);
-    final screenshots = await screenshotsFuture;
-
-    return _mergeMetadata(
-      base,
-      results.whereType<UnifiedMetadata>().toList(),
-      screenshots,
-    ).copyWith(shikimoriId: shikimoriId);
-  }
-
-  /// Merge metadata from multiple providers into one unified record.
-  ///
-  /// Identity (shikimoriId, title) comes from [base]. Every other field is
-  /// filled from the first enrichment provider that has a non-null value.
-  /// This way if Shikimori lacks a poster but Jikan has it, Jikan's poster
-  /// is used. If Shikimori is down entirely, Yani's data fills the gaps.
-  UnifiedMetadata _mergeMetadata(
-    UnifiedMetadata base,
-    List<UnifiedMetadata> enrichments,
-    List<String> screenshots,
-  ) {
-    String? posterUrl = base.posterUrl;
-    String? backgroundUrl = base.backgroundUrl;
-    double? score = base.score;
-    int? year = base.year;
-    int? episodes = base.episodes;
-    int? duration = base.duration;
-    String? description = base.description;
-    String? englishTitle = base.englishTitle;
-    String? japaneseTitle = base.japaneseTitle;
-    String? status = base.status;
-    String? kind = base.kind;
-    String? ageRating = base.ageRating;
-    List<String> genres = base.genres;
-    List<String> studios = base.studios;
-    List<String> allScreenshots = [...base.screenshots, ...screenshots];
-
-    for (final m in enrichments) {
-      posterUrl ??= m.posterUrl;
-      backgroundUrl ??= m.backgroundUrl;
-      score ??= m.score;
-      year ??= m.year;
-      episodes ??= m.episodes;
-      duration ??= m.duration;
-      description ??= m.description;
-      englishTitle ??= m.englishTitle;
-      japaneseTitle ??= m.japaneseTitle;
-      status ??= m.status;
-      kind ??= m.kind;
-      ageRating ??= m.ageRating;
-      if (genres.isEmpty && m.genres.isNotEmpty) genres = m.genres;
-      if (studios.isEmpty && m.studios.isNotEmpty) studios = m.studios;
-      allScreenshots.addAll(m.screenshots);
-    }
-
-    final uniqueScreenshots = allScreenshots.toSet().toList();
-
-    return base.copyWith(
-      posterUrl: posterUrl,
-      backgroundUrl: backgroundUrl,
-      score: score,
-      year: year,
-      episodes: episodes,
-      duration: duration,
-      description: description,
-      englishTitle: englishTitle,
-      japaneseTitle: japaneseTitle,
-      status: status,
-      kind: kind,
-      ageRating: ageRating,
-      genres: genres,
-      studios: studios,
-      screenshots: uniqueScreenshots,
+    return _metadataMerger.merge(
+      shikimoriId: shikimoriId,
+      base: base,
+      enrichments: enrichments,
+      screenshots: screenshots,
     );
-  }
-
-  List<String> _buildSearchQueries(UnifiedMetadata base) {
-    final queries = <String>[];
-    void add(String? value) {
-      final text = value?.trim() ?? '';
-      if (text.isEmpty) return;
-      if (queries.any((q) => q.toLowerCase() == text.toLowerCase())) return;
-      queries.add(text);
-    }
-
-    add(base.title);
-    add(base.englishTitle);
-    add(base.japaneseTitle);
-    return queries.take(3).toList();
   }
 
   // ============ video sources ============
@@ -720,188 +494,19 @@ class UnifiedRepository implements AnimeRepository {
     int shikimoriId, {
     String? nameHint,
   }) async {
-    final base = await _safe<UnifiedMetadata>(
-      () => getBaseDetails(shikimoriId, titleHint: nameHint),
-    );
-
-    final queries = <String>[];
-    void addQuery(String? value) {
-      final text = value?.trim() ?? '';
-      if (text.isEmpty) return;
-      if (queries.any((item) => item.toLowerCase() == text.toLowerCase())) {
-        return;
-      }
-      queries.add(text);
-    }
-
-    if (base != null) {
-      for (final query in _buildSearchQueries(base)) {
-        addQuery(query);
-      }
-    }
-    addQuery(nameHint);
-
-    final providers = _registry.enabledSources;
-    final priority = <String, int>{
-      for (final (index, provider) in providers.indexed) provider.id: index,
-    };
-    final futures = <Future<List<UnifiedSource>>>[];
-    for (final provider in providers) {
-      futures.add(
-        _safe<List<UnifiedSource>>(
-          () => _loadFromProvider(provider, shikimoriId, base, queries),
-          onError: const <UnifiedSource>[],
-        ).then((result) => result ?? const <UnifiedSource>[]),
-      );
-    }
-
-    final results = await Future.wait(futures);
-    final allSources = <UnifiedSource>[];
-    for (final sources in results) {
-      allSources.addAll(sources);
-    }
-
-    // Respect the user-defined provider order from the registry instead of a
-    // hard-coded list.
-    allSources.sort(
-      (a, b) => (priority[a.providerId] ?? priority.length).compareTo(
-        priority[b.providerId] ?? priority.length,
-      ),
-    );
-    return allSources;
-  }
-
-  Future<List<UnifiedSource>> _loadFromProvider(
-    SourceProvider provider,
-    int shikimoriId,
-    UnifiedMetadata? base,
-    List<String> queries,
-  ) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 20));
-    // Yani keeps a dedicated lookup: its API indexes Shikimori ids and groups
-    // videos by studio, which the generic provider contract cannot express.
-    if (provider is yani_src.Yani) {
-      final fetched = await provider
-          .findSources(shikimoriId, queries: queries)
-          .timeout(const Duration(seconds: 20));
-      return fetched ?? const [];
-    }
-
-    final hint = base?.title ?? (queries.isEmpty ? null : queries.first);
-
-    // 1. Preferred path: provider knows how to map a Shikimori id.
+    UnifiedMetadata? base;
     try {
-      final found = await _withinDeadline(
-        () => provider.findByShikimoriId(shikimoriId, nameHint: hint),
-        deadline,
-      );
-      final usable = await _expandSources(provider, found, deadline);
-      if (usable.isNotEmpty) return usable;
+      base = await getBaseDetails(shikimoriId, titleHint: nameHint);
     } catch (_) {
-      // Fall back to title search.
+      // Sources may still be found by ID or by the route's title hint.
     }
 
-    // 2. Title search fallback for providers without Shikimori mapping.
-    for (final query in queries.take(3)) {
-      if (!deadline.isAfter(DateTime.now())) break;
-      try {
-        final results = await _withinDeadline(
-          () => provider.search(query),
-          deadline,
-        );
-        final best = _bestTitleMatch(results, query, base);
-        if (best == null) continue;
-        final expanded = await _expandSource(provider, best, deadline);
-        if (expanded != null && expanded.episodes.isNotEmpty) {
-          return [expanded];
-        }
-      } catch (_) {
-        // Try the next title variant.
-      }
-    }
-    return const [];
-  }
-
-  Future<List<UnifiedSource>> _expandSources(
-    SourceProvider provider,
-    List<UnifiedSource> sources,
-    DateTime deadline,
-  ) async {
-    final result = <UnifiedSource>[];
-    for (final source in sources) {
-      final expanded = await _expandSource(provider, source, deadline);
-      if (expanded != null && expanded.episodes.isNotEmpty) {
-        result.add(expanded);
-      }
-    }
-    return result;
-  }
-
-  Future<UnifiedSource?> _expandSource(
-    SourceProvider provider,
-    UnifiedSource source,
-    DateTime deadline,
-  ) async {
-    if (source.episodes.isNotEmpty) return source;
-    try {
-      final full = await _withinDeadline(
-        () => provider.getSource(source.id),
-        deadline,
-      );
-      if (full != null) return full;
-    } catch (_) {
-      // Keep the lightweight search result.
-    }
-    return source;
-  }
-
-  Future<T> _withinDeadline<T>(Future<T> Function() action, DateTime deadline) {
-    final remaining = deadline.difference(DateTime.now());
-    if (remaining <= Duration.zero) {
-      throw TimeoutException('source lookup timed out');
-    }
-    return action().timeout(remaining);
-  }
-
-  UnifiedSource? _bestTitleMatch(
-    List<UnifiedSource> sources,
-    String query,
-    UnifiedMetadata? base,
-  ) {
-    if (sources.isEmpty) return null;
-    final targets = <String>[
-      if (base != null) ...[
-        base.title,
-        if (base.englishTitle != null) base.englishTitle!,
-        if (base.japaneseTitle != null) base.japaneseTitle!,
-      ],
-      query,
-    ].map(_normalizeTitle).where((item) => item.isNotEmpty).toSet().toList();
-
-    UnifiedSource? best;
-    var bestScore = 0;
-    for (final source in sources) {
-      final title = _normalizeTitle(source.title);
-      if (title.isEmpty) continue;
-      for (final target in targets) {
-        var score = 0;
-        if (title == target) {
-          score = 100;
-        } else if (title.contains(target) || target.contains(title)) {
-          score = 60;
-        } else {
-          final left = title.split(' ').toSet();
-          final right = target.split(' ').toSet();
-          score = left.intersection(right).length * 10;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          best = source;
-        }
-      }
-    }
-    if (bestScore <= 0) return null;
-    return best;
+    return _sourceLoader.load(
+      shikimoriId: shikimoriId,
+      providers: _registry.enabledSources,
+      metadata: base,
+      nameHint: nameHint,
+    );
   }
 
   /// Get full source details by provider and source ID.
@@ -919,7 +524,7 @@ class UnifiedRepository implements AnimeRepository {
     }
     UnifiedSource? result;
     try {
-      result = await _withRetry<UnifiedSource?>(
+      result = await _requests.run<UnifiedSource?>(
         () => provider.getSource(sourceId),
         attempts: 2,
         timeout: const Duration(seconds: 8),
@@ -1010,7 +615,7 @@ class UnifiedRepository implements AnimeRepository {
     final franchise = base.franchise;
     if (franchise == null || franchise.isEmpty) return const [];
     try {
-      final items = await _withRetry(
+      final items = await _requests.run(
         () => getRelatedByFranchise(franchise, limit: 30),
         timeout: const Duration(seconds: 5),
       );
@@ -1036,7 +641,7 @@ class UnifiedRepository implements AnimeRepository {
       // Include sourceType in key so voiceovers with same name from different
       // providers are both shown (e.g., "анидуб" from anilibria vs animevost).
       final key =
-          '${source.sourceType}:${_normalizeTitle(source.voiceover.title)}:'
+          '${source.sourceType}:${normalizeTitle(source.voiceover.title)}:'
           '${source.voiceover.translation.identity}';
       if (seen.add(key.isEmpty ? source.id : key)) {
         result.add(source);
@@ -1056,18 +661,6 @@ class UnifiedRepository implements AnimeRepository {
     });
 
     return result;
-  }
-
-  String _normalizeTitle(String? value) {
-    if (value == null) return '';
-    return value
-        .toLowerCase()
-        .replaceAll('ё', 'е')
-        .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
-        .replaceAll(RegExp(r'\([^)]*\)'), ' ')
-        .replaceAll(RegExp(r'[^a-zа-я0-9]+'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
   }
 
   // ============ stream resolution ============
@@ -1201,7 +794,7 @@ class UnifiedRepository implements AnimeRepository {
     if (anilibria == null) {
       throw Exception('AniLibria source is disabled');
     }
-    final source = await _withRetry(
+    final source = await _requests.run(
       () => anilibria.getSource(id.toString()),
       attempts: 2,
       timeout: const Duration(seconds: 8),

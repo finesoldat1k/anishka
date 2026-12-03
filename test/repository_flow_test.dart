@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_source.dart';
@@ -167,6 +169,107 @@ void main() {
       }
     });
   });
+
+  group('UnifiedRepository source discovery', () {
+    late _MockSource provider;
+    late SourceProviderRegistry sources;
+    late UnifiedRepository repository;
+
+    setUp(() {
+      provider = _MockSource('alpha');
+      sources = SourceProviderRegistry.create(
+        providers: [provider],
+        enabledIds: {'alpha'},
+      );
+      repository = UnifiedRepository(
+        registry: ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: const [],
+            enabledIds: const {},
+          ),
+          sources: sources,
+        ),
+        cache: UnifiedCache(),
+      );
+    });
+
+    test(
+      'shares in-flight lookups, caches results and refreshes on demand',
+      () async {
+        final gate = Completer<void>();
+        provider.lookupGate = gate.future;
+        final first = repository.findSourcesByShikimoriId(42);
+        final second = repository.findSourcesByShikimoriId(42);
+        await pumpEventQueue();
+        expect(provider.lookupCalls, 1);
+        gate.complete();
+
+        final results = await Future.wait([first, second]);
+        expect(identical(results.first, results.last), isTrue);
+        expect(
+          (await repository.findSourcesByShikimoriId(42)).single.providerId,
+          'alpha',
+        );
+        expect(provider.lookupCalls, 1);
+
+        await repository.findSourcesByShikimoriId(42, refresh: true);
+        expect(provider.lookupCalls, 2);
+      },
+    );
+
+    test(
+      'refresh reads the current enabled providers and priority order',
+      () async {
+        final beta = _MockSource('beta');
+        sources = SourceProviderRegistry.create(
+          providers: [provider, beta],
+          enabledIds: {'alpha', 'beta'},
+        );
+        final registry = ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: const [],
+            enabledIds: const {},
+          ),
+          sources: sources,
+        );
+        final repository = UnifiedRepository(
+          registry: registry,
+          cache: UnifiedCache(),
+        );
+
+        expect(
+          (await repository.findSourcesByShikimoriId(42))
+              .map((source) => source.providerId),
+          ['alpha', 'beta'],
+        );
+        sources.reorder(1, 0);
+        expect(
+          (await repository.findSourcesByShikimoriId(
+            42,
+            refresh: true,
+          )).map((source) => source.providerId),
+          ['beta', 'alpha'],
+        );
+
+        registry.reconfigure(
+          metadata: registry.metadata,
+          sources: SourceProviderRegistry.create(
+            providers: [beta],
+            enabledIds: {'beta'},
+          ),
+        );
+        expect(
+          (await repository.findSourcesByShikimoriId(
+            42,
+            refresh: true,
+          )).single.providerId,
+          'beta',
+        );
+        expect(provider.lookupCalls, 2);
+        expect(beta.lookupCalls, 3);
+      },
+    );
+  });
 }
 
 class _MockMetadata implements MetadataProvider {
@@ -261,6 +364,8 @@ class _MockSource implements SourceProvider {
   _MockSource(this.id, {this.logoUrl});
 
   final String? logoUrl;
+  int lookupCalls = 0;
+  Future<void>? lookupGate;
 
   @override
   final String id;
@@ -273,6 +378,8 @@ class _MockSource implements SourceProvider {
     int shikimoriId, {
     String? nameHint,
   }) async {
+    lookupCalls++;
+    await lookupGate;
     return [
       UnifiedSource(
         id: '$id:$shikimoriId',

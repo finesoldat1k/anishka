@@ -25,6 +25,28 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test(
+    'repositories depend on provider contracts instead of concrete adapters',
+    () {
+      const contracts = {
+        'package:anishka/data/api/metadata/metadata_provider.dart',
+        'package:anishka/data/api/metadata/poster_provider.dart',
+        'package:anishka/data/api/metadata/unified_metadata.dart',
+        'package:anishka/data/api/sources/source_provider.dart',
+        'package:anishka/data/api/sources/unified_source.dart',
+      };
+      final violations = [
+        for (final file in dartFiles('lib/data/repositories'))
+          for (final uri in dependencies(file))
+            if ((uri.startsWith('package:anishka/data/api/sources/') ||
+                    uri.startsWith('package:anishka/data/api/metadata/')) &&
+                !contracts.contains(uri))
+              '${file.path}: $uri',
+      ];
+      expect(violations, isEmpty);
+    },
+  );
+
   test('shared UI does not depend on screens or app composition', () {
     final violations = [
       for (final file in dartFiles('lib/ui/core'))
@@ -32,6 +54,22 @@ void main() {
           if (uri.startsWith('package:anishka/app/') ||
               (uri.startsWith('package:anishka/ui/') &&
                   !uri.startsWith('package:anishka/ui/core/')))
+            '${file.path}: $uri',
+    ];
+    expect(violations, isEmpty);
+  });
+
+  test('loaders do not depend on repository composition or caches', () {
+    const requestPolicy =
+        'package:anishka/data/repositories/repository_request_policy.dart';
+    final violations = [
+      for (final file in dartFiles('lib/data/repositories/loaders'))
+        for (final uri in dependencies(file))
+          if (uri.startsWith('package:anishka/data/cache/') ||
+              uri.startsWith('package:anishka/data/services/') ||
+              uri == 'package:anishka/data/api/service_registry.dart' ||
+              (uri.startsWith('package:anishka/data/repositories/') &&
+                  uri != requestPolicy))
             '${file.path}: $uri',
     ];
     expect(violations, isEmpty);

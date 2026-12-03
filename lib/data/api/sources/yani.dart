@@ -7,7 +7,7 @@ import 'package:anishka/data/models/translation.dart';
 import 'package:dio/dio.dart';
 
 /// Yani source provider (YummyAnime API) — provides studio tracks, episodes, Aksor resolution for video playback.
-class Yani implements SourceProvider {
+class Yani implements MultiTitleSourceProvider {
   Yani({Dio? dio})
     : _dio =
           dio ??
@@ -52,7 +52,7 @@ class Yani implements SourceProvider {
     int shikimoriId, {
     String? nameHint,
   }) async {
-    // Yani source lookup is done via metadata findMetadata in the repository.
+    // MultiTitleSourceProvider supplies all metadata title variants together.
     return const [];
   }
 
@@ -79,6 +79,7 @@ class Yani implements SourceProvider {
   bool acceptsPlayerUrl(String url) => true;
 
   /// Find YummyAnime entry and build unified sources (studio tracks).
+  @override
   Future<List<UnifiedSource>?> findSources(
     int shikimoriId, {
     required List<String> queries,

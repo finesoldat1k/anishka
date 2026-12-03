@@ -6,9 +6,10 @@
 // Shikimori uses MAL IDs, so a single batched GraphQL request can fill the
 // gaps without title matching.
 
+import 'package:anishka/data/api/metadata/poster_provider.dart';
 import 'package:dio/dio.dart';
 
-class AniListPosterService {
+class AniListPosterService implements PosterProvider {
   AniListPosterService({Dio? dio})
     : _dio =
           dio ??
@@ -35,6 +36,7 @@ class AniListPosterService {
   ///
   /// Failures are deliberately swallowed: artwork is optional and a broken
   /// fallback must never delay or break the catalog.
+  @override
   Future<Map<int, String>> postersForIds(Iterable<int> ids) async {
     final wanted = ids.where((id) => id > 0).toSet().toList();
     final result = <int, String>{};

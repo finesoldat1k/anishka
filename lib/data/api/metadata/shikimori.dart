@@ -8,7 +8,7 @@ import 'package:anishka/data/api/metadata/unified_metadata.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:dio/dio.dart';
 
-class Shikimori implements MetadataProvider {
+class Shikimori implements CatalogMetadataProvider {
   Shikimori({Dio? dio})
     : _dio =
           dio ??
@@ -120,6 +120,7 @@ class Shikimori implements MetadataProvider {
   /// Get popular/ongoing anime for home page.
   ///
   /// Shikimori paginates with `page`; each page holds up to 50 items.
+  @override
   Future<List<UnifiedMetadata>> getPopular({
     int limit = 50,
     int page = 1,

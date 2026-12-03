@@ -28,6 +28,17 @@ abstract interface class MetadataProvider implements ServiceInfo {
   });
 }
 
+/// Optional capability for catalogs with pagination and structured filters.
+abstract interface class CatalogMetadataProvider implements MetadataProvider {
+  Future<List<UnifiedMetadata>> getPopular({
+    int limit = 50,
+    int page = 1,
+    String order = 'popularity',
+    String? status,
+    String? kind,
+  });
+}
+
 /// Registry to manage enabled/disabled metadata providers with priority
 /// ordering.
 ///
