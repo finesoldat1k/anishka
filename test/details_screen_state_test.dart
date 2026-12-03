@@ -19,7 +19,7 @@ import 'package:anishka/core/storage/app_settings_store.dart';
 import 'package:anishka/app.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/theme/theme_palette.dart';
-import 'package:anishka/features/details/details_screen.dart';
+import 'package:anishka/features/details/screen.dart';
 
 void main() {
   testWidgets('full app updates the details hero after a favourite tap', (

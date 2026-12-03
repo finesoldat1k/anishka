@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:anishka/core/models/anime_episode.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/player/episode_picker_sheet.dart';
+import 'package:anishka/features/player/widgets/episode_picker_sheet.dart';
 import 'package:anishka/ui/widgets/voice_avatar.dart';
 
 AnimeEpisode episode(int ordinal) {

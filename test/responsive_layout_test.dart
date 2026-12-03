@@ -16,18 +16,18 @@ import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/storage/search_store.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/about/about_screen.dart';
-import 'package:anishka/features/details/episodes_screen.dart';
-import 'package:anishka/features/details/related_screen.dart';
-import 'package:anishka/features/details/voiceover_screen.dart';
-import 'package:anishka/features/details/widgets/subpage_header.dart';
+import 'package:anishka/features/settings/screen.dart';
+import 'package:anishka/features/episodes/screen.dart';
+import 'package:anishka/features/related/screen.dart';
+import 'package:anishka/features/voices/screen.dart';
+import 'package:anishka/ui/widgets/subpage_header.dart';
 import 'package:anishka/features/details/widgets/details_hero.dart';
 import 'package:anishka/features/details/widgets/related_releases.dart';
 import 'package:anishka/features/details/widgets/trailer_section.dart';
-import 'package:anishka/features/home/home_screen.dart';
-import 'package:anishka/features/player/episode_picker_sheet.dart';
-import 'package:anishka/features/player/player_screen.dart';
-import 'package:anishka/features/search/search_screen.dart';
+import 'package:anishka/features/home/screen.dart';
+import 'package:anishka/features/player/widgets/episode_picker_sheet.dart';
+import 'package:anishka/features/player/screen.dart';
+import 'package:anishka/features/search/screen.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/app_image.dart';
@@ -35,7 +35,7 @@ import 'package:anishka/ui/widgets/app_ink_well.dart';
 import 'package:anishka/ui/widgets/gradient_button.dart';
 import 'package:anishka/ui/widgets/episode_card.dart';
 import 'package:anishka/ui/widgets/selection_card.dart';
-import 'package:anishka/features/player/player_controls.dart';
+import 'package:anishka/features/player/widgets/playback_controls.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -279,7 +279,7 @@ void main() {
         viewport.size,
         viewport.scale,
       );
-      await fixture.pump(tester, const AboutScreen());
+      await fixture.pump(tester, const SettingsScreen());
       _expectBackAtTop(tester);
       expect(tester.takeException(), isNull);
       for (final section in [

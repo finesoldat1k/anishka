@@ -12,13 +12,7 @@ import '../api/service_registry.dart';
 import '../api/sources/anilibme.dart';
 import '../api/sources/anilibria.dart';
 import '../api/sources/animevost.dart';
-import '../api/sources/embed/aksor_resolver.dart';
-import '../api/sources/embed/alloha_resolver.dart';
-import '../api/sources/embed/aniboom_resolver.dart';
-import '../api/sources/embed/cdnvideohub_resolver.dart';
 import '../api/sources/embed/embed_resolver.dart';
-import '../api/sources/embed/kodik_resolver.dart';
-import '../api/sources/embed/sibnet_resolver.dart';
 import '../api/sources/hdrezka.dart';
 import '../api/sources/kodik.dart';
 import '../api/sources/resolved_stream.dart';
@@ -33,6 +27,7 @@ import '../repository/unified_repository.dart';
 import '../storage/service_settings_store.dart';
 import '../storage/app_config_store.dart';
 import '../utils/errors.dart';
+import 'stream_resolver.dart';
 
 /// Health result for a single service.
 class ServiceHealth {
@@ -72,18 +67,14 @@ class AppServices extends ChangeNotifier {
        _metadataProvidersOverride = metadataProviders,
        _sourceProvidersOverride = sourceProviders,
        _cache = UnifiedCache(),
-       _persistent = PersistentCache(prefs),
-       _embedResolvers =
-           embedResolvers ??
-           EmbedResolverRegistry([
-             KodikResolver(),
-             AniboomResolver(),
-             SibnetResolver(),
-             CdnVideoHubResolver(),
-             AksorResolver(),
-             AllohaResolver(),
-           ]) {
+       _persistent = PersistentCache(prefs) {
     _cache.usePersistent(_persistent);
+    _streamResolver = StreamResolver(
+      registry: _registry,
+      cache: _cache,
+      embedResolvers: embedResolvers,
+      timeout: streamResolutionTimeout,
+    );
     _rebuildRegistry();
     _settings.addListener(_onSettingsChanged);
   }
@@ -92,7 +83,7 @@ class AppServices extends ChangeNotifier {
   int _configRevision = 0;
   final UnifiedCache _cache;
   final PersistentCache _persistent;
-  final EmbedResolverRegistry _embedResolvers;
+  late final StreamResolver _streamResolver;
   final List<MetadataProvider>? _metadataProvidersOverride;
   final List<SourceProvider>? _sourceProvidersOverride;
   final Duration streamResolutionTimeout;
@@ -253,172 +244,15 @@ class AppServices extends ChangeNotifier {
     AnimeEpisode episode, {
     String quality = 'auto',
   }) async {
-    final stream = await resolveStreamDetailed(episode, quality: quality);
+    final stream = await _streamResolver.resolve(episode, quality: quality);
     return stream?.url;
   }
 
   /// Resolve an episode to a direct stream with playback headers.
-  ///
-  /// Order:
-  /// 1. Direct HLS/MP4 URL already attached to the episode.
-  /// 2. Embed resolver registered for `resolverSource` (Kodik, Aniboom, ...).
-  /// 3. Source provider implementing [StreamResolvableSourceProvider]
-  ///    (HDRezka and Kodik's lazy API).
-  /// 4. Embed resolver matched by URL (`resolverId`/`embedUrl`).
   Future<ResolvedStream?> resolveStreamDetailed(
     AnimeEpisode episode, {
     String quality = 'auto',
-  }) async {
-    final direct = episode.hlsForQuality(quality) ?? episode.streamUrl;
-    if (direct != null && direct.isNotEmpty) {
-      final stream = ResolvedStream(
-        url: direct,
-        headers: episode.streamHeaders,
-        kind: StreamKind.fromUrl(direct),
-      );
-      return stream.isPlayable && !stream.isExpired ? stream : null;
-    }
-    if (!episode.canResolve) return null;
-
-    final resolverSource = episode.resolverSource!;
-    final resolverId = episode.resolverId!;
-    final cacheKey = CacheKeys.resolvedStreamDetail(
-      resolverSource,
-      resolverId,
-      quality,
-    );
-    final cached = _cache.get<ResolvedStream>(cacheKey);
-    if (cached != null && cached.isPlayable && !cached.isExpired) return cached;
-    if (cached != null) _cache.invalidate(cacheKey);
-
-    try {
-      final stream = await _cache.getOrLoad<ResolvedStream>(cacheKey, () async {
-        final value = await _resolveUncached(
-          episode,
-          quality: quality,
-        ).timeout(streamResolutionTimeout);
-        if (value == null || !value.isPlayable || value.isExpired) {
-          throw const _UnplayableStream();
-        }
-        return value;
-      }, ttl: const Duration(minutes: 10));
-      // Invalidation during resolution must also prevent variant cache writes.
-      if (identical(_cache.get<ResolvedStream>(cacheKey), stream)) {
-        _cacheResolvedStream(resolverSource, resolverId, quality, stream);
-      }
-      return stream;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<ResolvedStream?> _resolveUncached(
-    AnimeEpisode episode, {
-    required String quality,
-  }) async {
-    final resolverSource = episode.resolverSource!;
-    final resolverId = episode.resolverId!;
-    final embedUrl = episode.embedUrl?.trim() ?? '';
-    final deadline = DateTime.now().add(streamResolutionTimeout);
-    Future<ResolvedStream?> resolve(
-      Future<ResolvedStream?> Function() action,
-    ) => _safeResolve(action, timeout: deadline.difference(DateTime.now()));
-
-    ResolvedStream? stream;
-
-    // 1. Dedicated embed resolver (Kodik, Aniboom, Sibnet, CVH, Aksor).
-    final embedResolver = _embedResolvers.byId(resolverSource);
-    if (embedResolver != null) {
-      stream = await resolve(
-        () => embedResolver.resolve(resolverId, quality: quality),
-      );
-      if (stream == null && embedUrl.isNotEmpty && embedUrl != resolverId) {
-        stream = await resolve(
-          () => embedResolver.resolve(embedUrl, quality: quality),
-        );
-      }
-    }
-
-    // 2. Provider-level lazy resolution (HDRezka).
-    if (stream == null) {
-      final provider = _registry.getSourceProvider(resolverSource);
-      if (provider is StreamResolvableSourceProvider) {
-        stream = await resolve(
-          () => (provider as StreamResolvableSourceProvider).resolveStream(
-            resolverId,
-            ordinal: episode.ordinal,
-            quality: quality,
-          ),
-        );
-      }
-    }
-
-    // 3. Match a resolver by the URL itself.
-    if (stream == null &&
-        _embedResolvers.findFor(resolverId)?.id != embedResolver?.id) {
-      stream = await resolve(
-        () => _embedResolvers.resolve(resolverId, quality: quality),
-      );
-    }
-    if (stream == null &&
-        embedUrl.isNotEmpty &&
-        embedUrl != resolverId &&
-        _embedResolvers.findFor(embedUrl)?.id != embedResolver?.id) {
-      stream = await resolve(
-        () => _embedResolvers.resolve(embedUrl, quality: quality),
-      );
-    }
-
-    return stream;
-  }
-
-  /// Cache the selected stream and every quality returned with it.
-  ///
-  /// Kodik and HDRezka expose all quality buckets in one response. Caching
-  /// each bucket separately means later quality changes are instant instead of
-  /// re-running the whole resolver flow.
-  void _cacheResolvedStream(
-    String resolverSource,
-    String resolverId,
-    String requestedQuality,
-    ResolvedStream stream,
-  ) {
-    const ttl = Duration(minutes: 10);
-    final keys = <String>{
-      requestedQuality,
-      if (stream.quality != null) stream.quality!,
-    };
-    for (final key in keys) {
-      _cache.set(
-        CacheKeys.resolvedStreamDetail(resolverSource, resolverId, key),
-        stream,
-        ttl: ttl,
-      );
-    }
-    for (final entry in stream.variants.entries) {
-      if (!entry.value.isPlayable || entry.value.isExpired) continue;
-      _cache.set(
-        CacheKeys.resolvedStreamDetail(resolverSource, resolverId, entry.key),
-        entry.value,
-        ttl: ttl,
-      );
-    }
-  }
-
-  Future<ResolvedStream?> _safeResolve(
-    Future<ResolvedStream?> Function() action, {
-    required Duration timeout,
-  }) async {
-    if (timeout <= Duration.zero) return null;
-    try {
-      final stream = await action().timeout(timeout);
-      return stream != null && stream.isPlayable && !stream.isExpired
-          ? stream
-          : null;
-    } catch (_) {
-      return null;
-    }
-  }
+  }) => _streamResolver.resolve(episode, quality: quality);
 
   // ============ internals ============
 
@@ -494,8 +328,4 @@ class AppServices extends ChangeNotifier {
     _settings.dispose();
     super.dispose();
   }
-}
-
-class _UnplayableStream implements Exception {
-  const _UnplayableStream();
 }

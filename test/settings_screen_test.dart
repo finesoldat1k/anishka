@@ -9,9 +9,9 @@ import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/theme/theme_palette.dart';
 import 'package:anishka/ui/icons/app_icons.dart';
-import 'package:anishka/features/about/about_screen.dart';
-import 'package:anishka/features/about/theme_editor.dart';
-import 'package:anishka/features/about/settings_disclosure.dart';
+import 'package:anishka/features/settings/screen.dart';
+import 'package:anishka/features/settings/widgets/theme_editor.dart';
+import 'package:anishka/features/settings/widgets/disclosure.dart';
 import 'package:anishka/ui/widgets/app_back_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -44,7 +44,7 @@ void main() {
       expect(title.left, closeTo(navigation.left, .1));
       expect(title.overlaps(tester.getRect(find.byTooltip('назад'))), isFalse);
       final settings = Provider.of<AppSettingsStore>(
-        tester.element(find.byType(AboutScreen)),
+        tester.element(find.byType(SettingsScreen)),
         listen: false,
       );
 
@@ -126,7 +126,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
     await tester.pumpAndSettle();
     final settings = Provider.of<AppSettingsStore>(
-      tester.element(find.byType(AboutScreen)),
+      tester.element(find.byType(SettingsScreen)),
       listen: false,
     );
 
@@ -213,7 +213,7 @@ void main() {
   ) async {
     await _pumpSettings(tester, const Size(1280, 900));
     final settings = Provider.of<AppSettingsStore>(
-      tester.element(find.byType(AboutScreen)),
+      tester.element(find.byType(SettingsScreen)),
       listen: false,
     );
     await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
@@ -278,7 +278,7 @@ void main() {
     ) async {
       await _pumpSettings(tester, Size(width, 900));
       final settings = Provider.of<AppSettingsStore>(
-        tester.element(find.byType(AboutScreen)),
+        tester.element(find.byType(SettingsScreen)),
         listen: false,
       );
       await _selectSettingsSection(tester, 'темы');
@@ -346,7 +346,7 @@ void main() {
     (tester) async {
       await _pumpSettings(tester, const Size(1280, 900));
       final settings = Provider.of<AppSettingsStore>(
-        tester.element(find.byType(AboutScreen)),
+        tester.element(find.byType(SettingsScreen)),
         listen: false,
       );
       await tester.tap(find.byKey(const ValueKey('settings-tab-темы')));
@@ -441,7 +441,7 @@ void main() {
     ) async {
       await _pumpSettings(tester, Size(width, 900), textScale: 1.6);
       final settings = Provider.of<AppSettingsStore>(
-        tester.element(find.byType(AboutScreen)),
+        tester.element(find.byType(SettingsScreen)),
         listen: false,
       );
       await _selectSettingsSection(tester, 'темы');
@@ -615,7 +615,7 @@ Future<_Services> _pumpSettings(
             child: child!,
           ),
           scrollBehavior: const AppScrollBehavior(),
-          home: const AboutScreen(),
+          home: const SettingsScreen(),
         ),
       ),
     ),

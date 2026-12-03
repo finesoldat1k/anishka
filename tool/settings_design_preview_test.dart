@@ -9,7 +9,7 @@ import 'package:anishka/core/storage/app_storage.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/about/about_screen.dart';
+import 'package:anishka/features/settings/screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,7 +81,7 @@ void main() {
                 visualDensity: settings.density.visualDensity,
               ),
               scrollBehavior: const AppScrollBehavior(),
-              home: const AboutScreen(),
+              home: const SettingsScreen(),
             ),
           ),
         ),

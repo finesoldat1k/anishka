@@ -6,14 +6,14 @@ import '../../core/models/anime_source.dart';
 import '../../core/models/shikimori_anime.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
-import '../../features/about/about_screen.dart';
-import '../../features/details/details_screen.dart';
-import '../../features/details/episodes_screen.dart';
-import '../../features/details/related_screen.dart';
-import '../../features/details/voiceover_screen.dart';
-import '../../features/home/home_screen.dart';
-import '../../features/player/player_screen.dart';
-import '../../features/search/search_screen.dart';
+import '../../features/settings/screen.dart';
+import '../../features/details/screen.dart';
+import '../../features/episodes/screen.dart';
+import '../../features/related/screen.dart';
+import '../../features/voices/screen.dart';
+import '../../features/home/screen.dart';
+import '../../features/player/screen.dart';
+import '../../features/search/screen.dart';
 import '../../ui/widgets/gradient_button.dart';
 import '../../ui/widgets/app_back_button.dart';
 
@@ -74,7 +74,7 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
         pageBuilder: (context, state) {
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            child: const AboutScreen(),
+            child: const SettingsScreen(),
             transitionDuration: const Duration(milliseconds: 280),
             reverseTransitionDuration: const Duration(milliseconds: 200),
             transitionsBuilder:

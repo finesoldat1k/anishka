@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:anishka/features/player/frame_extractor.dart';
 import 'package:anishka/features/player/frame_preview_controller.dart';
-import 'package:anishka/features/player/player_seek_bar.dart';
+import 'package:anishka/features/player/widgets/seek_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

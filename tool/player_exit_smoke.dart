@@ -19,7 +19,7 @@ import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/player/player_screen.dart';
+import 'package:anishka/features/player/screen.dart';
 import 'package:anishka/ui/widgets/app_back_button.dart';
 
 // Serve on another isolate: a blocked UI must not stall the media server too.

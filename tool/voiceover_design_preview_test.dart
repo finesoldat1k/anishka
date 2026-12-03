@@ -14,8 +14,8 @@ import 'package:anishka/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/core/theme/app_colors.dart';
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/core/theme/theme_palette.dart';
-import 'package:anishka/features/details/voiceover_screen.dart';
-import 'package:anishka/features/player/player_controls.dart';
+import 'package:anishka/features/voices/screen.dart';
+import 'package:anishka/features/player/widgets/voice_label.dart';
 import 'package:anishka/ui/widgets/voice_avatar.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -118,7 +118,7 @@ void main() {
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: TextScaler.linear(textScale)),
-                  child: ColoredBox(color: AppColors.background, child: child!),
+                child: ColoredBox(color: AppColors.background, child: child!),
               ),
               home: page,
             ),

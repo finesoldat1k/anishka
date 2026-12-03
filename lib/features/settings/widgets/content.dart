@@ -1,0 +1,115 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/cache/cache_service.dart';
+import '../../../core/services/app_services.dart';
+import '../../../core/storage/app_settings_store.dart';
+import '../../../core/storage/playback_settings_store.dart';
+import '../../../ui/widgets/language_preferences.dart';
+import '../../../ui/widgets/playback_preferences.dart';
+import 'about_tab.dart';
+import 'appearance_tab.dart';
+import 'data_tab.dart';
+
+class SettingsContent extends StatelessWidget {
+  const SettingsContent({
+    super.key,
+    required this.index,
+    required this.settings,
+    required this.playback,
+    required this.services,
+    required this.stats,
+    required this.loadingStats,
+    required this.clearing,
+    required this.transferringData,
+    required this.transferringConfig,
+    required this.transferringTheme,
+    required this.onClearCache,
+    required this.onExportBackup,
+    required this.onImportBackup,
+    required this.onExportConfig,
+    required this.onImportConfig,
+    required this.onImportTheme,
+    required this.onExportTheme,
+    required this.onRemoveTheme,
+    required this.onCreateTheme,
+    required this.onCloneTheme,
+    required this.onEditTheme,
+  });
+
+  final int index;
+  final AppSettingsStore settings;
+  final PlaybackSettingsStore playback;
+  final AppServices services;
+  final CacheStats stats;
+  final bool loadingStats;
+  final bool clearing;
+  final bool transferringData;
+  final bool transferringConfig;
+  final bool transferringTheme;
+  final VoidCallback onClearCache;
+  final VoidCallback onExportBackup;
+  final VoidCallback onImportBackup;
+  final VoidCallback onExportConfig;
+  final VoidCallback onImportConfig;
+  final VoidCallback onImportTheme;
+  final VoidCallback onExportTheme;
+  final VoidCallback onRemoveTheme;
+  final VoidCallback onCreateTheme;
+  final VoidCallback onCloneTheme;
+  final VoidCallback onEditTheme;
+
+  @override
+  Widget build(BuildContext context) => switch (index) {
+    0 => AppearanceTab(settings: settings),
+    1 => AppearanceTab(
+      settings: settings,
+      showThemes: true,
+      transferringTheme: transferringTheme,
+      onImportTheme: onImportTheme,
+      onExportTheme: onExportTheme,
+      onRemoveTheme: onRemoveTheme,
+      onCreateTheme: onCreateTheme,
+      onCloneTheme: onCloneTheme,
+      onEditTheme: onEditTheme,
+    ),
+    2 => VideoSettingsTab(settings: playback),
+    3 => Column(
+      children: [
+        PlaybackPreferences(
+          settings: playback,
+          showPlayback: false,
+          showLanguages: false,
+        ),
+        const SizedBox(height: 12),
+        LanguagePreferences(settings: playback, showSubtitles: false),
+      ],
+    ),
+    4 => Column(
+      children: [LanguagePreferences(settings: playback, showAudio: false)],
+    ),
+    5 => Column(
+      children: [
+        PlaybackPreferences(
+          settings: playback,
+          showVolume: false,
+          showLanguages: false,
+        ),
+      ],
+    ),
+    6 => DataTab(
+      settings: settings,
+      stats: stats,
+      loading: loadingStats,
+      clearing: clearing,
+      transferring: transferringData,
+      transferringConfig: transferringConfig,
+      onClearCache: onClearCache,
+      onExportBackup: onExportBackup,
+      onImportBackup: onImportBackup,
+      onExportConfig: onExportConfig,
+      onImportConfig: onImportConfig,
+      apiCacheCount: services.persistentCacheCount,
+    ),
+    _ => const AboutTab(),
+  };
+}

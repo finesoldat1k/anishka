@@ -8,7 +8,7 @@ import 'package:anishka/core/services/app_services.dart';
 import 'package:anishka/core/storage/library_store.dart';
 import 'package:anishka/core/storage/playback_settings_store.dart';
 import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/details/voiceover_screen.dart';
+import 'package:anishka/features/voices/screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';

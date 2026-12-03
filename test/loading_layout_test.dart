@@ -1,6 +1,6 @@
 import 'package:anishka/core/theme/app_theme.dart';
 import 'package:anishka/features/details/widgets/details_skeleton.dart';
-import 'package:anishka/features/details/widgets/subpage_header.dart';
+import 'package:anishka/ui/widgets/subpage_header.dart';
 import 'package:anishka/ui/widgets/anime_card.dart';
 import 'package:anishka/ui/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/widgets/skeleton.dart';
