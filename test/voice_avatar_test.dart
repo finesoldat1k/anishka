@@ -1,10 +1,10 @@
-import 'package:anishka/core/models/voiceover.dart';
-import 'package:anishka/core/theme/app_colors.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/core/theme/theme_palette.dart';
-import 'package:anishka/features/player/widgets/voice_label.dart';
-import 'package:anishka/ui/widgets/app_image.dart';
-import 'package:anishka/ui/widgets/voice_avatar.dart';
+import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/models/voiceover.dart';
+import 'package:anishka/ui/core/theme/app_colors.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/app_image.dart';
+import 'package:anishka/ui/core/widgets/voice_avatar.dart';
+import 'package:anishka/ui/player/widgets/player_voice_label.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

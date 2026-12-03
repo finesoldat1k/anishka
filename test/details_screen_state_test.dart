@@ -1,25 +1,24 @@
+import 'package:anishka/app/anishka_app.dart';
+import 'package:anishka/data/api/service_registry.dart';
+import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/models/voiceover.dart';
+import 'package:anishka/data/repositories/unified_repository.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/data/storage/search_store.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/details/details_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:anishka/core/api/service_registry.dart';
-import 'package:anishka/core/cache/unified_cache.dart';
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/models/anime_source.dart';
-import 'package:anishka/core/models/shikimori_anime.dart';
-import 'package:anishka/core/models/voiceover.dart';
-import 'package:anishka/core/repository/unified_repository.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/library_store.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/storage/search_store.dart';
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/app.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/core/theme/theme_palette.dart';
-import 'package:anishka/features/details/screen.dart';
 
 void main() {
   testWidgets('full app updates the details hero after a favourite tap', (

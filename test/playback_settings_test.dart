@@ -1,8 +1,7 @@
+import 'package:anishka/data/models/translation.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/models/translation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

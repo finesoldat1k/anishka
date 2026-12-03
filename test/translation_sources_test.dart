@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:anishka/core/api/sources/kodik.dart';
-import 'package:anishka/core/api/sources/yani.dart';
-import 'package:anishka/core/models/translation.dart';
+import 'package:anishka/data/api/sources/kodik.dart';
+import 'package:anishka/data/api/sources/yani.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

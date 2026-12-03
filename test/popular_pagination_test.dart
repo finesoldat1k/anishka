@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anishka/data/api/metadata/shikimori.dart';
+import 'package:anishka/data/api/service_registry.dart';
+import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/api/metadata/shikimori.dart';
-import 'package:anishka/core/api/service_registry.dart';
-import 'package:anishka/core/cache/unified_cache.dart';
-import 'package:anishka/core/repository/unified_repository.dart';
 
 void main() {
   group('popular pagination', () {

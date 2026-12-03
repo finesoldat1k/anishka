@@ -4,26 +4,26 @@ library;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/models/anime_source.dart';
-import 'package:anishka/core/models/shikimori_anime.dart';
-import 'package:anishka/core/models/voiceover.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/library_store.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/player/screen.dart';
-import 'package:anishka/features/player/widgets/buttons.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/models/voiceover.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/player/player_screen.dart';
+import 'package:anishka/ui/player/widgets/player_buttons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit/src/player/web/player/real.dart' as backend;
 import 'package:media_kit/src/player/web/utils/hls.dart';
-import 'package:web/web.dart' as web;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web/web.dart' as web;
 
 @JS('__anishkaHlsInstances')
 external JSArray<JSObject> get _instances;

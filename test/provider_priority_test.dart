@@ -1,8 +1,8 @@
+import 'package:anishka/data/api/metadata/metadata_provider.dart';
+import 'package:anishka/data/api/metadata/unified_metadata.dart';
+import 'package:anishka/data/api/sources/source_provider.dart';
+import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anishka/core/api/metadata/metadata_provider.dart';
-import 'package:anishka/core/api/metadata/unified_metadata.dart';
-import 'package:anishka/core/api/sources/source_provider.dart';
-import 'package:anishka/core/api/sources/unified_source.dart';
 
 void main() {
   group('MetadataProviderRegistry priority tests', () {
@@ -190,7 +190,10 @@ class _MockProvider implements MetadataProvider {
   String get id => _id;
 
   @override
-  Future<List<UnifiedMetadata>> search({required String query, int limit = 50}) async => [];
+  Future<List<UnifiedMetadata>> search({
+    required String query,
+    int limit = 50,
+  }) async => [];
 
   @override
   Future<UnifiedMetadata?> getDetails(int shikimoriId) async => null;
@@ -199,7 +202,10 @@ class _MockProvider implements MetadataProvider {
   Future<List<String>> getScreenshots(int shikimoriId) async => [];
 
   @override
-  Future<List<UnifiedMetadata>> getRelatedByFranchise(String franchise, {int limit = 30}) async => [];
+  Future<List<UnifiedMetadata>> getRelatedByFranchise(
+    String franchise, {
+    int limit = 30,
+  }) async => [];
 }
 
 class _MockSource implements SourceProvider {
@@ -214,7 +220,10 @@ class _MockSource implements SourceProvider {
   String get id => _id;
 
   @override
-  Future<List<UnifiedSource>> findByShikimoriId(int shikimoriId, {String? nameHint}) async => [];
+  Future<List<UnifiedSource>> findByShikimoriId(
+    int shikimoriId, {
+    String? nameHint,
+  }) async => [];
 
   @override
   Future<UnifiedSource?> getSource(String sourceId) async => null;

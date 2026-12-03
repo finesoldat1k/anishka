@@ -1,8 +1,7 @@
+import 'package:anishka/data/api/metadata/unified_metadata.dart';
+import 'package:anishka/data/api/sources/unified_source.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/api/metadata/unified_metadata.dart';
-import 'package:anishka/core/api/sources/unified_source.dart';
-import 'package:anishka/core/models/shikimori_anime.dart';
 
 void main() {
   group('ShikimoriAnime parsing', () {
@@ -121,10 +120,10 @@ void main() {
         ],
       });
 
-      expect(
-        (details.genres ?? const []).map((g) => g.russian),
-        ['экшен', 'драма'],
-      );
+      expect((details.genres ?? const []).map((g) => g.russian), [
+        'экшен',
+        'драма',
+      ]);
       expect((details.studios ?? const []).single.name, 'studio');
       expect(
         (details.videos ?? const []).single.url,
@@ -232,7 +231,10 @@ void main() {
       expect(source.episodeCount, 2);
       expect(source.episodes, hasLength(2));
       expect(source.episodes.first.ordinal, 1);
-      expect(source.episodes.first.hlsForQuality('720'), 'https://example/1.m3u8');
+      expect(
+        source.episodes.first.hlsForQuality('720'),
+        'https://example/1.m3u8',
+      );
       expect(source.episodes.first.streamHeaders, {
         'Referer': 'https://example/',
       });

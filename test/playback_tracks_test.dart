@@ -1,6 +1,6 @@
-import 'package:anishka/core/models/translation.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/features/player/playback_tracks.dart';
+import 'package:anishka/data/models/translation.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/player/view_models/playback_tracks_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';

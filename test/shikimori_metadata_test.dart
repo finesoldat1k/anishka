@@ -1,4 +1,4 @@
-import 'package:anishka/core/models/shikimori_anime.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ShikimoriAnimeDetails details(Map<String, dynamic> overrides) {

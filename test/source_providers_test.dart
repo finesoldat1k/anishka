@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anishka/data/api/sources/anilibme.dart';
+import 'package:anishka/data/api/sources/anilibria.dart';
+import 'package:anishka/data/api/sources/kodik.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/api/sources/anilibme.dart';
-import 'package:anishka/core/api/sources/anilibria.dart';
-import 'package:anishka/core/api/sources/kodik.dart';
 
 void main() {
   group('kodik sources', () {
@@ -14,20 +13,15 @@ void main() {
       final adapter = _KodikAdapter();
       final kodik = Kodik(dio: _dio(adapter));
 
-      final found = await kodik.findByShikimoriId(
-        40748,
-        nameHint: 'Тест',
-      );
+      final found = await kodik.findByShikimoriId(40748, nameHint: 'Тест');
 
       expect(found, hasLength(3));
-      expect(
-        found.map((source) => source.title),
-        ['Студия А', 'Студия Б', 'Студия В'],
-      );
-      expect(
-        found.map((source) => source.episodes.length),
-        [2, 2, 1],
-      );
+      expect(found.map((source) => source.title), [
+        'Студия А',
+        'Студия Б',
+        'Студия В',
+      ]);
+      expect(found.map((source) => source.episodes.length), [2, 2, 1]);
       expect(adapter.embedFetches, 1);
       expect(
         found.first.episodes.last.resolverId,
@@ -37,23 +31,22 @@ void main() {
       expect(found.every((source) => source.logoUrl == null), isTrue);
     });
 
-    test('falls back to the search payload when the embed is unavailable',
-        () async {
-      final adapter = _KodikAdapter(embedBody: '');
-      final kodik = Kodik(dio: _dio(adapter));
+    test(
+      'falls back to the search payload when the embed is unavailable',
+      () async {
+        final adapter = _KodikAdapter(embedBody: '');
+        final kodik = Kodik(dio: _dio(adapter));
 
-      final found = await kodik.findByShikimoriId(40748);
+        final found = await kodik.findByShikimoriId(40748);
 
-      expect(found, hasLength(3));
-      expect(found.first.episodes, hasLength(3));
-      expect(found.first.episodes.last.ordinal, 3);
-      expect(found.last.episodes, hasLength(1));
-      expect(found.every((source) => source.logoUrl == null), isTrue);
-      expect(
-        found.first.episodes.last.resolverId,
-        contains('episode=3'),
-      );
-    });
+        expect(found, hasLength(3));
+        expect(found.first.episodes, hasLength(3));
+        expect(found.first.episodes.last.ordinal, 3);
+        expect(found.last.episodes, hasLength(1));
+        expect(found.every((source) => source.logoUrl == null), isTrue);
+        expect(found.first.episodes.last.resolverId, contains('episode=3'));
+      },
+    );
 
     test('getSource looks the material up by its Kodik id', () async {
       final adapter = _KodikAdapter();

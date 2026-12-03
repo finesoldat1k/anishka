@@ -1,6 +1,5 @@
+import 'package:anishka/data/cache/cache_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/cache/cache_service.dart';
 
 void main() {
   test('formats cache sizes with russian units', () {

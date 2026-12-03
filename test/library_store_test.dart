@@ -1,5 +1,5 @@
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/storage/library_store.dart';
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/storage/library_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -1,14 +1,13 @@
+import 'package:anishka/data/api/sources/embed/aksor_resolver.dart';
+import 'package:anishka/data/api/sources/embed/aniboom_resolver.dart';
+import 'package:anishka/data/api/sources/embed/cdnvideohub_resolver.dart';
+import 'package:anishka/data/api/sources/embed/embed_http.dart';
+import 'package:anishka/data/api/sources/embed/kodik_resolver.dart';
+import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
+import 'package:anishka/data/api/sources/hdrezka.dart';
+import 'package:anishka/data/api/sources/sameband.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/api/sources/embed/aksor_resolver.dart';
-import 'package:anishka/core/api/sources/embed/aniboom_resolver.dart';
-import 'package:anishka/core/api/sources/embed/cdnvideohub_resolver.dart';
-import 'package:anishka/core/api/sources/embed/embed_http.dart';
-import 'package:anishka/core/api/sources/embed/kodik_resolver.dart';
-import 'package:anishka/core/api/sources/embed/sibnet_resolver.dart';
-import 'package:anishka/core/api/sources/hdrezka.dart';
-import 'package:anishka/core/api/sources/resolved_stream.dart';
-import 'package:anishka/core/api/sources/sameband.dart';
 
 void main() {
   group('ResolvedStream', () {

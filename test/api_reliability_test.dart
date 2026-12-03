@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:anishka/core/api/exceptions.dart';
-import 'package:anishka/core/api/service_registry.dart';
-import 'package:anishka/core/api/sources/embed/embed_http.dart';
-import 'package:anishka/core/api/sources/embed/embed_resolver.dart';
-import 'package:anishka/core/api/sources/resolved_stream.dart';
-import 'package:anishka/core/cache/unified_cache.dart';
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/repository/unified_repository.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/utils/errors.dart';
+import 'package:anishka/data/api/exceptions.dart';
+import 'package:anishka/data/api/service_registry.dart';
+import 'package:anishka/data/api/sources/embed/embed_http.dart';
+import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
+import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/repositories/unified_repository.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/utils/errors.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

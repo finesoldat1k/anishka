@@ -1,5 +1,5 @@
-import 'package:anishka/core/router/page_navigation.dart';
-import 'package:anishka/core/theme/keyboard_scroll.dart';
+import 'package:anishka/ui/core/navigation/page_navigation.dart';
+import 'package:anishka/ui/core/theme/keyboard_scroll.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

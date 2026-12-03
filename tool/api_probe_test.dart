@@ -4,14 +4,14 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:anishka/core/api/sources/anilibria.dart';
-import 'package:anishka/core/api/sources/resolved_stream.dart';
-import 'package:anishka/core/api/sources/source_provider.dart';
-import 'package:anishka/core/api/sources/unified_source.dart';
-import 'package:anishka/core/api/sources/yani.dart';
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/features/player/frame_extractor_native.dart';
+import 'package:anishka/data/api/sources/anilibria.dart';
+import 'package:anishka/data/api/sources/source_provider.dart';
+import 'package:anishka/data/api/sources/unified_source.dart';
+import 'package:anishka/data/api/sources/yani.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/services/playback/frame_extractor_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,11 +55,11 @@ void main() {
               'resolver_source': playable.resolverSource,
               'resolver_id': playable.resolverId,
               'embed_url': playable.embedUrl,
-               'stream_headers': playable.streamHeaders,
-               'subtitles': [
-                 for (final track in playable.subtitles) track.toJson(),
-               ],
-             });
+              'stream_headers': playable.streamHeaders,
+              'subtitles': [
+                for (final track in playable.subtitles) track.toJson(),
+              ],
+            });
             stream = await services.resolveStreamDetailed(
               episode,
               quality: '480',

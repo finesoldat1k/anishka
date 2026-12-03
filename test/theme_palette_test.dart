@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/core/theme/theme_palette.dart';
+import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

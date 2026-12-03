@@ -1,11 +1,11 @@
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/details/widgets/skeleton.dart';
-import 'package:anishka/features/voices/widgets/skeleton.dart';
-import 'package:anishka/ui/widgets/subpage_header.dart';
-import 'package:anishka/ui/widgets/anime_grid.dart';
-import 'package:anishka/ui/widgets/anime_list_tile.dart';
-import 'package:anishka/ui/widgets/anime_skeleton.dart';
-import 'package:anishka/ui/widgets/skeleton.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/anime_grid.dart';
+import 'package:anishka/ui/core/widgets/anime_list_tile.dart';
+import 'package:anishka/ui/core/widgets/anime_skeleton.dart';
+import 'package:anishka/ui/core/widgets/skeleton.dart';
+import 'package:anishka/ui/core/widgets/subpage_header.dart';
+import 'package:anishka/ui/details/widgets/details_skeleton.dart';
+import 'package:anishka/ui/voices/widgets/voices_skeleton.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

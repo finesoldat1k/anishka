@@ -1,7 +1,7 @@
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/player/widgets/completion.dart';
-import 'package:anishka/features/player/widgets/playback_controls.dart';
-import 'package:anishka/features/player/widgets/speed_panel.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/player/widgets/player_bottom_controls.dart';
+import 'package:anishka/ui/player/widgets/player_completion.dart';
+import 'package:anishka/ui/player/widgets/player_speed_panel.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

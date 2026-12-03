@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:anishka/core/api/sources/embed/embed_resolver.dart';
-import 'package:anishka/core/api/sources/embed/sibnet_resolver.dart';
-import 'package:anishka/core/api/sources/sibnet.dart';
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/services/app_services.dart';
+import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
+import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
+import 'package:anishka/data/api/sources/sibnet.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/services/app_services.dart';
 import 'package:dio/dio.dart';
 import 'package:enough_convert/windows.dart';
 import 'package:flutter_test/flutter_test.dart';

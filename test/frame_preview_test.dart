@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:anishka/features/player/frame_extractor.dart';
-import 'package:anishka/features/player/frame_preview_controller.dart';
-import 'package:anishka/features/player/widgets/seek_bar.dart';
+import 'package:anishka/data/services/playback/frame_extractor.dart';
+import 'package:anishka/ui/player/view_models/frame_preview_controller.dart';
+import 'package:anishka/ui/player/widgets/player_seek_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

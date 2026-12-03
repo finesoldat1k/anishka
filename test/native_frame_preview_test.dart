@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:anishka/core/api/sources/resolved_stream.dart';
-import 'package:anishka/features/player/frame_extractor_native.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/services/playback/frame_extractor_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 

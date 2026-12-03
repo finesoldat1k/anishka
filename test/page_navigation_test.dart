@@ -1,4 +1,4 @@
-import 'package:anishka/core/router/page_navigation.dart';
+import 'package:anishka/ui/core/navigation/page_navigation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';

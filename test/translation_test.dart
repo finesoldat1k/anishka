@@ -1,9 +1,9 @@
-import 'package:anishka/core/api/sources/embed/subtitle_parser.dart';
-import 'package:anishka/core/api/sources/resolved_stream.dart';
-import 'package:anishka/core/api/sources/unified_source.dart';
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/models/translation.dart';
-import 'package:anishka/features/player/subtitle_format.dart';
+import 'package:anishka/data/api/sources/embed/subtitle_parser.dart';
+import 'package:anishka/data/api/sources/unified_source.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/models/translation.dart';
+import 'package:anishka/data/services/playback/subtitle_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

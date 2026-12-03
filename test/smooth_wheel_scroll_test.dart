@@ -1,4 +1,4 @@
-import 'package:anishka/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;

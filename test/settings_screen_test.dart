@@ -1,18 +1,19 @@
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/cache/cache_service.dart';
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/core/storage/app_data_files_web.dart';
-import 'package:anishka/core/storage/app_storage.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/theme/app_colors.dart';
-import 'package:anishka/core/theme/app_scroll_behavior.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/core/theme/theme_palette.dart';
-import 'package:anishka/ui/icons/app_icons.dart';
-import 'package:anishka/features/settings/screen.dart';
-import 'package:anishka/features/settings/widgets/theme_editor.dart';
-import 'package:anishka/features/settings/widgets/disclosure.dart';
-import 'package:anishka/ui/widgets/app_back_button.dart';
+import 'package:anishka/data/cache/cache_service.dart';
+import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/app_storage.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/core/icons/app_icons.dart';
+import 'package:anishka/ui/core/theme/app_colors.dart';
+import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/app_back_button.dart';
+import 'package:anishka/ui/settings/settings_screen.dart';
+import 'package:anishka/ui/settings/widgets/settings_disclosure.dart';
+import 'package:anishka/ui/settings/widgets/theme_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -581,6 +582,8 @@ Future<_Services> _pumpSettings(
   );
   final playback = PlaybackSettingsStore(prefs, config: storage?.config);
   final services = _Services(prefs, config: storage?.config);
+  final library = LibraryStore(prefs);
+  addTearDown(library.dispose);
   if (storage != null) {
     addTearDown(storage.config.dispose);
     addTearDown(storage.themes.dispose);
@@ -594,6 +597,7 @@ Future<_Services> _pumpSettings(
       providers: [
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: playback),
+        ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider<AppServices>.value(value: services),
       ],
       child: ListenableBuilder(

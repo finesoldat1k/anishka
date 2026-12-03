@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/app_backup_service.dart';
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/core/storage/library_store.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/theme/theme_palette.dart';
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_backup_service.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

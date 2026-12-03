@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:anishka/data/cache/persistent_cache.dart';
+import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:anishka/core/cache/persistent_cache.dart';
-import 'package:anishka/core/cache/unified_cache.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,12 +103,12 @@ void main() {
       Future<String> load() async => 'network${++calls}';
 
       Future<String> read() => cache.getOrLoadPersistent<String>(
-            key: 'key',
-            loader: load,
-            ttl: const Duration(days: 1),
-            decoder: (json) => json as String,
-            encoder: (value) => value,
-          );
+        key: 'key',
+        loader: load,
+        ttl: const Duration(days: 1),
+        decoder: (json) => json as String,
+        encoder: (value) => value,
+      );
 
       expect(await read(), 'network1');
 
@@ -168,11 +167,7 @@ void main() {
       final persistent = PersistentCache(prefs);
       final cache = UnifiedCache()..usePersistent(persistent);
 
-      await persistent.writeRaw(
-        'key',
-        'not-json',
-        const Duration(days: 1),
-      );
+      await persistent.writeRaw('key', 'not-json', const Duration(days: 1));
 
       final value = await cache.getOrLoadPersistent<Map<String, dynamic>>(
         key: 'key',

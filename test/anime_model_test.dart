@@ -1,6 +1,6 @@
-import 'package:anishka/core/models/anime_episode.dart';
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/models/voiceover.dart';
+import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/voiceover.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> episodeJson({

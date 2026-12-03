@@ -1,4 +1,4 @@
-import 'package:anishka/core/utils/directory_opener.dart';
+import 'package:anishka/utils/directory_opener.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

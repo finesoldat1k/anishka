@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:anishka/core/models/voiceover_brand.dart';
+import 'package:anishka/data/models/voiceover_brand.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

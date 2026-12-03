@@ -4,23 +4,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/models/voiceover.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/app_back_button.dart';
+import 'package:anishka/ui/player/player_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/models/anime_source.dart';
-import 'package:anishka/core/models/shikimori_anime.dart';
-import 'package:anishka/core/models/voiceover.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/library_store.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/player/screen.dart';
-import 'package:anishka/ui/widgets/app_back_button.dart';
 
 // Serve on another isolate: a blocked UI must not stall the media server too.
 Future<void> _serveVideo(SendPort port) async {

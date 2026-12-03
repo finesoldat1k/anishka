@@ -1,15 +1,16 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:anishka/core/cache/cache_service.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/core/storage/app_data_files_web.dart';
-import 'package:anishka/core/storage/app_storage.dart';
-import 'package:anishka/core/storage/playback_settings_store.dart';
-import 'package:anishka/core/theme/app_scroll_behavior.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/settings/screen.dart';
+import 'package:anishka/data/cache/cache_service.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/app_storage.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/settings/settings_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +52,8 @@ void main() {
     );
     final playback = PlaybackSettingsStore(prefs, config: storage.config);
     final services = _Services(prefs, config: storage.config);
+    final library = LibraryStore(prefs);
+    addTearDown(library.dispose);
     addTearDown(storage.config.dispose);
     addTearDown(storage.themes.dispose);
     addTearDown(settings.dispose);
@@ -65,6 +68,7 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: settings),
           ChangeNotifierProvider.value(value: playback),
+          ChangeNotifierProvider.value(value: library),
           ChangeNotifierProvider<AppServices>.value(value: services),
         ],
         child: ListenableBuilder(

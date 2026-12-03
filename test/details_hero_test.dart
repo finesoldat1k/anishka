@@ -1,14 +1,13 @@
+import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/details/widgets/details_hero.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import 'package:anishka/core/models/anime_release.dart';
-import 'package:anishka/core/models/anime_source.dart';
-import 'package:anishka/core/models/shikimori_anime.dart';
-import 'package:anishka/core/storage/library_store.dart';
-import 'package:anishka/core/theme/app_theme.dart';
-import 'package:anishka/features/details/widgets/hero.dart';
 
 void main() {
   testWidgets('bookmark menu opens and saves the selected status', (

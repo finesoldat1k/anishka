@@ -1,6 +1,6 @@
-import 'package:anishka/core/theme/app_scroll_behavior.dart';
-import 'package:anishka/core/theme/app_colors.dart';
-import 'package:anishka/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/theme/app_colors.dart';
+import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';

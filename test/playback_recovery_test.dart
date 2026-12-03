@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:anishka/features/player/playback_recovery.dart';
+import 'package:anishka/ui/player/view_models/playback_recovery.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

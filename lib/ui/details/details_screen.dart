@@ -1,0 +1,116 @@
+import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/search_store.dart';
+import 'package:anishka/ui/core/widgets/app_page.dart';
+import 'package:anishka/ui/details/view_models/details_view_model.dart';
+import 'package:anishka/ui/details/widgets/details_content.dart';
+import 'package:anishka/ui/details/widgets/details_sections.dart';
+import 'package:anishka/ui/related/models/related_args.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+class DetailsScreen extends StatefulWidget {
+  const DetailsScreen({super.key, required this.shikimoriId, this.preview});
+
+  final int shikimoriId;
+  final ShikimoriAnime? preview;
+
+  @override
+  State<DetailsScreen> createState() => _DetailsScreenState();
+}
+
+class _DetailsScreenState extends State<DetailsScreen> {
+  late DetailsViewModel _model;
+
+  @override
+  void initState() {
+    super.initState();
+    _createModel();
+  }
+
+  void _createModel() {
+    _model = DetailsViewModel(
+      repository: context.read<AppServices>().repository,
+      library: context.read<LibraryStore>(),
+      history: context.read<SearchStore>(),
+      animeId: widget.shikimoriId,
+      preview: widget.preview,
+    )..addListener(_showNotice);
+    _model.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant DetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shikimoriId == widget.shikimoriId) return;
+    _model.dispose();
+    _createModel();
+  }
+
+  void _showNotice() {
+    final message = _model.takeNotice();
+    if (message == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  void dispose() {
+    _model.dispose();
+    super.dispose();
+  }
+
+  void _back() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _model,
+    builder: (context, _) {
+      final anime = _model.anime;
+      return AppPage(
+        onBack: _back,
+        child: DetailsContent(
+          animeId: widget.shikimoriId,
+          loading: _model.loading,
+          refreshing: _model.refreshing,
+          error: _model.error,
+          onRefresh: () => _model.load(refresh: true),
+          child: anime == null
+              ? null
+              : DetailsSections(
+                  anime: anime,
+                  librarySnapshot: _model.librarySnapshot,
+                  fullDataLoaded: _model.fullDataLoaded,
+                  shikimoriId: widget.shikimoriId,
+                  onPlay: () => context.push(
+                    '/anime/shikimori/${widget.shikimoriId}/voices',
+                    extra: anime,
+                  ),
+                  onToggleFavorite: _model.toggleFavorite,
+                  onSelectStatus: _model.selectStatus,
+                  onRemoveStatus: () => _model.selectStatus(null),
+                  onOpenRelated: (anime) => context.push(
+                    '/anime/shikimori/${anime.id}',
+                    extra: anime,
+                  ),
+                  onViewAllRelated: () => context.push(
+                    '/anime/shikimori/${widget.shikimoriId}/related',
+                    extra: RelatedArgs(
+                      items: anime.related,
+                      title: anime.displayTitle,
+                    ),
+                  ),
+                ),
+        ),
+      );
+    },
+  );
+}

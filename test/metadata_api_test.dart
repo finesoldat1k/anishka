@@ -1,4 +1,4 @@
-import 'package:anishka/core/api/metadata/models.dart';
+import 'package:anishka/data/api/metadata/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

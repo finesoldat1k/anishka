@@ -1,6 +1,5 @@
+import 'package:anishka/utils/description.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:anishka/core/utils/description.dart';
 
 void main() {
   test('removes shikimori character tags but keeps their text', () {

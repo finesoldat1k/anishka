@@ -1,7 +1,7 @@
-import 'package:anishka/core/config/image_proxy.dart';
-import 'package:anishka/core/services/app_services.dart';
-import 'package:anishka/core/storage/app_settings_store.dart';
-import 'package:anishka/core/storage/service_settings_store.dart';
+import 'package:anishka/config/image_proxy.dart';
+import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/service_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
