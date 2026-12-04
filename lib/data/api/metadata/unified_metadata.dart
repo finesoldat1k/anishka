@@ -155,6 +155,13 @@ class UnifiedMetadata {
     );
   }
 
+  /// Copies this record with independent, immutable collection fields.
+  UnifiedMetadata immutableSnapshot() => copyWith(
+    genres: List.unmodifiable(genres),
+    studios: List.unmodifiable(studios),
+    screenshots: List.unmodifiable(screenshots),
+  );
+
   // ============ JSON serialization (persistent cache) ============
 
   Map<String, dynamic> toJson() => {

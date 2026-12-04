@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
 import 'package:anishka/data/api/sources/source_provider.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/repositories/loaders/anime_source_loader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,7 +29,8 @@ void main() {
         metadata: metadata,
       );
 
-      expect(sources, [same(ready)]);
+      expect(sources.single.id, ready.id);
+      expect(sources.single, isNot(same(ready)));
       expect(provider.lookups, [(42, metadata.title)]);
       expect(provider.searches, isEmpty);
       expect(provider.details, isEmpty);
@@ -208,6 +210,90 @@ void main() {
       expect(() => sources.clear(), throwsUnsupportedError);
     },
   );
+
+  test('snapshots nested source collections returned by a provider', () async {
+    final streamHeaders = {'Referer': 'https://provider.example/before'};
+    final subtitleHeaders = {'Authorization': 'before'};
+    final subtitles = [
+      SubtitleSource(
+        url: 'https://provider.example/subtitles.vtt',
+        title: 'Русские субтитры',
+        headers: subtitleHeaders,
+      ),
+    ];
+    final episodes = [
+      UnifiedEpisode(
+        id: 'episode-1',
+        ordinal: 1,
+        title: 'Серия 1',
+        streamHeaders: streamHeaders,
+        subtitles: subtitles,
+      ),
+    ];
+    final provided = UnifiedSource(
+      id: 'mutable',
+      providerId: 'test',
+      title: 'Blue Exorcist',
+      episodes: episodes,
+    );
+    final provider = _SourceProvider(onLookup: (_, _) async => [provided]);
+
+    final sources = await loader.load(shikimoriId: 42, providers: [provider]);
+    final episode = sources.single.episodes.single;
+
+    episodes.add(
+      const UnifiedEpisode(id: 'episode-2', ordinal: 2, title: 'Серия 2'),
+    );
+    streamHeaders['Referer'] = 'https://provider.example/after';
+    subtitleHeaders['Authorization'] = 'after';
+    subtitles.clear();
+
+    expect(sources.single.episodes, hasLength(1));
+    expect(episode.streamHeaders['Referer'], 'https://provider.example/before');
+    expect(episode.subtitles, hasLength(1));
+    expect(episode.subtitles.single.headers['Authorization'], 'before');
+    expect(() => sources.clear(), throwsUnsupportedError);
+    expect(() => sources.single.episodes.clear(), throwsUnsupportedError);
+    expect(() => episode.streamHeaders.clear(), throwsUnsupportedError);
+    expect(() => episode.subtitles.clear(), throwsUnsupportedError);
+    expect(
+      () => episode.subtitles.single.headers.clear(),
+      throwsUnsupportedError,
+    );
+  });
+
+  test('snapshots nested collections from multi-title providers', () async {
+    final headers = {'Origin': 'https://provider.example'};
+    final episodes = [
+      UnifiedEpisode(
+        id: 'episode-1',
+        ordinal: 1,
+        title: 'Серия 1',
+        streamHeaders: headers,
+      ),
+    ];
+    final provided = UnifiedSource(
+      id: 'multi-title',
+      providerId: 'test',
+      title: 'Blue Exorcist',
+      episodes: episodes,
+    );
+    final provider = _MultiTitleProvider(onFind: (_, _) async => [provided]);
+
+    final sources = await loader.load(shikimoriId: 42, providers: [provider]);
+    headers['Origin'] = 'https://changed.example';
+    episodes.clear();
+
+    expect(sources.single.episodes, hasLength(1));
+    expect(
+      sources.single.episodes.single.streamHeaders['Origin'],
+      'https://provider.example',
+    );
+    expect(
+      () => sources.single.episodes.single.streamHeaders.clear(),
+      throwsUnsupportedError,
+    );
+  });
 
   test(
     'provider failures do not discard sources from a working provider',

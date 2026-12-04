@@ -10,12 +10,12 @@ class PlaybackStreamCache {
 
   final Duration ttl;
   final DateTime Function() _now;
-  final Map<String, ({ResolvedStream stream, DateTime expiresAt})> _streams =
-      {};
+  final Map<(String, String), ({ResolvedStream stream, DateTime expiresAt})>
+  _streams = {};
   final Map<String, Set<String>> _qualities = {};
 
-  String _key(AnimeEpisode episode, String quality) =>
-      '${episode.id}::$quality';
+  (String, String) _key(AnimeEpisode episode, String quality) =>
+      (episode.id, quality);
 
   ResolvedStream? find(AnimeEpisode episode, String quality) {
     final key = _key(episode, quality);
@@ -29,6 +29,7 @@ class PlaybackStreamCache {
   }
 
   void remember(AnimeEpisode episode, ResolvedStream stream) {
+    final snapshot = stream.immutableSnapshot();
     final labels = <String>{};
     void rememberVariant(ResolvedStream value) {
       final label = value.quality?.trim();
@@ -40,22 +41,27 @@ class PlaybackStreamCache {
       );
     }
 
-    rememberVariant(stream);
-    for (final variant in stream.variants.values) {
+    rememberVariant(snapshot);
+    for (final variant in snapshot.variants.values) {
       rememberVariant(variant);
     }
-    if (labels.length > 1) _qualities[episode.id] = labels;
+    if (labels.length > 1) {
+      _qualities[episode.id] = labels;
+    } else if (labels.isNotEmpty) {
+      (_qualities[episode.id] ??= <String>{}).addAll(labels);
+    }
   }
 
   void invalidate(AnimeEpisode episode) {
-    _streams.removeWhere((key, _) => key.startsWith('${episode.id}::'));
+    _streams.removeWhere((key, _) => key.$1 == episode.id);
+    _qualities.remove(episode.id);
   }
 
   List<String> qualityOptions(AnimeEpisode episode) {
     final direct = [
-      if (episode.hls1080 != null) '1080',
-      if (episode.hls720 != null) '720',
-      if (episode.hls480 != null) '480',
+      if (episode.hlsForQuality('1080') != null) '1080',
+      if (episode.hlsForQuality('720') != null) '720',
+      if (episode.hlsForQuality('480') != null) '480',
     ];
     if (direct.isNotEmpty) return direct;
     final discovered = _qualities[episode.id];

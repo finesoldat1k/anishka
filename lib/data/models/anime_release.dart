@@ -377,6 +377,15 @@ class AnimeRelease {
     );
   }
 
+  /// Copies this release and its collection fields into an immutable snapshot.
+  AnimeRelease immutableSnapshot() => copyWith(
+    genres: List.unmodifiable(genres),
+    members: List.unmodifiable(members),
+    episodes: List.unmodifiable(
+      episodes.map((episode) => episode.immutableSnapshot()),
+    ),
+  );
+
   /// Empty placeholder for legacy flow compatibility.
   static AnimeRelease empty() => const AnimeRelease(
     id: 0,

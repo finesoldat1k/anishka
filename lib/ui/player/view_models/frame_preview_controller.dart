@@ -30,8 +30,13 @@ class FramePreviewController extends ChangeNotifier {
     _wanted = second;
     _generation++;
     _timer?.cancel();
-    bytes = _cache.remove(second);
-    if (bytes != null) _cache[second] = bytes!;
+    final cached = _cache.remove(second);
+    if (cached == null) {
+      bytes = null;
+    } else {
+      _cache[second] = cached;
+      bytes = Uint8List.fromList(cached);
+    }
     loading = bytes == null && extractor.supported;
     notifyListeners();
     if (loading) _timer = Timer(delay, _load);
@@ -45,14 +50,16 @@ class FramePreviewController extends ChangeNotifier {
     Uint8List? result;
     try {
       final decoded = await extractor.extract(Duration(seconds: second));
-      result = decoded == null || decoded.isEmpty ? null : decoded;
+      result = decoded == null || decoded.isEmpty
+          ? null
+          : Uint8List.fromList(decoded);
     } catch (_) {
       // A failed thumbnail must never interrupt playback or surface an error.
     }
     _running = false;
     if (_disposed) return;
     if (result != null) {
-      _cache[second] = result;
+      _cache[second] = Uint8List.fromList(result);
       while (_cache.length > capacity && _cache.isNotEmpty) {
         _cache.remove(_cache.keys.first);
       }

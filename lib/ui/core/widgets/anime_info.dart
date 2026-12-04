@@ -1,4 +1,4 @@
-import 'package:anishka/data/models/anime_card_item.dart';
+import 'package:anishka/data/models/anime_card_adapter.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';

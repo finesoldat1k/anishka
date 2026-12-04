@@ -143,6 +143,14 @@ class SubtitleSource {
   final MediaLanguage language;
   final Map<String, String> headers;
 
+  /// Copies this subtitle and its headers into an immutable snapshot.
+  SubtitleSource immutableSnapshot() => SubtitleSource(
+    url: url,
+    title: title,
+    language: language,
+    headers: Map.unmodifiable(headers),
+  );
+
   Map<String, dynamic> toJson() => {
     'url': url,
     'title': title,

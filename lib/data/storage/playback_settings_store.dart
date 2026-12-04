@@ -219,33 +219,35 @@ class PlaybackSettingsStore extends ChangeNotifier {
   };
 
   void restoreBackup(Map<String, dynamic> settings) {
+    // Backup fields are scalar values; copy before setters notify listeners.
+    final snapshot = Map<String, dynamic>.unmodifiable(settings);
     setDecoder(
       VideoDecoderPreset.values.firstWhere(
-        (value) => value.name == settings['decoder'],
+        (value) => value.name == snapshot['decoder'],
       ),
     );
     setBuffer(
       VideoBufferPreset.values.firstWhere(
-        (value) => value.name == settings['buffer'],
+        (value) => value.name == snapshot['buffer'],
       ),
     );
     setQuality(
       VideoQualityPreference.values.firstWhere(
-        (value) => value.name == settings['quality'],
+        (value) => value.name == snapshot['quality'],
       ),
     );
-    setVolume((settings['volume'] as num).toDouble());
-    setSkipSeconds(settings['skipSeconds'] as int);
-    setAutoNextEpisode(settings['autoNextEpisode'] as bool);
-    setEpisodeActionLeadSeconds(settings['episodeActionLeadSeconds'] as int);
+    setVolume((snapshot['volume'] as num).toDouble());
+    setSkipSeconds(snapshot['skipSeconds'] as int);
+    setAutoNextEpisode(snapshot['autoNextEpisode'] as bool);
+    setEpisodeActionLeadSeconds(snapshot['episodeActionLeadSeconds'] as int);
     setAudioLanguage(
       AudioLanguagePreference.values.firstWhere(
-        (value) => value.name == settings['audioLanguage'],
+        (value) => value.name == snapshot['audioLanguage'],
       ),
     );
     setSubtitles(
       SubtitlePreference.values.firstWhere(
-        (value) => value.name == settings['subtitles'],
+        (value) => value.name == snapshot['subtitles'],
       ),
     );
   }

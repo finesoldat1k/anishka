@@ -9,6 +9,8 @@ import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_config_store.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/utils/errors.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,7 +209,10 @@ void main() {
         },
       );
       gate.complete(stream);
-      expect(await Future.wait([one, two]), [stream, stream]);
+      final resolved = await Future.wait([one, two]);
+      expect(resolved.map((item) => item?.url), [stream.url, stream.url]);
+      expect(identical(resolved.first, resolved.last), isTrue);
+      expect(resolved.first, isNot(same(stream)));
       final variant = await services.resolveStreamDetailed(
         episode,
         quality: '480',
@@ -300,6 +305,100 @@ void main() {
       expect(provider.calls, 3);
     },
   );
+
+  for (final useConfig in [false, true]) {
+    for (final replaceUsage in [false, true]) {
+      test(
+        'service restore snapshots ${replaceUsage ? 'replaced' : 'mutated'} '
+        'usage with ${useConfig ? 'config' : 'preferences'} storage',
+        () async {
+          SharedPreferences.setMockInitialValues({});
+          final prefs = await SharedPreferences.getInstance();
+          final config = useConfig
+              ? await AppConfigStore.open(
+                  files: BrowserAppDataFiles(prefs),
+                  themeIds: const {'graphite'},
+                )
+              : null;
+          if (config != null) addTearDown(config.dispose);
+          final services = AppServices(
+            prefs: prefs,
+            config: config,
+            metadataProviders: const [],
+            sourceProviders: const [],
+          );
+          addTearDown(services.dispose);
+          final usage = {'kodik': 4, 'yani': 2};
+          final settings = services.toBackupJson()..['videoUsage'] = usage;
+
+          final restoring = services.restoreBackup(settings);
+          if (replaceUsage) {
+            settings
+              ..clear()
+              ..['videoUsage'] = {'sibnet': 99};
+          } else {
+            usage
+              ..clear()
+              ..['sibnet'] = 99;
+          }
+          await restoring;
+
+          expect(services.sourceUsage, {'kodik': 4, 'yani': 2});
+          final restored = AppServices(
+            prefs: prefs,
+            config: config,
+            metadataProviders: const [],
+            sourceProviders: const [],
+          );
+          addTearDown(restored.dispose);
+          expect(restored.sourceUsage, {'kodik': 4, 'yani': 2});
+        },
+      );
+    }
+  }
+
+  for (final kind in ['metadata', 'source']) {
+    test('config import retains the original $kind provider list', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final config = await AppConfigStore.open(
+        files: BrowserAppDataFiles(prefs),
+        themeIds: const {'graphite'},
+      );
+      addTearDown(config.dispose);
+      final metadata = _Metadata();
+      final source = _LazySource();
+      final metadataProviders = <MetadataProvider>[metadata];
+      final sourceProviders = <SourceProvider>[source];
+      final services = AppServices(
+        prefs: prefs,
+        config: config,
+        metadataProviders: metadataProviders,
+        sourceProviders: sourceProviders,
+      );
+      addTearDown(services.dispose);
+
+      if (kind == 'metadata') {
+        metadataProviders
+          ..clear()
+          ..add(_Metadata());
+      } else {
+        sourceProviders
+          ..clear()
+          ..add(_LazySource());
+      }
+      expect(services.enabledMetadata, [metadata]);
+      expect(services.enabledSources, [source]);
+
+      await config.importJson(
+        await config.exportJson(),
+        themeIds: const {'graphite'},
+      );
+
+      expect(services.enabledMetadata, [metadata]);
+      expect(services.enabledSources, [source]);
+    });
+  }
 }
 
 class _LazySource implements SourceProvider, StreamResolvableSourceProvider {

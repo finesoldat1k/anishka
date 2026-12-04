@@ -47,6 +47,24 @@ void main() {
     },
   );
 
+  test(
+    'stream resolution depends on contracts instead of concrete adapters',
+    () {
+      const contracts = {
+        'package:anishka/data/api/service_registry.dart',
+        'package:anishka/data/api/sources/embed/embed_resolver.dart',
+      };
+      final violations =
+          dependencies(File('lib/data/services/stream_resolver.dart')).where(
+            (uri) =>
+                uri == 'package:anishka/data/services/app_services.dart' ||
+                (uri.startsWith('package:anishka/data/api/') &&
+                    !contracts.contains(uri)),
+          );
+      expect(violations, isEmpty);
+    },
+  );
+
   test('shared UI does not depend on screens or app composition', () {
     final violations = [
       for (final file in dartFiles('lib/ui/core'))
@@ -113,6 +131,40 @@ void main() {
     ];
     expect(violations, isEmpty);
   });
+
+  test('feature models only use AppServices for service administration', () {
+    const settingsModel =
+        'lib/ui/settings/view_models/settings_view_model.dart';
+    final violations = [
+      for (final file in dartFiles('lib/ui').where(
+        (file) =>
+            file.path.contains('/view_models/') && file.path != settingsModel,
+      ))
+        for (final uri in dependencies(file))
+          if (uri == 'package:anishka/data/services/app_services.dart')
+            '${file.path}: $uri',
+    ];
+    expect(violations, isEmpty);
+  });
+
+  test(
+    'player controls controller stays independent of playback and UI adapters',
+    () {
+      final file = File(
+        'lib/ui/player/view_models/player_controls_controller.dart',
+      );
+      final violations = dependencies(file)
+          .where(
+            (uri) =>
+                uri.startsWith('package:anishka/data/') ||
+                uri.startsWith('package:media_kit') ||
+                uri.startsWith('package:material_ui/') ||
+                uri.startsWith('package:flutter/material'),
+          )
+          .toList();
+      expect(violations, isEmpty);
+    },
+  );
 
   test('all local imports resolve and use the canonical package path', () {
     final violations = <String>[];

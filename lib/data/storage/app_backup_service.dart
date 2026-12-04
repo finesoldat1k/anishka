@@ -228,8 +228,20 @@ class AppBackupService {
     BackupPreview preview, {
     required bool replaceLibrary,
   }) async {
+    final previousSettings = _settingsJson();
     await _restoreSettings(preview.settings);
-    library.importBackup(preview.library, replace: replaceLibrary);
+    try {
+      await library.importBackup(preview.library, replace: replaceLibrary);
+    } catch (error, stackTrace) {
+      try {
+        await _restoreSettings(previousSettings);
+      } catch (rollbackError) {
+        throw StateError(
+          'Не удалось восстановить настройки после сбоя импорта библиотеки: $error; ошибка отката: $rollbackError',
+        );
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
   }
 
   Future<void> importConfig(AppConfigPreview preview) async {

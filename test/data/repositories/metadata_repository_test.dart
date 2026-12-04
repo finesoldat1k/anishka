@@ -34,6 +34,41 @@ void main() {
     expect(provider.detailIds, [42]);
   });
 
+  test('details results cannot mutate cached provider collections', () async {
+    final genres = ['action'];
+    final studios = ['studio'];
+    final screenshots = ['still.jpg'];
+    final provider = _Metadata(
+      'shikimori',
+      details: canonical.copyWith(
+        genres: genres,
+        studios: studios,
+        screenshots: screenshots,
+      ),
+    );
+    final repository = _repository([provider]);
+
+    final details = await repository.getShikimoriDetails(42);
+    genres.add('comedy');
+    studios.add('another studio');
+    screenshots.add('late.jpg');
+
+    expect(details.metadataGenres, ['action']);
+    expect(details.metadataStudios, ['studio']);
+    expect(details.screenshots, ['still.jpg']);
+    expect(() => details.metadataGenres.add('drama'), throwsUnsupportedError);
+    expect(
+      () => details.metadataStudios.add('another'),
+      throwsUnsupportedError,
+    );
+    expect(() => details.screenshots.add('late'), throwsUnsupportedError);
+
+    final cached = await repository.getShikimoriDetails(42);
+    expect(cached.metadataGenres, ['action']);
+    expect(cached.metadataStudios, ['studio']);
+    expect(cached.screenshots, ['still.jpg']);
+  });
+
   test(
     'fallback details keep the route ID instead of the provider ID',
     () async {
@@ -142,6 +177,32 @@ void main() {
     },
   );
 
+  test('persistent metadata decodes immutable collection snapshots', () async {
+    SharedPreferences.setMockInitialValues({});
+    final disk = PersistentCache(await SharedPreferences.getInstance());
+    final stored = canonical.copyWith(
+      genres: ['action'],
+      studios: ['studio'],
+      screenshots: ['still.jpg'],
+    );
+    await disk.writeRaw(
+      CacheKeys.animeMetadata(42),
+      jsonEncode(stored.toJson()),
+      const Duration(minutes: 30),
+    );
+    final cache = UnifiedCache()..usePersistent(disk);
+    final repository = _repository([], cache: cache);
+
+    final metadata = await repository.getEnrichedMetadata(42);
+
+    expect(metadata.genres, ['action']);
+    expect(metadata.studios, ['studio']);
+    expect(metadata.screenshots, ['still.jpg']);
+    expect(() => metadata.genres.add('drama'), throwsUnsupportedError);
+    expect(() => metadata.studios.add('another'), throwsUnsupportedError);
+    expect(() => metadata.screenshots.add('late'), throwsUnsupportedError);
+  });
+
   test(
     'optional poster errors do not discard successful provider responses',
     () async {
@@ -190,8 +251,88 @@ void main() {
 
       await repository.getEnrichedMetadata(42, base: canonical, refresh: true);
       expect(provider.detailIds, [42, 42]);
+      expect(provider.screenshotIds, [42, 42]);
     },
   );
+
+  test(
+    'refreshing enriched metadata reloads base details and screenshots',
+    () async {
+      final provider = _Metadata('shikimori', details: canonical)
+        ..screenshots = ['old.jpg'];
+      final repository = _repository([provider]);
+      final original = await repository.getEnrichedMetadata(42);
+      expect(original.screenshots, ['old.jpg']);
+      provider.details = canonical.copyWith(title: 'Updated Anime');
+      provider.screenshots = ['fresh.jpg'];
+
+      expect(await repository.getEnrichedMetadata(42), same(original));
+      final refreshed = await repository.getEnrichedMetadata(42, refresh: true);
+
+      expect(refreshed.title, 'Updated Anime');
+      expect(refreshed.screenshots, ['fresh.jpg']);
+      expect(provider.detailIds, [42, 42]);
+      expect(provider.screenshotIds, [42, 42]);
+    },
+  );
+
+  test('refreshing a page also refreshes related franchise entries', () async {
+    final provider = _Metadata(
+      'shikimori',
+      details: canonical.copyWith(franchise: 'test'),
+      results: const [
+        UnifiedMetadata(id: 1, shikimoriId: 1, title: 'Old related'),
+      ],
+    );
+    final repository = _repository([provider]);
+    final original = await repository.getAnimeWithSources(42);
+    expect(original.related.single.displayTitle, 'Old related');
+    provider.results = const [
+      UnifiedMetadata(id: 2, shikimoriId: 2, title: 'Fresh related'),
+    ];
+
+    expect(await repository.getAnimeWithSources(42), same(original));
+    final refreshed = await repository.getAnimeWithSources(42, refresh: true);
+
+    expect(refreshed.related.single.id, 2);
+    expect(refreshed.related.single.displayTitle, 'Fresh related');
+    expect(provider.franchises, ['test', 'test']);
+  });
+
+  test('cached anime source results cannot be changed by callers', () async {
+    final metadata = _Metadata(
+      'shikimori',
+      details: canonical.copyWith(genres: ['action'], studios: ['studio']),
+    );
+    final sourceProvider = _SourceProvider();
+    final repository = _repository(
+      [metadata],
+      sourceProviders: [sourceProvider],
+    );
+
+    final result = await repository.getAnimeWithSources(42);
+
+    expect(result.sources, hasLength(1));
+    expect(() => result.sources.clear(), throwsUnsupportedError);
+    expect(
+      () => result.sources.single.release.episodes.clear(),
+      throwsUnsupportedError,
+    );
+    expect(
+      () => result.sources.single.release.genres.clear(),
+      throwsUnsupportedError,
+    );
+    expect(() => result.shikimoriAnime.genres!.clear(), throwsUnsupportedError);
+    expect(
+      () => result.shikimoriAnime.studios!.clear(),
+      throwsUnsupportedError,
+    );
+
+    final cached = await repository.getAnimeWithSources(42);
+    expect(cached.sources, hasLength(1));
+    expect(cached.sources.single.release.episodes, hasLength(1));
+    expect(cached.sources.single.release.genres, ['action']);
+  });
 }
 
 UnifiedRepository _repository(
@@ -199,6 +340,7 @@ UnifiedRepository _repository(
   Set<String>? enabledIds,
   UnifiedCache? cache,
   PosterProvider? posterFallback,
+  List<SourceProvider> sourceProviders = const [],
 }) => UnifiedRepository(
   registry: ApiServiceRegistry(
     metadata: MetadataProviderRegistry.create(
@@ -207,8 +349,8 @@ UnifiedRepository _repository(
           enabledIds ?? providers.map((provider) => provider.id).toSet(),
     ),
     sources: SourceProviderRegistry.create(
-      providers: const [],
-      enabledIds: const {},
+      providers: sourceProviders,
+      enabledIds: sourceProviders.map((provider) => provider.id).toSet(),
     ),
   ),
   cache: cache ?? UnifiedCache(),
@@ -223,8 +365,9 @@ class _Metadata implements MetadataProvider {
   @override
   String get displayName => id;
 
-  final UnifiedMetadata? details;
-  final List<UnifiedMetadata> results;
+  UnifiedMetadata? details;
+  List<UnifiedMetadata> results;
+  List<String> screenshots = const [];
   final Exception? error;
   Future<void>? detailGate;
   final detailIds = <int>[];
@@ -252,7 +395,7 @@ class _Metadata implements MetadataProvider {
   @override
   Future<List<String>> getScreenshots(int shikimoriId) async {
     screenshotIds.add(shikimoriId);
-    return const [];
+    return screenshots;
   }
 
   @override
@@ -263,6 +406,40 @@ class _Metadata implements MetadataProvider {
     franchises.add(franchise);
     return results;
   }
+}
+
+class _SourceProvider implements SourceProvider {
+  final _source = UnifiedSource(
+    id: 'source-1',
+    providerId: 'test',
+    title: 'Test Studio',
+    episodes: const [
+      UnifiedEpisode(
+        id: 'episode-1',
+        ordinal: 1,
+        title: 'Episode 1',
+        hls720: 'https://video.example/episode.m3u8',
+      ),
+    ],
+  );
+
+  @override
+  String get id => 'test';
+
+  @override
+  String get displayName => 'Test';
+
+  @override
+  Future<List<UnifiedSource>> findByShikimoriId(
+    int shikimoriId, {
+    String? nameHint,
+  }) async => [_source];
+
+  @override
+  Future<UnifiedSource?> getSource(String sourceId) async => _source;
+
+  @override
+  Future<List<UnifiedSource>> search(String query) async => [_source];
 }
 
 class _UnavailablePosters implements PosterProvider {

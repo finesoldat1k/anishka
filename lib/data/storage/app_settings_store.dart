@@ -277,39 +277,35 @@ class AppSettingsStore extends ChangeNotifier {
 
   Future<void> restoreAppearance(Map<String, dynamic> appearance) async {
     validateAppearanceBackup(appearance);
-    setViewMode(
-      AnimeViewMode.values.firstWhere(
-        (value) => value.name == appearance['view'],
-      ),
+    // Capture validated values before setters notify listeners or saving yields.
+    final viewMode = AnimeViewMode.values.firstWhere(
+      (value) => value.name == appearance['view'],
     );
-    setTextSize(
-      AppTextSize.values.firstWhere(
-        (value) => value.name == appearance['textSize'],
-      ),
+    final textSize = AppTextSize.values.firstWhere(
+      (value) => value.name == appearance['textSize'],
     );
-    setIconSize(
-      AppIconSize.values.firstWhere(
-        (value) => value.name == appearance['iconSize'],
-      ),
+    final iconSize = AppIconSize.values.firstWhere(
+      (value) => value.name == appearance['iconSize'],
     );
-    setAnimeCardSize(
-      AnimeCardSize.values.firstWhere(
-        (value) => value.name == appearance['cardSize'],
-      ),
+    final cardSize = AnimeCardSize.values.firstWhere(
+      (value) => value.name == appearance['cardSize'],
     );
-    setDensity(
-      InterfaceDensity.values.firstWhere(
-        (value) => value.name == appearance['density'],
-      ),
+    final density = InterfaceDensity.values.firstWhere(
+      (value) => value.name == appearance['density'],
     );
-
+    final themeId = appearance['themeId'] as String;
     final themes = (appearance['customThemes'] as List<dynamic>)
         .cast<Map<String, dynamic>>()
         .map(_themeFromJson)
         .toList();
+
+    setViewMode(viewMode);
+    setTextSize(textSize);
+    setIconSize(iconSize);
+    setAnimeCardSize(cardSize);
+    setDensity(density);
     _customThemes = themes;
     await _persistCustomThemes();
-    final themeId = appearance['themeId'] as String;
     if (!selectTheme(themeId)) {
       throw const FormatException(
         'В резервной копии выбрана неизвестная тема.',
@@ -393,8 +389,10 @@ class AppSettingsStore extends ChangeNotifier {
   };
 
   void restoreImageSettings(Map<String, dynamic> settings) {
-    setPreferredProxy(settings['preferredProxy'] as String?);
-    setProxyEnabled(settings['proxyEnabled'] as bool);
+    final preferredProxy = settings['preferredProxy'] as String?;
+    final proxyEnabled = settings['proxyEnabled'] as bool;
+    setPreferredProxy(preferredProxy);
+    setProxyEnabled(proxyEnabled);
   }
 
   AppThemeDefinition? _findTheme(String? id) {

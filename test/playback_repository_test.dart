@@ -34,6 +34,7 @@ void main() {
           episode.resolverSource!,
           episode.resolverId!,
           quality,
+          ordinal: episode.ordinal,
         );
         return cache.getOrLoad(
           key,
@@ -56,13 +57,40 @@ void main() {
       });
       for (final quality in ['auto', '1080', '720', '480']) {
         cache.set(
-          CacheKeys.resolvedStreamDetail('lazy', 'episode-2', quality),
+          CacheKeys.resolvedStreamDetail(
+            'lazy',
+            'episode-2',
+            quality,
+            ordinal: 2,
+          ),
           const ResolvedStream(url: 'https://cdn.example/expired.m3u8'),
           ttl: const Duration(hours: 1),
         );
       }
       final other = CacheKeys.resolvedStreamDetail('lazy', 'episode-20', '720');
+      final sameResolverIdOtherOrdinal = CacheKeys.resolvedStreamDetail(
+        'lazy',
+        'episode-2',
+        '720',
+        ordinal: 3,
+      );
+      final overlappingResolverId = CacheKeys.resolvedStreamDetail(
+        'lazy',
+        'episode-2:2',
+        '720',
+        ordinal: 1,
+      );
       cache.set(other, 'unrelated', ttl: const Duration(hours: 1));
+      cache.set(
+        sameResolverIdOtherOrdinal,
+        'other episode',
+        ttl: const Duration(hours: 1),
+      );
+      cache.set(
+        overlappingResolverId,
+        'other resolver ID',
+        ttl: const Duration(hours: 1),
+      );
       final old = await repository.resolveStreamDetailed(
         episode,
         quality: '720',
@@ -77,12 +105,19 @@ void main() {
       for (final quality in ['auto', '1080', '720', '480']) {
         expect(
           cache.hasFresh(
-            CacheKeys.resolvedStreamDetail('lazy', 'episode-2', quality),
+            CacheKeys.resolvedStreamDetail(
+              'lazy',
+              'episode-2',
+              quality,
+              ordinal: 2,
+            ),
           ),
           isFalse,
         );
       }
       expect(cache.get<String>(other), 'unrelated');
+      expect(cache.get<String>(sameResolverIdOtherOrdinal), 'other episode');
+      expect(cache.get<String>(overlappingResolverId), 'other resolver ID');
       final fresh = await repository.resolveStreamDetailed(
         episode,
         quality: '720',

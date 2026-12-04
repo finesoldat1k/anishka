@@ -1,7 +1,13 @@
+import 'dart:async';
+
+import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 AnimeRelease release(int id, {String name = 'тестовое аниме'}) {
   return AnimeRelease.fromSnapshot({
@@ -240,4 +246,369 @@ void main() {
     expect(playable.libraryId, 3);
     expect(release(-2).libraryId, -2);
   });
+
+  test(
+    'collection snapshots are reused across reads and progress updates',
+    () async {
+      final store = LibraryStore(await SharedPreferences.getInstance());
+      addTearDown(store.dispose);
+      final anime = release(1);
+      store.setStatus(anime, CollectionStatus.watching);
+      store.toggleFavorite(anime);
+      final all = store.all;
+      final favorites = store.favorites();
+      final watching = store.byStatus(CollectionStatus.watching);
+      var notifications = 0;
+      store.addListener(() => notifications++);
+
+      store.saveProgress(
+        releaseId: 1,
+        episode: 2,
+        voice: 'voice',
+        positionSeconds: 42,
+      );
+
+      expect(notifications, 1);
+      expect(store.progressFor(1)?.positionSeconds, 42);
+      expect(store.all, same(all));
+      expect(store.favorites(), same(favorites));
+      expect(store.byStatus(CollectionStatus.watching), same(watching));
+      expect(store.countFavorites(), 1);
+      expect(store.countStatus(CollectionStatus.watching), 1);
+    },
+  );
+
+  test('collection snapshots cannot be mutated by consumers', () async {
+    final store = LibraryStore(await SharedPreferences.getInstance());
+    addTearDown(store.dispose);
+    store.setStatus(release(1), CollectionStatus.watching);
+    store.toggleFavorite(release(1));
+
+    expect(() => store.all.clear(), throwsUnsupportedError);
+    expect(() => store.favorites().clear(), throwsUnsupportedError);
+    expect(
+      () => store.byStatus(CollectionStatus.watching).clear(),
+      throwsUnsupportedError,
+    );
+    expect(store.countStatus(CollectionStatus.watching), 1);
+    expect(store.countFavorites(), 1);
+  });
+
+  test('stored anime is isolated from mutable release collections', () async {
+    final store = LibraryStore(await SharedPreferences.getInstance());
+    addTearDown(store.dispose);
+    final genres = ['action'];
+    final episodes = <AnimeEpisode>[];
+    final headers = {'Referer': 'https://provider.example/before'};
+    final subtitleHeaders = {'Authorization': 'before'};
+    final subtitles = [
+      SubtitleSource(
+        url: 'https://provider.example/subtitles.vtt',
+        title: 'Русские субтитры',
+        headers: subtitleHeaders,
+      ),
+    ];
+    episodes.add(
+      AnimeEpisode(
+        id: 'episode-1',
+        ordinal: 1,
+        name: 'Серия 1',
+        hls480: null,
+        hls720: 'https://provider.example/episode.m3u8',
+        hls1080: null,
+        durationSeconds: null,
+        previewPath: null,
+        openingStart: null,
+        openingStop: null,
+        endingStart: null,
+        endingStop: null,
+        sortOrder: 1,
+        streamHeaders: headers,
+        subtitles: subtitles,
+      ),
+    );
+    final anime = release(1).copyWith(genres: genres, episodes: episodes);
+
+    store.setStatus(anime, CollectionStatus.watching);
+    genres.add('comedy');
+    episodes.clear();
+    headers['Referer'] = 'https://provider.example/after';
+    subtitleHeaders['Authorization'] = 'after';
+    subtitles.clear();
+
+    final stored = store.entryFor(1)!.anime;
+    expect(stored.genres, ['action']);
+    expect(stored.episodes, hasLength(1));
+    expect(
+      stored.episodes.single.streamHeaders['Referer'],
+      'https://provider.example/before',
+    );
+    expect(
+      stored.episodes.single.subtitles.single.headers['Authorization'],
+      'before',
+    );
+    expect(() => stored.genres.clear(), throwsUnsupportedError);
+    expect(() => stored.episodes.clear(), throwsUnsupportedError);
+    expect(
+      () => stored.episodes.single.streamHeaders.clear(),
+      throwsUnsupportedError,
+    );
+    expect(
+      () => stored.episodes.single.subtitles.single.headers.clear(),
+      throwsUnsupportedError,
+    );
+  });
+
+  test(
+    'merged backup releases are isolated from their source collections',
+    () async {
+      final store = LibraryStore(await SharedPreferences.getInstance());
+      addTearDown(store.dispose);
+      store.setStatus(release(7), CollectionStatus.watching);
+      final genres = ['new genre'];
+      final importedAnime = release(7).copyWith(genres: genres);
+      await store.importBackup(
+        LibraryImportSnapshot(
+          entries: {
+            7: LibraryEntry(
+              anime: importedAnime,
+              status: CollectionStatus.completed,
+              favorite: false,
+              updatedAt: DateTime.utc(2030),
+            ),
+          },
+          progress: const {},
+        ),
+        replace: false,
+      );
+      genres.add('late mutation');
+
+      final stored = store.entryFor(7)!;
+      expect(stored.anime.genres, ['new genre']);
+      expect(stored.status, CollectionStatus.completed);
+      expect(() => stored.anime.genres.clear(), throwsUnsupportedError);
+    },
+  );
+
+  test(
+    'entry changes refresh every collection while preserving old snapshots',
+    () async {
+      final store = LibraryStore(await SharedPreferences.getInstance());
+      addTearDown(store.dispose);
+      await store.importBackup(
+        LibraryImportSnapshot(
+          entries: {
+            1: LibraryEntry(
+              anime: release(1),
+              status: CollectionStatus.watching,
+              favorite: true,
+              updatedAt: DateTime.utc(2026, 1, 1),
+            ),
+            2: LibraryEntry(
+              anime: release(2),
+              status: CollectionStatus.planned,
+              favorite: true,
+              updatedAt: DateTime.utc(2026, 1, 2),
+            ),
+          },
+          progress: const {},
+        ),
+        replace: true,
+      );
+      final previous = store.all;
+      final previousWatching = store.byStatus(CollectionStatus.watching);
+      expect(previous.map((entry) => entry.anime.id), [2, 1]);
+
+      store.setStatus(release(1), CollectionStatus.completed);
+
+      expect(store.all.map((entry) => entry.anime.id), [1, 2]);
+      expect(store.byStatus(CollectionStatus.watching), isEmpty);
+      expect(store.byStatus(CollectionStatus.completed).single.anime.id, 1);
+      expect(store.countStatus(CollectionStatus.planned), 1);
+      expect(store.countFavorites(), 2);
+      expect(previous.map((entry) => entry.anime.id), [2, 1]);
+      expect(previousWatching.single.status, CollectionStatus.watching);
+
+      store.toggleFavorite(release(1));
+      expect(store.favorites().single.anime.id, 2);
+      store.setStatus(release(1), null);
+      expect(store.all.single.anime.id, 2);
+      store.toggleFavorite(release(2));
+      store.setStatus(release(2), null);
+      expect(store.all, isEmpty);
+      expect(store.countFavorites(), 0);
+      for (final status in CollectionStatus.values) {
+        expect(store.byStatus(status), isEmpty);
+        expect(store.countStatus(status), 0);
+      }
+    },
+  );
+
+  test(
+    'metadata sync refreshes collection snapshots without changing recency',
+    () async {
+      final store = LibraryStore(await SharedPreferences.getInstance());
+      addTearDown(store.dispose);
+      store.setStatus(release(1), CollectionStatus.watching);
+      final previous = store.byStatus(CollectionStatus.watching);
+      final updatedAt = previous.single.updatedAt;
+
+      store.syncSnapshot(release(1, name: 'новое название'));
+
+      expect(store.all.single.anime.displayTitle, 'новое название');
+      expect(
+        store.byStatus(CollectionStatus.watching).single.anime.displayTitle,
+        'новое название',
+      );
+      expect(store.all.single.updatedAt, updatedAt);
+      expect(previous.single.anime.displayTitle, 'тестовое аниме');
+    },
+  );
+
+  for (final replace in [false, true]) {
+    test(
+      'backup import refreshes cached collections, replace=$replace',
+      () async {
+        final store = LibraryStore(await SharedPreferences.getInstance());
+        addTearDown(store.dispose);
+        store.setStatus(release(1), CollectionStatus.watching);
+        store.toggleFavorite(release(1));
+        final previous = store.all;
+        expect(store.countFavorites(), 1);
+
+        await store.importBackup(
+          LibraryImportSnapshot(
+            entries: {
+              2: LibraryEntry(
+                anime: release(2),
+                status: CollectionStatus.planned,
+                favorite: false,
+                updatedAt: DateTime.utc(2026, 1, 1),
+              ),
+            },
+            progress: const {},
+          ),
+          replace: replace,
+        );
+
+        expect(
+          store.all.map((entry) => entry.anime.id),
+          replace ? [2] : [1, 2],
+        );
+        expect(store.countFavorites(), replace ? 0 : 1);
+        expect(store.countStatus(CollectionStatus.watching), replace ? 0 : 1);
+        expect(store.byStatus(CollectionStatus.planned).single.anime.id, 2);
+        expect(previous.single.anime.id, 1);
+      },
+    );
+  }
+
+  test(
+    'failed backup persistence rolls back both stored fields and memory',
+    () async {
+      final persistence = _FailingPreferencesStore();
+      SharedPreferencesStorePlatform.instance = persistence;
+      SharedPreferences.resetStatic();
+      final prefs = await SharedPreferences.getInstance();
+      final store = LibraryStore(prefs);
+      addTearDown(store.dispose);
+      persistence.failNextKey = 'flutter.anishka.progress.v1';
+      final snapshot = LibraryImportSnapshot(
+        entries: {
+          8: LibraryEntry(
+            anime: release(8),
+            status: CollectionStatus.watching,
+            favorite: false,
+            updatedAt: DateTime.utc(2026, 1, 1),
+          ),
+        },
+        progress: {
+          8: WatchProgress(
+            episode: 2,
+            voice: 'anilibria',
+            updatedAt: DateTime.utc(2026, 1, 1),
+          ),
+        },
+      );
+
+      await expectLater(
+        store.importBackup(snapshot, replace: true),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(store.all, isEmpty);
+      expect(store.progressFor(8), isNull);
+      SharedPreferences.resetStatic();
+      final reloaded = await SharedPreferences.getInstance();
+      expect(reloaded.getString('anishka.library.v1'), isNull);
+      expect(reloaded.getString('anishka.progress.v1'), isNull);
+    },
+  );
+
+  test(
+    'library callbacks cannot mutate state during a backup import',
+    () async {
+      final persistence = _FailingPreferencesStore();
+      SharedPreferencesStorePlatform.instance = persistence;
+      SharedPreferences.resetStatic();
+      final prefs = await SharedPreferences.getInstance();
+      final store = LibraryStore(prefs);
+      addTearDown(store.dispose);
+      final entered = Completer<void>();
+      final releaseWrite = Completer<void>();
+      persistence
+        ..holdKey = 'flutter.anishka.library.v1'
+        ..holdEntered = entered
+        ..releaseHold = releaseWrite;
+      final importing = store.importBackup(
+        LibraryImportSnapshot(
+          entries: {
+            8: LibraryEntry(
+              anime: release(8),
+              status: CollectionStatus.watching,
+              favorite: false,
+              updatedAt: DateTime.utc(2026, 1, 1),
+            ),
+          },
+          progress: const {},
+        ),
+        replace: true,
+      );
+      await entered.future;
+
+      store
+        ..setStatus(release(9), CollectionStatus.planned)
+        ..saveProgress(releaseId: 9, episode: 1, voice: 'anilibria');
+      expect(store.entryFor(9), isNull);
+      expect(store.progressFor(9), isNull);
+
+      releaseWrite.complete();
+      await importing;
+      expect(store.entryFor(8), isNotNull);
+      expect(store.entryFor(9), isNull);
+    },
+  );
+}
+
+class _FailingPreferencesStore extends InMemorySharedPreferencesStore {
+  _FailingPreferencesStore() : super.empty();
+
+  String? failNextKey;
+  String? holdKey;
+  Completer<void>? holdEntered;
+  Completer<void>? releaseHold;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == holdKey) {
+      holdKey = null;
+      holdEntered?.complete();
+      await releaseHold!.future;
+    }
+    if (key == failNextKey) {
+      failNextKey = null;
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
 }

@@ -1,11 +1,5 @@
 import 'package:anishka/data/api/service_registry.dart';
-import 'package:anishka/data/api/sources/embed/aksor_resolver.dart';
-import 'package:anishka/data/api/sources/embed/alloha_resolver.dart';
-import 'package:anishka/data/api/sources/embed/aniboom_resolver.dart';
-import 'package:anishka/data/api/sources/embed/cdnvideohub_resolver.dart';
 import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
-import 'package:anishka/data/api/sources/embed/kodik_resolver.dart';
-import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -14,23 +8,14 @@ import 'package:anishka/data/models/resolved_stream.dart';
 ///
 /// Keeps resolution order, timeout handling, and quality-variant caching out of
 /// the application service container, while sharing its provider registry and
-/// in-memory cache.
+/// in-memory cache. Concrete embed adapters are supplied by the composition root.
 class StreamResolver {
   StreamResolver({
     required this._registry,
     required this._cache,
-    EmbedResolverRegistry? embedResolvers,
+    required this._embedResolvers,
     this.timeout = const Duration(seconds: 20),
-  }) : _embedResolvers =
-           embedResolvers ??
-           EmbedResolverRegistry([
-             KodikResolver(),
-             AniboomResolver(),
-             SibnetResolver(),
-             CdnVideoHubResolver(),
-             AksorResolver(),
-             AllohaResolver(),
-           ]);
+  });
 
   final ApiServiceRegistry _registry;
   final UnifiedCache _cache;
@@ -55,7 +40,9 @@ class StreamResolver {
         headers: episode.streamHeaders,
         kind: StreamKind.fromUrl(direct),
       );
-      return stream.isPlayable && !stream.isExpired ? stream : null;
+      return stream.isPlayable && !stream.isExpired
+          ? stream.immutableSnapshot()
+          : null;
     }
     if (!episode.canResolve) return null;
 
@@ -65,6 +52,7 @@ class StreamResolver {
       resolverSource,
       resolverId,
       quality,
+      ordinal: episode.ordinal,
     );
     final cached = _cache.get<ResolvedStream>(cacheKey);
     if (cached != null && cached.isPlayable && !cached.isExpired) return cached;
@@ -79,11 +67,17 @@ class StreamResolver {
         if (value == null || !value.isPlayable || value.isExpired) {
           throw const _UnplayableStream();
         }
-        return value;
+        return value.immutableSnapshot();
       }, ttl: const Duration(minutes: 10));
       // A clear during resolution must also prevent the variant cache writes.
       if (identical(_cache.get<ResolvedStream>(cacheKey), stream)) {
-        _cacheResolvedStream(resolverSource, resolverId, quality, stream);
+        _cacheResolvedStream(
+          resolverSource,
+          resolverId,
+          episode.ordinal,
+          quality,
+          stream,
+        );
       }
       return stream;
     } catch (_) {
@@ -153,6 +147,7 @@ class StreamResolver {
   void _cacheResolvedStream(
     String resolverSource,
     String resolverId,
+    int ordinal,
     String requestedQuality,
     ResolvedStream stream,
   ) {
@@ -163,7 +158,12 @@ class StreamResolver {
     };
     for (final key in keys) {
       _cache.set(
-        CacheKeys.resolvedStreamDetail(resolverSource, resolverId, key),
+        CacheKeys.resolvedStreamDetail(
+          resolverSource,
+          resolverId,
+          key,
+          ordinal: ordinal,
+        ),
         stream,
         ttl: ttl,
       );
@@ -171,7 +171,12 @@ class StreamResolver {
     for (final entry in stream.variants.entries) {
       if (!entry.value.isPlayable || entry.value.isExpired) continue;
       _cache.set(
-        CacheKeys.resolvedStreamDetail(resolverSource, resolverId, entry.key),
+        CacheKeys.resolvedStreamDetail(
+          resolverSource,
+          resolverId,
+          entry.key,
+          ordinal: ordinal,
+        ),
         entry.value,
         ttl: ttl,
       );

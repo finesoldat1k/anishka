@@ -5,13 +5,18 @@ import 'package:anishka/data/storage/app_data_files.dart';
 import 'package:anishka/data/storage/config_schema.dart';
 import 'package:flutter/foundation.dart';
 
+/// Owns validated settings and serializes atomic writes to `config.json`.
+///
+/// Collection values are immutable snapshots. Synchronous changes share one
+/// write, and changes made during a write are combined into the next snapshot.
+/// Import blocks setters until the candidate is committed or rolled back.
 class AppConfigStore extends ChangeNotifier {
   AppConfigStore._(this.files);
 
   final AppDataFiles files;
   late Map<String, dynamic> _settings;
   Future<void> _pending = Future.value();
-  String? _desiredText;
+  bool _dirty = false;
   bool _writing = false;
   Object? _saveError;
   bool _disposed = false;
@@ -27,6 +32,8 @@ class AppConfigStore extends ChangeNotifier {
   Object? get saveError => _saveError;
   bool get importing => _importing;
 
+  /// Loads and repairs settings, optionally migrating when no config exists.
+  /// Persists the normalized snapshot; write failures are exposed by [saveError].
   static Future<AppConfigStore> open({
     required AppDataFiles files,
     required Set<String> themeIds,
@@ -51,10 +58,8 @@ class AppConfigStore extends ChangeNotifier {
     } catch (_) {
       store.recoveryMessage = 'Не удалось прочитать config.json. Восстановлены стандартные настройки.';
     }
-    store._settings = normalizeConfigSettings(
-      raw,
-      themeIds: themeIds,
-      repairs: store.repairs,
+    store._settings = _snapshotSettings(
+      normalizeConfigSettings(raw, themeIds: themeIds, repairs: store.repairs),
     );
     if (store.recoveryMessage == null &&
         raw != null &&
@@ -66,12 +71,19 @@ class AppConfigStore extends ChangeNotifier {
     return store;
   }
 
+  /// Reads a setting by its legacy key, or null for an unknown key.
+  /// Collections can be shared safely and retain their values after later edits.
   Object? getValue(String key) {
     final field = configFields[key];
     if (field == null) return null;
     return (_settings[field.section] as Map)[field.name];
   }
 
+  /// Validates and updates memory immediately, then waits for the save batch.
+  ///
+  /// Throws [ArgumentError] for an unknown key or invalid value. Returns false
+  /// during import or after a failed save. Equal values reuse the pending save;
+  /// after a failure, setting the same value retries persistence.
   Future<bool> setValue(String key, Object? value) {
     // Player callbacks may fire while a modal import is in progress. The final
     // revision notification reloads their stores from the committed config.
@@ -84,10 +96,21 @@ class AppConfigStore extends ChangeNotifier {
         'Неизвестная настройка или значение.',
       );
     }
-    (_settings[field.section] as Map)[field.name] = value;
+    final section = _settings[field.section] as Map;
+    final current = section[field.name];
+    final unchanged = switch ((current, value)) {
+      (List previous, List next) => listEquals(previous, next),
+      (Map previous, Map next) => mapEquals(previous, next),
+      _ => current == value,
+    };
+    if (unchanged && _saveError == null) {
+      return _pending.then((_) => _saveError == null);
+    }
+    section[field.name] = _snapshotValue(value);
     return _save().then((_) => _saveError == null);
   }
 
+  /// Restores a known setting's schema default through the normal save queue.
   Future<bool> resetValue(String key) =>
       setValue(key, configFields[key]!.defaultValue);
 
@@ -98,16 +121,17 @@ class AppConfigStore extends ChangeNotifier {
     'settings': _settings,
   });
 
+  /// Schedules the latest state, encoding only when a disk write can begin.
+  /// A failed write is reported without discarding newer queued changes.
   Future<void> _save() {
-    _desiredText = _encode();
+    _dirty = true;
     if (_writing) return _pending;
     _writing = true;
     _pending = Future<void>(() async {
-      while (_desiredText != null) {
-        final text = _desiredText!;
-        _desiredText = null;
+      while (_dirty) {
+        _dirty = false;
         try {
-          await files.writeAtomic('config.json', text);
+          await files.writeAtomic('config.json', _encode());
           _saveError = null;
         } catch (error) {
           _saveError = error;
@@ -119,11 +143,36 @@ class AppConfigStore extends ChangeNotifier {
     return _pending;
   }
 
+  /// Waits until writes and any active import settle, then reports save errors.
+  /// Includes writes queued by listeners while a previous write completes.
   Future<void> flush() async {
-    await _pending;
-    await _importDone?.future;
+    while (true) {
+      final pending = _pending;
+      await pending;
+      await _importDone?.future;
+      if (identical(pending, _pending) && !_importing) break;
+    }
     if (_saveError case final error?) throw error;
   }
+
+  /// Copies parsed or migrated collections before the store takes ownership.
+  static Map<String, dynamic> _snapshotSettings(
+    Map<String, dynamic> settings,
+  ) => settings.map(
+    (section, values) => MapEntry(
+      section,
+      (values as Map<String, dynamic>).map(
+        (key, value) => MapEntry(key, _snapshotValue(value)),
+      ),
+    ),
+  );
+
+  /// Schema collections contain only scalar values, so one immutable copy suffices.
+  static Object? _snapshotValue(Object? value) => switch (value) {
+    List items => List.unmodifiable(items),
+    Map entries => Map.unmodifiable(entries),
+    _ => value,
+  };
 
   /// Export reads the actual file, preserving its contents and timestamp.
   Future<String> exportJson() async {
@@ -133,16 +182,19 @@ class AppConfigStore extends ChangeNotifier {
     return text;
   }
 
+  /// Copies the settled config bytes into the backup file before replacement.
   Future<void> backupCurrent() async {
     await files.writeAtomic('config.json.bak', await exportJson());
   }
 
   /// Back up first, then load the candidate. Failed loading restores exact bytes.
+  /// Theme availability is snapshotted before waiting for pending writes.
   Future<void> importJson(
     String source, {
     required Set<String> themeIds,
   }) async {
     if (_importing) throw StateError('Импорт уже выполняется.');
+    final availableThemeIds = Set<String>.unmodifiable(themeIds);
     _importing = true;
     final done = _importDone = Completer<void>();
     final previousSettings = _settings;
@@ -170,10 +222,12 @@ class AppConfigStore extends ChangeNotifier {
           'Формат или версия конфигурации не поддерживается.',
         );
       }
-      _settings = normalizeConfigSettings(
-        root['settings'],
-        strict: true,
-        themeIds: themeIds,
+      _settings = _snapshotSettings(
+        normalizeConfigSettings(
+          root['settings'],
+          strict: true,
+          themeIds: availableThemeIds,
+        ),
       );
       _saveError = null;
       recoveryMessage = null;
@@ -193,9 +247,10 @@ class AppConfigStore extends ChangeNotifier {
     } finally {
       _importing = false;
       _revision++;
-      if (!_disposed) notifyListeners();
-      done.complete();
       _importDone = null;
+      done.complete();
+      // Listeners may start another import; release this import's state first.
+      if (!_disposed) notifyListeners();
     }
   }
 

@@ -133,53 +133,84 @@ class ThemeRepository extends ChangeNotifier {
   });
 
   /// Full backups and migration carry CSS; regular config files only refer to it.
+  /// Snapshots the input before waiting for queued file operations.
+  /// Replaces the collection unless [replace] is false for legacy migration.
   Future<void> restore(
     List<AppThemeDefinition> themes, {
     Future<void> Function()? apply,
-  }) => _serial(() async {
-    final previous = <String, String?>{};
-    final previousThemes = List.of(_themes);
-    final previousPaths = Map.of(_paths);
-    try {
-      for (final theme in themes) {
-        if (!isCustomThemeId(theme.id)) {
-          throw const FormatException('Неверный идентификатор темы.');
-        }
-        validateThemeName(theme.name);
-        ThemePalette.parseCss(theme.palette.toCss());
-        final path = _paths[theme.id] ?? 'themes/${theme.id}.css';
-        previous[path] = await files.read(path, maxBytes: 64 * 1024);
-        await files.writeAtomic(path, fileContents(theme));
-      }
-      for (final theme in themes) {
-        _paths.putIfAbsent(theme.id, () => 'themes/${theme.id}.css');
-        _themes = [..._themes.where((item) => item.id != theme.id), theme];
-      }
-      await apply?.call();
-    } catch (_) {
-      _themes = previousThemes;
-      _paths
-        ..clear()
-        ..addAll(previousPaths);
+    bool replace = true,
+  }) {
+    final snapshot = List<AppThemeDefinition>.unmodifiable(themes);
+    return _serial(() async {
+      final previous = <String, String?>{};
+      final previousThemes = List.of(_themes);
+      final previousPaths = Map.of(_paths);
+      final targetPathsById = <String, String>{};
+      final targetPaths = <String>{};
       try {
-        for (final entry in previous.entries) {
-          if (entry.value == null) {
-            await files.delete(entry.key);
-          } else {
-            await files.writeAtomic(entry.key, entry.value!);
+        for (final theme in snapshot) {
+          if (!isCustomThemeId(theme.id)) {
+            throw const FormatException('Неверный идентификатор темы.');
           }
+          validateThemeName(theme.name);
+          ThemePalette.parseCss(theme.palette.toCss());
+          final path = _paths[theme.id] ?? 'themes/${theme.id}.css';
+          if (!previous.containsKey(path)) {
+            previous[path] = await files.read(path, maxBytes: 64 * 1024);
+          }
+          targetPathsById[theme.id] = path;
+          targetPaths.add(path);
+          await files.writeAtomic(path, fileContents(theme));
         }
-      } catch (error) {
-        throw StateError(
-          'Не удалось восстановить файлы тем в $directory: $error',
-        );
-      } finally {
-        if (!_disposed) notifyListeners();
+        if (replace) {
+          final stalePaths = previousPaths.values.toSet().difference(
+            targetPaths,
+          );
+          for (final path in stalePaths) {
+            if (!previous.containsKey(path)) {
+              previous[path] = await files.read(path, maxBytes: 64 * 1024);
+            }
+            await files.delete(path);
+          }
+          _paths.clear();
+          _themes = [];
+        }
+        for (final theme in snapshot) {
+          _paths.putIfAbsent(theme.id, () => targetPathsById[theme.id]!);
+          _themes = [..._themes.where((item) => item.id != theme.id), theme];
+        }
+        await apply?.call();
+      } catch (_) {
+        _themes = previousThemes;
+        _paths
+          ..clear()
+          ..addAll(previousPaths);
+        try {
+          Object? rollbackError;
+          for (final entry in previous.entries) {
+            try {
+              if (entry.value == null) {
+                await files.delete(entry.key);
+              } else {
+                await files.writeAtomic(entry.key, entry.value!);
+              }
+            } catch (error) {
+              rollbackError ??= error;
+            }
+          }
+          if (rollbackError != null) {
+            throw StateError(
+              'Не удалось восстановить файлы тем в $directory: $rollbackError',
+            );
+          }
+        } finally {
+          if (!_disposed) notifyListeners();
+        }
+        rethrow;
       }
-      rethrow;
-    }
-    if (!_disposed) notifyListeners();
-  });
+      if (!_disposed) notifyListeners();
+    });
+  }
 
   static String? themeIdFromCss(String css) {
     final metadata = RegExp(r'/\*\s*anishka-theme:\s*(\{[^\r\n]*\})\s*\*/')

@@ -55,9 +55,9 @@ class AnimeSource {
   List<String> get availableQualities {
     final qualities = <String>{};
     for (final ep in episodes) {
-      if (ep.hls1080 != null) qualities.add('1080');
-      if (ep.hls720 != null) qualities.add('720');
-      if (ep.hls480 != null) qualities.add('480');
+      if (ep.hlsForQuality('1080') != null) qualities.add('1080');
+      if (ep.hlsForQuality('720') != null) qualities.add('720');
+      if (ep.hlsForQuality('480') != null) qualities.add('480');
     }
     return qualities.toList()
       ..sort((a, b) => int.parse(b).compareTo(int.parse(a)));

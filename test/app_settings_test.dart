@@ -35,6 +35,46 @@ void main() {
     expect(ImageProxyConfig.preferredProxy?.id, 'images.weserv.nl');
   });
 
+  for (final clearBackup in [false, true]) {
+    test(
+      clearBackup
+          ? 'clearing image settings from a listener does not interrupt restore'
+          : 'image restore snapshots values before notifying listeners',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final settings = AppSettingsStore(prefs);
+        addTearDown(settings.dispose);
+        final backup = <String, dynamic>{
+          'preferredProxy': 'images.weserv.nl',
+          'proxyEnabled': false,
+        };
+        final expected = Map<String, dynamic>.of(backup);
+        var changed = false;
+        settings.addListener(() {
+          if (changed) return;
+          changed = true;
+          if (clearBackup) {
+            backup.clear();
+          } else {
+            backup['proxyEnabled'] = true;
+          }
+        });
+
+        settings.restoreImageSettings(backup);
+
+        expect(changed, isTrue);
+        expect(settings.toImageSettingsJson(), expected);
+        expect(ImageProxyConfig.enabled, isFalse);
+        expect(ImageProxyConfig.preferredProxy?.id, 'images.weserv.nl');
+        final restored = AppSettingsStore(prefs);
+        addTearDown(restored.dispose);
+        expect(restored.toImageSettingsJson(), expected);
+        expect(ImageProxyConfig.enabled, isFalse);
+        expect(ImageProxyConfig.preferredProxy?.id, 'images.weserv.nl');
+      },
+    );
+  }
+
   test('unknown saved customizations use safe defaults', () async {
     SharedPreferences.setMockInitialValues({
       'anishka.appearance.view.v1': 'removed',

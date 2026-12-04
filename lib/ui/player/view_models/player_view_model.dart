@@ -15,6 +15,7 @@ import 'package:anishka/ui/player/models/player_seek_feedback_data.dart';
 import 'package:anishka/ui/player/view_models/frame_preview_controller.dart';
 import 'package:anishka/ui/player/view_models/playback_recovery.dart';
 import 'package:anishka/ui/player/view_models/playback_tracks_controller.dart';
+import 'package:anishka/ui/player/view_models/player_controls_controller.dart';
 import 'package:anishka/ui/player/view_models/player_seek_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
@@ -34,7 +35,7 @@ class PlayerViewModel extends ViewModel {
     _seek = PlayerSeekController(
       onSeek: _performSeek,
       onInteraction: revealControls,
-      onGestureStart: () => _hideTimer?.cancel(),
+      onGestureStart: () => _controls.cancelHide(),
       canSeek: () => _player != null,
       totalDuration: () => _totalDuration,
     );
@@ -44,8 +45,15 @@ class PlayerViewModel extends ViewModel {
     _recovery = PlaybackRecovery(
       onRetry: () => _episode == null ? load(refresh: true) : _retryPlayback(),
       onChanged: () {
-        if (_active && !_leaving) _updateState(() => _controlsVisible = true);
+        if (!_active || _leaving) return;
+        final controlsAlreadyVisible = _controls.visible;
+        _controls.show();
+        if (controlsAlreadyVisible) _updateState(() {});
       },
+    );
+    _controls = PlayerControlsController(
+      onChanged: () => _updateState(() {}),
+      playbackAllowsHide: _playbackAllowsControlsHide,
     );
   }
 
@@ -53,11 +61,9 @@ class PlayerViewModel extends ViewModel {
   final int episodeOrdinal;
   final AnimeSource? source;
   final bool _embedSupported;
-  bool _controlsFocused = false;
   int _focusRequest = 0;
   bool get _active => !isDisposed;
   int get focusRequest => _focusRequest;
-  static const _hideDelay = Duration(seconds: 3);
 
   final AnimePlaybackRepository _repository;
   final LibraryStore _library;
@@ -84,14 +90,10 @@ class PlayerViewModel extends ViewModel {
   bool _playing = false;
   bool _buffering = true;
   bool _completed = false;
-  bool _controlsVisible = true;
-  Timer? _hideTimer;
 
   String _quality = '1080';
   final _streams = PlaybackStreamCache();
   FramePreviewController? _preview;
-  bool _seekBarHovered = false;
-  bool _menuOpen = false;
 
   bool _embedFallback = false;
   double _volume = 100;
@@ -104,6 +106,7 @@ class PlayerViewModel extends ViewModel {
   int _playbackToken = 0;
 
   late final PlayerSeekController _seek;
+  late final PlayerControlsController _controls;
   ValueNotifier<Duration> get _position => _seek.position;
   ValueNotifier<Duration> get _duration => _seek.duration;
   ValueNotifier<Duration> get _buffer => _seek.buffer;
@@ -185,9 +188,9 @@ class PlayerViewModel extends ViewModel {
   bool get completed => _completed;
   bool get openingStream => _openingStream;
   bool get shouldPlay => _shouldPlay;
-  bool get controlsVisible => _controlsVisible;
+  bool get controlsVisible => _controls.visible;
   bool get leaving => _leaving;
-  bool get menuOpen => _menuOpen;
+  bool get menuOpen => _controls.menuOpen;
   bool get recovering => _recovery.recovering;
   double get volume => _volume;
   double get rate => _rate;
@@ -208,31 +211,22 @@ class PlayerViewModel extends ViewModel {
   }
 
   void openMenu() {
-    _hideTimer?.cancel();
-    _menuOpen = true;
-    _updateState(() => _controlsVisible = true);
+    _controls.openMenu();
   }
 
   void closeMenu() {
-    _menuOpen = false;
-    revealControls();
+    _controls.closeMenu();
   }
 
   void setControlsFocused(bool focused) {
-    _controlsFocused = focused;
-    if (focused) revealControls();
+    _controls.setFocused(focused);
   }
 
   void setSeekBarHovered(bool hovered) {
-    _seekBarHovered = hovered;
-    if (hovered) {
-      _hideTimer?.cancel();
-    } else {
-      _scheduleHide();
-    }
+    _controls.setSeekBarHovered(hovered);
   }
 
-  void startTimelineSeek() => _hideTimer?.cancel();
+  void startTimelineSeek() => _controls.cancelHide();
   void updateTimelineSeek(Duration position) => _dragPosition.value = position;
   Future<void> endTimelineSeek(Duration position) async {
     await seekTo(position);
@@ -460,9 +454,9 @@ class PlayerViewModel extends ViewModel {
               _openingStream = false;
               _buffering = false;
             });
-            _scheduleHide();
+            _controls.scheduleHide();
           } else if (wasRecovering) {
-            _scheduleHide();
+            _controls.scheduleHide();
           }
         }
       }),
@@ -494,12 +488,11 @@ class PlayerViewModel extends ViewModel {
         if (!_active || !_acceptPlayerEvents) return;
         _updateState(() {
           _playing = value;
-          if (!value) _controlsVisible = true;
         });
         if (value) {
-          _scheduleHide();
+          _controls.scheduleHide();
         } else {
-          _hideTimer?.cancel();
+          _controls.show();
         }
       }),
     );
@@ -525,12 +518,11 @@ class PlayerViewModel extends ViewModel {
             value && !_completed && _playbackSettings.autoNextEpisode;
         _updateState(() {
           _completed = value;
-          if (value) _controlsVisible = true;
         });
         if (value) {
           _shouldPlay = false;
           _recovery.reset();
-          _hideTimer?.cancel();
+          _controls.show();
           if (shouldAutoPlayNext && _nextEpisode != null) {
             unawaited(playEpisode(_nextEpisode!));
           }
@@ -579,7 +571,7 @@ class PlayerViewModel extends ViewModel {
     _preview?.dispose();
     _tracks?.suspend();
     _preview = null;
-    _seekBarHovered = false;
+    _controls.resetSeekBarHover();
     if (!retry) _recovery.reset();
     _recovery.watchForProgress(expected: false);
     _acceptPlayerEvents = false;
@@ -754,11 +746,10 @@ class PlayerViewModel extends ViewModel {
       return true;
     }());
     _acceptPlayerEvents = false;
-    _hideTimer?.cancel();
+    _controls.show();
     _updateState(() {
       _buffering = true;
       _playing = false;
-      _controlsVisible = true;
     });
     _recovery.schedule();
   }
@@ -783,6 +774,7 @@ class PlayerViewModel extends ViewModel {
       }
     }
     if (!_isCurrentPlayback(token)) return;
+    _controls.show();
     _updateState(() {
       _episode = episode;
       _voice = voice;
@@ -791,7 +783,6 @@ class PlayerViewModel extends ViewModel {
       _openingStream = false;
       _completed = false;
       _playing = false;
-      _controlsVisible = true;
       _quality = episode.embedLabel ?? 'embed';
     });
     _position.value = Duration.zero;
@@ -1026,33 +1017,19 @@ class PlayerViewModel extends ViewModel {
   }
 
   void revealControls() {
-    _hideTimer?.cancel();
     if (!_active || _leaving) return;
-    if (!_controlsVisible) {
-      _updateState(() => _controlsVisible = true);
-    }
-    _scheduleHide();
+    _controls.reveal();
   }
 
-  void _scheduleHide() {
-    _hideTimer?.cancel();
-    if (!_playing ||
-        _menuOpen ||
-        _seekBarHovered ||
-        _dragPosition.value != null ||
-        _completed ||
-        _buffering ||
-        _openingStream ||
-        _controlsFocused ||
-        _recovery.recovering) {
-      return;
-    }
-    _hideTimer = Timer(_hideDelay, () {
-      if (!_active) return;
-      if (!_playing) return;
-      _updateState(() => _controlsVisible = false);
-    });
-  }
+  bool _playbackAllowsControlsHide() =>
+      _active &&
+      !_leaving &&
+      _playing &&
+      _dragPosition.value == null &&
+      !_completed &&
+      !_buffering &&
+      !_openingStream &&
+      !_recovery.recovering;
 
   void prepareToLeave() {
     if (_leaving) return;
@@ -1063,7 +1040,7 @@ class PlayerViewModel extends ViewModel {
     _saveCurrentProgress(
       position: _isEmbedPlayback ? null : _checkpoint.position,
     );
-    _hideTimer?.cancel();
+    _controls.cancelHide();
     _seek.stop();
   }
 
@@ -1084,7 +1061,7 @@ class PlayerViewModel extends ViewModel {
     _playbackToken++;
     _playbackSettings.removeListener(_syncPlaybackPreferences);
     _recovery.dispose();
-    _hideTimer?.cancel();
+    _controls.dispose();
     _seek.stop();
     _preview?.dispose();
     _tracks?.dispose();

@@ -77,6 +77,47 @@ void main() {
     expect(restored.cacheSeconds, 60);
   });
 
+  for (final clearBackup in [false, true]) {
+    test(
+      clearBackup
+          ? 'clearing a backup from a listener does not interrupt restore'
+          : 'restore snapshots playback fields before notifying listeners',
+      () async {
+        final store = await createStore();
+        addTearDown(store.dispose);
+        final defaults = store.toBackupJson();
+        final backup = <String, dynamic>{
+          'decoder': 'software',
+          'buffer': 'maximum',
+          'quality': 'q720',
+          'volume': 37.0,
+          'skipSeconds': 105,
+          'autoNextEpisode': true,
+          'episodeActionLeadSeconds': 0,
+          'audioLanguage': 'japanese',
+          'subtitles': 'english',
+        };
+        final expected = Map<String, dynamic>.of(backup);
+        var changed = false;
+        store.addListener(() {
+          if (changed) return;
+          changed = true;
+          backup.clear();
+          if (!clearBackup) backup.addAll(defaults);
+        });
+
+        store.restoreBackup(backup);
+
+        expect(changed, isTrue);
+        expect(store.toBackupJson(), expected);
+        final prefs = await SharedPreferences.getInstance();
+        final restored = PlaybackSettingsStore(prefs);
+        addTearDown(restored.dispose);
+        expect(restored.toBackupJson(), expected);
+      },
+    );
+  }
+
   test('preferredQuality follows the preset and falls back sensibly', () async {
     final store = await createStore();
 

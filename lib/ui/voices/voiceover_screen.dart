@@ -36,7 +36,7 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
     final services = context.read<AppServices>();
     _model = VoiceoverViewModel(
       repository: services.repository,
-      services: services,
+      sourcePreferences: services,
       library: context.read<LibraryStore>(),
       settings: context.read<PlaybackSettingsStore>(),
       animeId: widget.shikimoriId,

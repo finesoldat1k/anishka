@@ -23,6 +23,7 @@ enum CollectionStatus {
   }
 }
 
+/// Stored anime metadata together with collection membership and recency.
 class LibraryEntry {
   const LibraryEntry({
     required this.anime,
@@ -36,6 +37,7 @@ class LibraryEntry {
   final bool favorite;
   final DateTime updatedAt;
 
+  /// Copies an entry; [clearStatus] explicitly removes its collection status.
   LibraryEntry copyWith({
     AnimeRelease? anime,
     CollectionStatus? status,
@@ -63,7 +65,7 @@ class LibraryEntry {
     if (animeJson is! Map) return null;
     final anime = AnimeRelease.fromSnapshot(
       animeJson.map((key, value) => MapEntry(key.toString(), value)),
-    );
+    ).immutableSnapshot();
     if (anime.id == 0) return null;
     return LibraryEntry(
       anime: anime,
@@ -74,6 +76,7 @@ class LibraryEntry {
   }
 }
 
+/// Last selected episode, translation, and playback position for an anime.
 class WatchProgress {
   const WatchProgress({
     required this.episode,
@@ -94,6 +97,7 @@ class WatchProgress {
     'position_seconds': positionSeconds,
   };
 
+  /// Reads valid progress, rejecting invalid episode numbers and positions.
   static WatchProgress? fromJson(Map<String, dynamic> json) {
     final episode = asInt(json['episode']);
     if (episode == null || episode < 1) return null;
@@ -133,6 +137,8 @@ class LibraryImportSnapshot {
   int get favoriteCount =>
       entries.values.where((entry) => entry.favorite).length;
 
+  /// Validates every backup entry before any local data can be changed.
+  /// Throws [FormatException] for malformed, duplicate, or inconsistent records.
   factory LibraryImportSnapshot.fromJson({
     required Object? library,
     required Object? progress,
@@ -284,6 +290,10 @@ class LibraryImportSnapshot {
   }
 }
 
+/// Owns persisted collection entries and playback progress.
+///
+/// Collection lists are immutable snapshots computed lazily after entry changes.
+/// Playback position updates preserve those snapshots and still notify listeners.
 class LibraryStore extends ChangeNotifier {
   LibraryStore(this._prefs) {
     _load();
@@ -295,7 +305,13 @@ class LibraryStore extends ChangeNotifier {
   final SharedPreferences _prefs;
   final Map<int, LibraryEntry> _entries = {};
   final Map<int, WatchProgress> _progress = {};
+  _LibraryCollections? _collections;
+  bool _importing = false;
 
+  _LibraryCollections get _collectionView =>
+      _collections ??= _LibraryCollections(_entries.values);
+
+  /// Restores valid local records and migrates older temporary IDs.
   void _load() {
     var migrated = false;
     var migratedProgress = false;
@@ -366,12 +382,10 @@ class LibraryStore extends ChangeNotifier {
     if (migratedProgress) _persistProgress();
   }
 
-  List<LibraryEntry> get all {
-    final entries = _entries.values.toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return entries;
-  }
+  /// All entries, newest first; the snapshot is reused until entries change.
+  List<LibraryEntry> get all => _collectionView.all;
 
+  /// Serializes collection lists and progress in the portable backup format.
   Map<String, Object?> toBackupJson() => {
     'watching': byStatus(CollectionStatus.watching)
         .map((entry) => entry.toJson())
@@ -388,83 +402,173 @@ class LibraryStore extends ChangeNotifier {
     ),
   };
 
-  void importBackup(LibraryImportSnapshot snapshot, {required bool replace}) {
-    if (replace) {
+  /// Applies an already validated backup, replacing or merging local records.
+  /// A merge keeps newer metadata and progress and combines favorite flags.
+  /// Storage failures are surfaced without changing the in-memory library.
+  Future<void> importBackup(
+    LibraryImportSnapshot snapshot, {
+    required bool replace,
+  }) async {
+    if (_importing) throw StateError('Импорт библиотеки уже выполняется.');
+    _importing = true;
+    try {
+      final entries = replace
+          ? <int, LibraryEntry>{
+              for (final entry in snapshot.entries.entries)
+                entry.key: entry.value.copyWith(
+                  anime: entry.value.anime.immutableSnapshot(),
+                ),
+            }
+          : Map<int, LibraryEntry>.of(_entries);
+      final progress = replace
+          ? Map<int, WatchProgress>.of(snapshot.progress)
+          : Map<int, WatchProgress>.of(_progress);
+
+      if (!replace) {
+        for (final incoming in snapshot.entries.entries) {
+          final existing = entries[incoming.key];
+          if (existing == null) {
+            entries[incoming.key] = incoming.value.copyWith(
+              anime: incoming.value.anime.immutableSnapshot(),
+            );
+            continue;
+          }
+          final importedIsNewer = incoming.value.updatedAt.isAfter(
+            existing.updatedAt,
+          );
+          final newest = importedIsNewer
+              ? incoming.value.copyWith(
+                  anime: incoming.value.anime.immutableSnapshot(),
+                )
+              : existing;
+          entries[incoming.key] = LibraryEntry(
+            anime: newest.anime,
+            status: importedIsNewer
+                ? incoming.value.status ?? existing.status
+                : existing.status ?? incoming.value.status,
+            favorite: existing.favorite || incoming.value.favorite,
+            updatedAt: newest.updatedAt,
+          );
+        }
+        for (final incoming in snapshot.progress.entries) {
+          final existing = progress[incoming.key];
+          if (existing == null ||
+              incoming.value.updatedAt.isAfter(existing.updatedAt)) {
+            progress[incoming.key] = incoming.value;
+          }
+        }
+      }
+
+      final libraryJson = jsonEncode(
+        entries.values.map((entry) => entry.toJson()).toList(),
+      );
+      final progressJson = jsonEncode(
+        progress.map((id, value) => MapEntry(id.toString(), value.toJson())),
+      );
+      final previousLibrary = _prefs.getString(_libraryKey);
+      final previousProgress = _prefs.getString(_progressKey);
+      try {
+        await _writeImportValue(_libraryKey, libraryJson);
+        await _writeImportValue(_progressKey, progressJson);
+      } catch (error, stackTrace) {
+        Object? rollbackError;
+        for (final entry in {
+          _libraryKey: previousLibrary,
+          _progressKey: previousProgress,
+        }.entries) {
+          try {
+            await _restoreImportValue(entry.key, entry.value);
+          } catch (error) {
+            rollbackError ??= error;
+          }
+        }
+        if (rollbackError != null) {
+          throw StateError(
+            'Не удалось откатить импорт библиотеки после ошибки $error: $rollbackError',
+          );
+        }
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+
       _entries
         ..clear()
-        ..addAll(snapshot.entries);
+        ..addAll(entries);
       _progress
         ..clear()
-        ..addAll(snapshot.progress);
-    } else {
-      for (final incoming in snapshot.entries.entries) {
-        final existing = _entries[incoming.key];
-        if (existing == null) {
-          _entries[incoming.key] = incoming.value;
-          continue;
-        }
-        final importedIsNewer = incoming.value.updatedAt.isAfter(
-          existing.updatedAt,
-        );
-        final newest = importedIsNewer ? incoming.value : existing;
-        _entries[incoming.key] = LibraryEntry(
-          anime: importedIsNewer ? incoming.value.anime : existing.anime,
-          status: importedIsNewer
-              ? incoming.value.status ?? existing.status
-              : existing.status ?? incoming.value.status,
-          favorite: existing.favorite || incoming.value.favorite,
-          updatedAt: newest.updatedAt,
-        );
-      }
-      for (final incoming in snapshot.progress.entries) {
-        final existing = _progress[incoming.key];
-        if (existing == null ||
-            incoming.value.updatedAt.isAfter(existing.updatedAt)) {
-          _progress[incoming.key] = incoming.value;
-        }
-      }
+        ..addAll(progress);
+      _collections = null;
+    } finally {
+      _importing = false;
     }
-    _persistLibrary();
-    _persistProgress();
     notifyListeners();
   }
 
-  List<LibraryEntry> favorites() =>
-      all.where((entry) => entry.favorite).toList();
+  Future<void> _writeImportValue(String key, String value) async {
+    if (!await _prefs.setString(key, value)) {
+      throw StateError('Не удалось сохранить данные библиотеки «$key».');
+    }
+  }
 
+  Future<void> _restoreImportValue(String key, String? value) async {
+    final restored = value == null
+        ? await _prefs.remove(key)
+        : await _prefs.setString(key, value);
+    if (!restored) {
+      throw StateError('Не удалось восстановить данные библиотеки «$key».');
+    }
+  }
+
+  /// Favorite entries, newest first, as a shared immutable snapshot.
+  List<LibraryEntry> favorites() => _collectionView.favorites;
+
+  /// Entries in [status], newest first, as a shared immutable snapshot.
   List<LibraryEntry> byStatus(CollectionStatus status) =>
-      all.where((entry) => entry.status == status).toList();
+      _collectionView.byStatus[status]!;
 
-  int countFavorites() =>
-      _entries.values.where((entry) => entry.favorite).length;
+  /// Number of favorites in the current collection snapshot.
+  int countFavorites() => favorites().length;
 
-  int countStatus(CollectionStatus status) =>
-      _entries.values.where((entry) => entry.status == status).length;
+  /// Number of entries in [status] in the current collection snapshot.
+  int countStatus(CollectionStatus status) => byStatus(status).length;
 
+  /// Looks up an entry using its canonical library ID.
   LibraryEntry? entryFor(int id) => _entries[id];
 
+  /// Returns an entry's collection status, or null when it has none.
   CollectionStatus? statusOf(int id) => _entries[id]?.status;
 
+  /// Whether the canonical library entry is marked as a favorite.
   bool isFavorite(int id) => _entries[id]?.favorite ?? false;
 
+  /// Reads progress, accepting both canonical IDs and older negative IDs.
   WatchProgress? progressFor(int id) => _progress[_canonicalProgressId(id)];
 
+  /// Last selected episode, or null if no progress has been saved.
   int? lastEpisodeFor(int id) => _progress[_canonicalProgressId(id)]?.episode;
 
+  /// Last selected translation ID, or [fallback] for an unwatched entry.
   String voiceFor(int id, {String fallback = 'anilibria'}) =>
       _progress[_canonicalProgressId(id)]?.voice ?? fallback;
 
+  /// Updates stored metadata without changing membership, flags, or recency.
+  /// Releases absent from the library are ignored.
   void syncSnapshot(AnimeRelease anime) {
-    final key = anime.libraryId;
+    if (_importing) return;
+    final snapshot = anime.immutableSnapshot();
+    final key = snapshot.libraryId;
     final current = _entries[key];
     if (current == null) return;
-    _entries[key] = current.copyWith(anime: anime);
+    _entries[key] = current.copyWith(anime: snapshot);
     _persistLibrary();
     notifyListeners();
   }
 
+  /// Moves an anime into [status], refreshing its metadata and recency.
+  /// Clearing the status removes the entry unless it remains a favorite.
   void setStatus(AnimeRelease anime, CollectionStatus? status) {
-    final key = anime.libraryId;
+    if (_importing) return;
+    final snapshot = anime.immutableSnapshot();
+    final key = snapshot.libraryId;
     final current = _entries[key];
     if (status == null) {
       if (current == null) return;
@@ -472,7 +576,7 @@ class LibraryStore extends ChangeNotifier {
         _entries.remove(key);
       } else {
         _entries[key] = current.copyWith(
-          anime: anime,
+          anime: snapshot,
           clearStatus: true,
           updatedAt: DateTime.now(),
         );
@@ -481,13 +585,13 @@ class LibraryStore extends ChangeNotifier {
       _entries[key] =
           (current ??
                   LibraryEntry(
-                    anime: anime,
+                    anime: snapshot,
                     status: null,
                     favorite: false,
                     updatedAt: DateTime.now(),
                   ))
               .copyWith(
-                anime: anime,
+                anime: snapshot,
                 status: status,
                 updatedAt: DateTime.now(),
               );
@@ -496,12 +600,15 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Toggles favorite membership and removes entries with no remaining status.
   void toggleFavorite(AnimeRelease anime) {
-    final key = anime.libraryId;
+    if (_importing) return;
+    final snapshot = anime.immutableSnapshot();
+    final key = snapshot.libraryId;
     final current = _entries[key];
     if (current == null) {
       _entries[key] = LibraryEntry(
-        anime: anime,
+        anime: snapshot,
         status: null,
         favorite: true,
         updatedAt: DateTime.now(),
@@ -511,14 +618,14 @@ class LibraryStore extends ChangeNotifier {
         _entries.remove(key);
       } else {
         _entries[key] = current.copyWith(
-          anime: anime,
+          anime: snapshot,
           favorite: false,
           updatedAt: DateTime.now(),
         );
       }
     } else {
       _entries[key] = current.copyWith(
-        anime: anime,
+        anime: snapshot,
         favorite: true,
         updatedAt: DateTime.now(),
       );
@@ -531,15 +638,17 @@ class LibraryStore extends ChangeNotifier {
   /// real playable release. New entries are already stored under the canonical
   /// id, so this is a no-op for them.
   void adoptEntry(int temporaryId, AnimeRelease release) {
+    if (_importing) return;
     final temporary = _entries.remove(temporaryId);
     if (temporary == null) return;
-    final key = release.libraryId;
+    final snapshot = release.immutableSnapshot();
+    final key = snapshot.libraryId;
     final current = _entries[key];
     final favorite = temporary.favorite || (current?.favorite ?? false);
     final status = current?.status ?? temporary.status;
     if (status != null || favorite) {
       _entries[key] = LibraryEntry(
-        anime: release,
+        anime: snapshot,
         status: status,
         favorite: favorite,
         updatedAt: DateTime.now(),
@@ -549,12 +658,17 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Saves valid playback progress under the canonical library ID.
+  ///
+  /// An omitted position preserves existing progress for the same episode and
+  /// translation; changing either starts at zero. Identical updates are ignored.
   void saveProgress({
     required int releaseId,
     required int episode,
     required String voice,
     double? positionSeconds,
   }) {
+    if (_importing) return;
     if (releaseId == 0 || episode < 1) return;
     final key = _canonicalProgressId(releaseId);
     final current = _progress[key];
@@ -587,15 +701,54 @@ class LibraryStore extends ChangeNotifier {
   static int _canonicalProgressId(int releaseId) =>
       releaseId < 0 ? -releaseId : releaseId;
 
+  /// Invalidates derived collections and schedules persistence of entry changes.
   void _persistLibrary() {
+    _collections = null;
     final data = _entries.values.map((entry) => entry.toJson()).toList();
     unawaited(_prefs.setString(_libraryKey, jsonEncode(data)));
   }
 
+  /// Schedules progress persistence without rebuilding collection snapshots.
   void _persistProgress() {
     final data = _progress.map(
       (id, progress) => MapEntry(id.toString(), progress.toJson()),
     );
     unawaited(_prefs.setString(_progressKey, jsonEncode(data)));
   }
+}
+
+/// Derived collection views, built together so all tabs share one sorted pass.
+class _LibraryCollections {
+  factory _LibraryCollections(Iterable<LibraryEntry> entries) {
+    final all = entries.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final favorites = <LibraryEntry>[];
+    final byStatus = {
+      for (final status in CollectionStatus.values) status: <LibraryEntry>[],
+    };
+    for (final entry in all) {
+      if (entry.favorite) favorites.add(entry);
+      if (entry.status case final status?) byStatus[status]!.add(entry);
+    }
+    return _LibraryCollections._(
+      all: List.unmodifiable(all),
+      favorites: List.unmodifiable(favorites),
+      byStatus: Map.unmodifiable(
+        byStatus.map(
+          (status, entries) =>
+              MapEntry(status, List<LibraryEntry>.unmodifiable(entries)),
+        ),
+      ),
+    );
+  }
+
+  const _LibraryCollections._({
+    required this.all,
+    required this.favorites,
+    required this.byStatus,
+  });
+
+  final List<LibraryEntry> all;
+  final List<LibraryEntry> favorites;
+  final Map<CollectionStatus, List<LibraryEntry>> byStatus;
 }

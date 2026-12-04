@@ -5,11 +5,18 @@ import 'dart:async';
 import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/anilist_posters.dart';
 import 'package:anishka/data/api/metadata/shikimori.dart';
+import 'package:anishka/data/api/service_info.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/api/sources/anilibme.dart';
 import 'package:anishka/data/api/sources/anilibria.dart';
 import 'package:anishka/data/api/sources/animevost.dart';
+import 'package:anishka/data/api/sources/embed/aksor_resolver.dart';
+import 'package:anishka/data/api/sources/embed/alloha_resolver.dart';
+import 'package:anishka/data/api/sources/embed/aniboom_resolver.dart';
+import 'package:anishka/data/api/sources/embed/cdnvideohub_resolver.dart';
 import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
+import 'package:anishka/data/api/sources/embed/kodik_resolver.dart';
+import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/api/sources/hdrezka.dart';
 import 'package:anishka/data/api/sources/kodik.dart';
 import 'package:anishka/data/api/sources/sameband.dart';
@@ -21,6 +28,7 @@ import 'package:anishka/data/cache/unified_cache.dart' hide CacheStats;
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
+import 'package:anishka/data/services/source_preferences.dart';
 import 'package:anishka/data/services/stream_resolver.dart';
 import 'package:anishka/data/storage/app_config_store.dart';
 import 'package:anishka/data/storage/service_settings_store.dart';
@@ -54,7 +62,7 @@ class ServicesHealth {
 }
 
 /// Single services interface (ChangeNotifier).
-class AppServices extends ChangeNotifier {
+class AppServices extends ChangeNotifier implements SourcePreferences {
   AppServices({
     required SharedPreferences prefs,
     AppConfigStore? config,
@@ -63,15 +71,28 @@ class AppServices extends ChangeNotifier {
     EmbedResolverRegistry? embedResolvers,
     this.streamResolutionTimeout = const Duration(seconds: 20),
   }) : _settings = ServiceSettingsStore(prefs, config: config),
-       _metadataProvidersOverride = metadataProviders,
-       _sourceProvidersOverride = sourceProviders,
+       _metadataProvidersOverride = metadataProviders == null
+           ? null
+           : List<MetadataProvider>.unmodifiable(metadataProviders),
+       _sourceProvidersOverride = sourceProviders == null
+           ? null
+           : List<SourceProvider>.unmodifiable(sourceProviders),
        _cache = UnifiedCache(),
        _persistent = PersistentCache(prefs) {
     _cache.usePersistent(_persistent);
     _streamResolver = StreamResolver(
       registry: _registry,
       cache: _cache,
-      embedResolvers: embedResolvers,
+      embedResolvers:
+          embedResolvers ??
+          EmbedResolverRegistry([
+            KodikResolver(),
+            AniboomResolver(),
+            SibnetResolver(),
+            CdnVideoHubResolver(),
+            AksorResolver(),
+            AllohaResolver(),
+          ]),
       timeout: streamResolutionTimeout,
     );
     _rebuildRegistry();
@@ -115,8 +136,14 @@ class AppServices extends ChangeNotifier {
   Map<String, Object?> toBackupJson() => _settings.toBackupJson();
 
   Future<void> restoreBackup(Map<String, dynamic> settings) async {
+    // Own usage counts before asynchronous cache invalidation yields control.
+    final usage = settings['videoUsage'];
+    final snapshot = <String, dynamic>{
+      ...settings,
+      if (usage is Map) 'videoUsage': Map<Object?, Object?>.unmodifiable(usage),
+    };
     await _invalidateProviderCache();
-    await _settings.restoreBackup(settings);
+    await _settings.restoreBackup(snapshot);
   }
 
   /// Currently enabled metadata providers.
@@ -135,6 +162,7 @@ class AppServices extends ChangeNotifier {
   Map<String, int> get sourceUsage => _settings.sourceUsage;
 
   /// Library preference affects presentation, without excluding any provider.
+  @override
   List<String> get preferredSourceOrder {
     final ids = enabledSources.map((provider) => provider.id).toList();
     final fallback = {for (final (index, id) in ids.indexed) id: index};
@@ -145,6 +173,7 @@ class AppServices extends ChangeNotifier {
     });
   }
 
+  @override
   Future<void> recordSourceSelection(String id) =>
       _registry.getSourceProvider(id) == null
       ? Future.value()
@@ -204,8 +233,10 @@ class AppServices extends ChangeNotifier {
   Future<ServiceHealth> _checkSource(SourceProvider p) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final ok = p is yani_src.Yani
-          ? await p.checkHealth().timeout(const Duration(seconds: 8))
+      final ok = p is ServiceHealthCheck
+          ? await (p as ServiceHealthCheck).checkHealth().timeout(
+              const Duration(seconds: 8),
+            )
           : (await p.search('Naruto').timeout(const Duration(seconds: 8)))
                 .isNotEmpty;
       if (!ok) throw const ApiException('сервис не вернул проверочные данные.');
@@ -237,15 +268,6 @@ class AppServices extends ChangeNotifier {
   }
 
   // ============ stream resolution ============
-
-  /// Resolve an episode stream URL (URL-only convenience wrapper).
-  Future<String?> resolveStream(
-    AnimeEpisode episode, {
-    String quality = 'auto',
-  }) async {
-    final stream = await _streamResolver.resolve(episode, quality: quality);
-    return stream?.url;
-  }
 
   /// Resolve an episode to a direct stream with playback headers.
   Future<ResolvedStream?> resolveStreamDetailed(
@@ -279,7 +301,7 @@ class AppServices extends ChangeNotifier {
     _repository = UnifiedRepository(
       registry: _registry,
       cache: _cache,
-      streamResolverDetailed: _resolveStreamDetailed,
+      streamResolverDetailed: resolveStreamDetailed,
       posterFallback: _posterFallback,
     );
   }
@@ -312,13 +334,6 @@ class AppServices extends ChangeNotifier {
           AnilibMe(),
           Sibnet(),
         ];
-  }
-
-  Future<ResolvedStream?> _resolveStreamDetailed(
-    AnimeEpisode episode, {
-    required String quality,
-  }) {
-    return resolveStreamDetailed(episode, quality: quality);
   }
 
   @override

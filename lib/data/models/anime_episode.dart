@@ -87,7 +87,13 @@ class AnimeEpisode {
 
   String? get previewUrl => ApiConfig.mediaUrl(previewPath);
 
-  String? get streamUrl => hls1080 ?? hls720 ?? hls480;
+  String? get streamUrl =>
+      _usableStreamUrl(hls1080) ??
+      _usableStreamUrl(hls720) ??
+      _usableStreamUrl(hls480);
+
+  String? _usableStreamUrl(String? url) =>
+      url == null || url.trim().isEmpty ? null : url.trim();
 
   bool get canResolve =>
       resolverSource != null &&
@@ -128,6 +134,14 @@ class AnimeEpisode {
     );
   }
 
+  /// Copies mutable playback collections into an immutable snapshot.
+  AnimeEpisode immutableSnapshot() => copyWith(
+    streamHeaders: Map.unmodifiable(streamHeaders),
+    subtitles: List.unmodifiable(
+      subtitles.map((subtitle) => subtitle.immutableSnapshot()),
+    ),
+  );
+
   String get displayName =>
       name == null || name!.trim().isEmpty ? 'серия $ordinal' : lc(name);
 
@@ -147,9 +161,9 @@ class AnimeEpisode {
       endingStop == null ? null : Duration(seconds: endingStop!);
 
   String? hlsForQuality(String quality) => switch (quality) {
-    '1080' => hls1080,
-    '720' => hls720,
-    '480' => hls480,
+    '1080' => _usableStreamUrl(hls1080),
+    '720' => _usableStreamUrl(hls720),
+    '480' => _usableStreamUrl(hls480),
     _ => streamUrl,
   };
 

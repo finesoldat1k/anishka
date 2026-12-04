@@ -137,6 +137,28 @@ void main() {
     ]);
   });
 
+  testWidgets('cached frame bytes are isolated from decoder and UI changes', (
+    tester,
+  ) async {
+    final decoded = Uint8List.fromList([10]);
+    final extractor = _Extractor()..result = (_) async => decoded;
+    final preview = FramePreviewController(extractor, delay: Duration.zero);
+    addTearDown(preview.dispose);
+
+    preview.show(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 1));
+    decoded[0] = 20;
+
+    preview.hide();
+    preview.show(const Duration(seconds: 10));
+    expect(preview.bytes, orderedEquals([10]));
+
+    preview.bytes![0] = 30;
+    preview.hide();
+    preview.show(const Duration(seconds: 10));
+    expect(preview.bytes, orderedEquals([10]));
+  });
+
   testWidgets('a failed pending frame does not cancel a newer retry', (
     tester,
   ) async {

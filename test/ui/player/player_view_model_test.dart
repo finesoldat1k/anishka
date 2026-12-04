@@ -44,6 +44,25 @@ void main() {
     expect(model.controller, isNull);
   });
 
+  test('player menu visibility is exposed through the view model', () {
+    final model = PlayerViewModel(
+      repository: FakeAnimeRepository(),
+      library: library,
+      settings: settings,
+      releaseId: 1,
+      episodeOrdinal: 1,
+      embedSupported: false,
+    );
+
+    expect(model.menuOpen, isFalse);
+    model.openMenu();
+    expect(model.menuOpen, isTrue);
+    expect(model.controlsVisible, isTrue);
+    model.closeMenu();
+    expect(model.menuOpen, isFalse);
+    model.dispose();
+  });
+
   test('embed playback selects episodes and persists progress without a native player', () async {
     final original = animeDetails(1, playable: true).sources.single;
     final source = AnimeSource(

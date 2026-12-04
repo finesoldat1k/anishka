@@ -41,12 +41,14 @@ class NativeAppDataFiles implements AppDataFiles {
   Future<void> writeAtomic(String name, String contents) async {
     final file = File(pathFor(name));
     await file.parent.create(recursive: true);
-    final temporary = File('${file.path}.tmp');
+    // Stage each write independently on the target filesystem.
+    final staging = await file.parent.createTemp('.anishka-write-');
+    final temporary = File(p.join(staging.path, 'contents'));
     try {
       await temporary.writeAsString(contents, flush: true);
       await temporary.rename(file.path);
     } finally {
-      if (await temporary.exists()) await temporary.delete();
+      if (await staging.exists()) await staging.delete(recursive: true);
     }
   }
 

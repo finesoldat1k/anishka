@@ -77,6 +77,13 @@ class UnifiedSource {
     );
   }
 
+  /// Copies this source and its nested episode data into an immutable snapshot.
+  UnifiedSource immutableSnapshot() => copyWith(
+    episodes: List.unmodifiable(
+      episodes.map((episode) => episode.immutableSnapshot()),
+    ),
+  );
+
   // ============ JSON serialization (persistent cache) ============
 
   Map<String, dynamic> toJson() => {
@@ -236,6 +243,14 @@ class UnifiedEpisode {
       subtitles: subtitles ?? this.subtitles,
     );
   }
+
+  /// Copies mutable collections, including subtitle headers, into a snapshot.
+  UnifiedEpisode immutableSnapshot() => copyWith(
+    streamHeaders: Map.unmodifiable(streamHeaders),
+    subtitles: List.unmodifiable(
+      subtitles.map((subtitle) => subtitle.immutableSnapshot()),
+    ),
+  );
 
   // ============ JSON serialization (persistent cache) ============
 

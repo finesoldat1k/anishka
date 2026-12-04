@@ -78,4 +78,129 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(queries, ['ab']);
   });
+
+  testWidgets('blank submission cancels typing and resets the loading state', (
+    tester,
+  ) async {
+    final queries = <String>[];
+    final model = SearchViewModel(
+      repository: FakeAnimeRepository()
+        ..search = (query) async {
+          queries.add(query);
+          return [animeCard(1)];
+        },
+      history: history,
+    );
+    addTearDown(model.dispose);
+    model.changeQuery('pending');
+
+    await model.submit('  ');
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(queries, isEmpty);
+    expect(model.query, isEmpty);
+    expect(model.loading, isFalse);
+    expect(model.results, isEmpty);
+    expect(history.history, isEmpty);
+  });
+
+  test('blank submission invalidates an in-flight search', () async {
+    final response = Completer<List<ShikimoriAnime>>();
+    final model = SearchViewModel(
+      repository: FakeAnimeRepository()..search = (_) => response.future,
+      history: history,
+    );
+    addTearDown(model.dispose);
+    final pending = model.submit('old');
+
+    await model.submit('');
+    response.complete([animeCard(1)]);
+    await pending;
+
+    expect(model.query, isEmpty);
+    expect(model.results, isEmpty);
+    expect(model.loading, isFalse);
+    expect(history.history, isEmpty);
+  });
+
+  test(
+    'disposed models cannot record results or later visit callbacks',
+    () async {
+      final response = Completer<List<ShikimoriAnime>>();
+      final model = SearchViewModel(
+        repository: FakeAnimeRepository()..search = (_) => response.future,
+        history: history,
+      );
+      final pending = model.submit('query');
+      model.dispose();
+      response.complete([animeCard(1)]);
+
+      await pending;
+      model.rememberVisited(animeCard(1));
+
+      expect(model.results, isEmpty);
+      expect(history.history, isEmpty);
+      expect(history.visited, isEmpty);
+    },
+  );
+
+  for (final typing in [false, true]) {
+    testWidgets(
+      'a listener can replace a query before loading, typing=$typing',
+      (tester) async {
+        final queries = <String>[];
+        final model = SearchViewModel(
+          repository: FakeAnimeRepository()
+            ..search = (query) async {
+              queries.add(query);
+              return [animeCard(2)];
+            },
+          history: history,
+        );
+        addTearDown(model.dispose);
+        model.addListener(() {
+          if (model.query == 'old' && model.loading) {
+            unawaited(model.submit('new'));
+          }
+        });
+
+        if (typing) {
+          model.changeQuery('old');
+        } else {
+          await model.submit('old');
+        }
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(queries, ['new']);
+        expect(model.query, 'new');
+        expect(model.results.single.id, 2);
+        expect(history.history, ['new']);
+      },
+    );
+  }
+
+  test(
+    'clearing during a loading notification prevents the provider call',
+    () async {
+      final queries = <String>[];
+      final model = SearchViewModel(
+        repository: FakeAnimeRepository()
+          ..search = (query) async {
+            queries.add(query);
+            return [];
+          },
+        history: history,
+      );
+      addTearDown(model.dispose);
+      model.addListener(() {
+        if (model.loading) model.clear();
+      });
+
+      await model.submit('query');
+
+      expect(queries, isEmpty);
+      expect(model.query, isEmpty);
+      expect(model.loading, isFalse);
+    },
+  );
 }

@@ -58,6 +58,83 @@ void main() {
       expect(calls, 1);
     });
 
+    test(
+      'value-specific lifetimes control whether a result is cached',
+      () async {
+        final cache = UnifiedCache();
+        Duration lifetime(List<int> values) =>
+            values.isEmpty ? Duration.zero : const Duration(minutes: 1);
+
+        await cache.getOrLoad<List<int>>(
+          'filled',
+          () async => [1],
+          ttl: Duration.zero,
+          ttlForValue: lifetime,
+        );
+        await cache.getOrLoad<List<int>>(
+          'empty',
+          () async => [],
+          ttl: const Duration(minutes: 1),
+          ttlForValue: lifetime,
+        );
+
+        expect(cache.get<List<int>>('filled'), [1]);
+        expect(cache.hasFresh('empty'), isFalse);
+        expect(cache.getStats().totalEntries, 1);
+      },
+    );
+
+    test(
+      'a skipped refresh write preserves the previous cached value',
+      () async {
+        final cache = UnifiedCache();
+        cache.set('key', [1], ttl: const Duration(minutes: 1));
+
+        final refreshed = await cache.getOrLoad<List<int>>(
+          'key',
+          () async => [],
+          ttl: const Duration(minutes: 1),
+          ttlForValue: (_) => Duration.zero,
+          forceRefresh: true,
+        );
+
+        expect(refreshed, isEmpty);
+        expect(cache.get<List<int>>('key'), [1]);
+      },
+    );
+
+    test('lifetime policy errors reach all callers and allow retry', () async {
+      final cache = UnifiedCache();
+      final gate = Completer<int>();
+      final first = cache.getOrLoad(
+        'key',
+        () => gate.future,
+        ttl: const Duration(minutes: 1),
+        ttlForValue: (_) => throw StateError('invalid lifetime'),
+      );
+      final second = cache.getOrLoad(
+        'key',
+        () async => 99,
+        ttl: const Duration(minutes: 1),
+      );
+      final errors = Future.wait([
+        expectLater(first, throwsStateError),
+        expectLater(second, throwsStateError),
+      ]);
+      gate.complete(1);
+      await errors;
+
+      expect(cache.hasFresh('key'), isFalse);
+      expect(
+        await cache.getOrLoad(
+          'key',
+          () async => 2,
+          ttl: const Duration(minutes: 1),
+        ),
+        2,
+      );
+    });
+
     test('expires entries after their ttl', () async {
       final cache = UnifiedCache();
       var calls = 0;

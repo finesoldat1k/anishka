@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -197,7 +198,8 @@ class ThemePalette {
   static String cssColor(int value) => _cssColor(value);
 
   static ThemePalette parseCss(String css) {
-    if (css.length > 64 * 1024) {
+    const maxBytes = 64 * 1024;
+    if (css.length > maxBytes || utf8.encode(css).length > maxBytes) {
       throw const FormatException('Файл темы превышает 64 КБ.');
     }
     final withoutComments = css.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '');

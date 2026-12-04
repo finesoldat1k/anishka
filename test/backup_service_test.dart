@@ -59,6 +59,20 @@ Future<BackupStores> stores() async {
   );
 }
 
+class _FailingLibraryStore extends LibraryStore {
+  _FailingLibraryStore(super.prefs, this.failure);
+
+  final Object failure;
+
+  @override
+  Future<void> importBackup(
+    LibraryImportSnapshot snapshot, {
+    required bool replace,
+  }) async {
+    throw failure;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -158,6 +172,45 @@ void main() {
     expect(target.library.countStatus(CollectionStatus.watching), 1);
     expect(target.library.countStatus(CollectionStatus.completed), 1);
   });
+
+  test(
+    'library write failure restores the previous application settings',
+    () async {
+      final source = await stores();
+      source.settings.setViewMode(AnimeViewMode.list);
+      source.playback.setVolume(37);
+      await source.services.recordSourceSelection('kodik');
+      final preview = BackupPreview.parse(source.backup.exportJson());
+      source.dispose();
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final failure = StateError('library write failed');
+      final library = _FailingLibraryStore(prefs, failure);
+      final settings = AppSettingsStore(prefs);
+      final playback = PlaybackSettingsStore(prefs);
+      final services = AppServices(prefs: prefs);
+      addTearDown(library.dispose);
+      addTearDown(settings.dispose);
+      addTearDown(playback.dispose);
+      addTearDown(services.dispose);
+      final backup = AppBackupService(
+        library: library,
+        appearance: settings,
+        playback: playback,
+        services: services,
+      );
+
+      await expectLater(
+        backup.importJson(preview, replaceLibrary: true),
+        throwsA(same(failure)),
+      );
+
+      expect(settings.viewMode, AnimeViewMode.grid);
+      expect(playback.volume, 100);
+      expect(services.sourceUsage, isEmpty);
+    },
+  );
 
   test(
     'legacy backups without usage restore the default library order',

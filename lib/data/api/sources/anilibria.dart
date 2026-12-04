@@ -1,13 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:anishka/config/api_config.dart';
 import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/sources/source_provider.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
-import 'package:anishka/data/models/anime_franchise.dart';
 import 'package:anishka/data/models/anime_release.dart';
-import 'package:anishka/data/models/release_page.dart';
 import 'package:anishka/utils/json_utils.dart';
 import 'package:dio/dio.dart';
 
@@ -36,6 +33,7 @@ class AniLibria implements SourceProvider {
   @override
   String get id => 'anilibria';
 
+  /// Decodes JSON responses and converts transport or format failures to API errors.
   Future<Object?> _get(String path, {Map<String, dynamic>? query}) async {
     try {
       final response = await _dio.get<Object?>(path, queryParameters: query);
@@ -55,6 +53,7 @@ class AniLibria implements SourceProvider {
     }
   }
 
+  /// Searches releases by title; blank queries do not send a request.
   @override
   Future<List<UnifiedSource>> search(String query) async {
     final value = query.trim();
@@ -67,33 +66,29 @@ class AniLibria implements SourceProvider {
         .toList();
   }
 
+  /// Searches by [nameHint] and keeps releases matching the canonical catalog ID.
+  /// AniLibria has no lookup by that ID, so a blank hint returns no results.
   @override
   Future<List<UnifiedSource>> findByShikimoriId(
     int shikimoriId, {
     String? nameHint,
   }) async {
-    final results = <UnifiedSource>[];
-    final searched = <String>{};
-
-    if (nameHint != null && nameHint.isNotEmpty) {
-      final hint = nameHint.trim();
-      if (searched.add(hint)) {
-        final data = await _get(
-          '/anime/catalog/releases',
-          query: {'f[search]': hint, 'limit': 50},
-        );
-        final items = asMapList(asMap(data)['data'])
-            .map(AnimeRelease.fromJson)
-            .where((r) => r.id > 0 && r.shikimoriId == shikimoriId)
-            .map(_toUnified)
-            .toList();
-        results.addAll(items);
-      }
-    }
-
-    return results;
+    final hint = nameHint?.trim();
+    if (hint == null || hint.isEmpty) return const [];
+    final data = await _get(
+      '/anime/catalog/releases',
+      query: {'f[search]': hint, 'limit': 50},
+    );
+    return asMapList(asMap(data)['data'])
+        .map(AnimeRelease.fromJson)
+        .where(
+          (release) => release.id > 0 && release.shikimoriId == shikimoriId,
+        )
+        .map(_toUnified)
+        .toList();
   }
 
+  /// Loads a release by a namespaced or numeric ID; invalid IDs and 404 return null.
   @override
   Future<UnifiedSource?> getSource(String sourceId) async {
     // Source ids are namespaced (`anilibria:8789`), but older callers may
@@ -112,45 +107,7 @@ class AniLibria implements SourceProvider {
     }
   }
 
-  Future<List<dynamic>> getFranchises(int releaseId) async {
-    try {
-      final data = await _get('/anime/franchises/release/$releaseId');
-      return asMapList(data)
-          .map(AnimeFranchise.fromJson)
-          .where((franchise) => franchise.releases.isNotEmpty)
-          .toList();
-    } on ApiException catch (error) {
-      if (error.statusCode == 404) return const [];
-      rethrow;
-    }
-  }
-
-  /// Get ongoing releases for home page (AniLibria-specific).
-  Future<ReleasePage> ongoing({int page = 1, int limit = 24}) async {
-    final data = asMap(
-      await _get(
-        '/anime/catalog/releases',
-        query: {
-          'page': page,
-          'limit': limit,
-          'f[publish_statuses]': 'IS_ONGOING',
-          'f[sorting]': 'FRESH_AT_DESC',
-        },
-      ),
-    );
-    final items = asMapList(data['data'])
-        .map(AnimeRelease.fromJson)
-        .where((release) => release.id > 0)
-        .toList();
-    final pagination = asMap(asMap(data['meta'])['pagination']);
-    return ReleasePage(
-      items: items,
-      page: asInt(pagination['current_page']) ?? page,
-      totalPages: asInt(pagination['total_pages']) ?? page,
-      total: asInt(pagination['total']) ?? items.length,
-    );
-  }
-
+  /// Maps native releases and skip intervals to the shared source contract.
   UnifiedSource _toUnified(AnimeRelease release) {
     final episodes = release.episodes
         .map(
@@ -171,9 +128,8 @@ class AniLibria implements SourceProvider {
         )
         .toList();
 
-    final members = release.voiceActors.isNotEmpty
-        ? release.voiceActors
-        : release.members;
+    final actors = release.voiceActors;
+    final members = actors.isNotEmpty ? actors : release.members;
 
     return UnifiedSource(
       id: 'anilibria:${release.id}',

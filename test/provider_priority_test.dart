@@ -145,6 +145,25 @@ void main() {
   });
 
   group('SourceProviderRegistry priority tests', () {
+    test('registry does not retain the caller-owned provider list', () {
+      final sourceA = _MockSource('a');
+      final sourceB = _MockSource('b');
+      final providers = <SourceProvider>[sourceA];
+
+      final registry = SourceProviderRegistry.create(
+        providers: providers,
+        enabledIds: {'a', 'b'},
+      );
+      providers
+        ..clear()
+        ..add(sourceB);
+
+      expect(registry.all, [sourceA]);
+      expect(registry.enabled, [sourceA]);
+      expect(registry.getById('a'), same(sourceA));
+      expect(registry.getById('b'), isNull);
+    });
+
     test('reorder changes priority order', () {
       final sourceA = _MockSource('a');
       final sourceB = _MockSource('b');

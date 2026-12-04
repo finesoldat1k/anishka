@@ -44,35 +44,45 @@ class SearchViewModel extends ViewModel {
     return '${releasesLabel(_results.length)} по запросу «$query»';
   }
 
+  /// Debounces a trimmed query; blank input clears and invalidates pending work.
   void changeQuery(String value) {
-    if (isDisposed) return;
+    final request = _beginQuery(value);
+    if (request == null) return;
+    _debounce = Timer(
+      debounceDuration,
+      () => _run(request.query, request.generation),
+    );
+  }
+
+  /// Searches immediately, cancelling typing delays and invalidating older work.
+  /// Blank input resets the page; disposed or superseded requests do nothing.
+  Future<void> submit(String value) async {
+    final request = _beginQuery(value);
+    if (request == null) return;
+    await _run(request.query, request.generation);
+  }
+
+  /// Shares state setup for typing and submission, then rechecks listener edits.
+  /// A listener can clear or replace a query while loading is being announced.
+  ({String query, int generation})? _beginQuery(String value) {
+    if (isDisposed) return null;
     _debounce?.cancel();
-    final generation = beginRequest();
     final query = value.trim();
     if (query.isEmpty) {
       clear();
-      return;
+      return null;
     }
-    _query = query;
-    _loading = true;
-    _error = null;
-    notifyChanges();
-    _debounce = Timer(debounceDuration, () => _run(query, generation));
-  }
-
-  Future<void> submit(String value) async {
-    if (isDisposed) return;
-    _debounce?.cancel();
-    final query = value.trim();
-    if (query.isEmpty) return;
     final generation = beginRequest();
     _query = query;
     _loading = true;
     _error = null;
     notifyChanges();
-    await _run(query, generation);
+    return isCurrentRequest(generation)
+        ? (query: query, generation: generation)
+        : null;
   }
 
+  /// Restores the start state and prevents pending responses from changing it.
   void clear() {
     if (isDisposed) return;
     _debounce?.cancel();
@@ -84,7 +94,9 @@ class SearchViewModel extends ViewModel {
     notifyChanges();
   }
 
+  /// Publishes results and history only while this request still owns the page.
   Future<void> _run(String query, int generation) async {
+    if (!isCurrentRequest(generation)) return;
     try {
       final results = await _repository.searchShikimori(query);
       if (!isCurrentRequest(generation)) return;
@@ -102,7 +114,10 @@ class SearchViewModel extends ViewModel {
     }
   }
 
-  void rememberVisited(ShikimoriAnime anime) => _history.addVisited(anime);
+  /// Records navigation while the search page still owns this model.
+  void rememberVisited(ShikimoriAnime anime) {
+    if (!isDisposed) _history.addVisited(anime);
+  }
 
   @override
   void dispose() {

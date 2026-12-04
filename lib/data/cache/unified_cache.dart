@@ -53,10 +53,18 @@ class UnifiedCache {
   ///
   /// Concurrent callers share a single in-flight request, including
   /// [forceRefresh] callers: a refresh storm must not hit the network twice.
+  /// An invalidated load still completes for its callers but cannot repopulate
+  /// the cache or replace a result from a newer load.
+  ///
+  /// [ttlForValue] can override [ttl] after a successful load, for example to
+  /// cache empty results briefly. A non-positive lifetime skips the write and
+  /// preserves any previously cached value. Loader or policy errors are shared
+  /// with all waiting callers and do not prevent a later retry.
   Future<T> getOrLoad<T>(
     String key,
     Future<T> Function() loader, {
     required Duration ttl,
+    Duration Function(T value)? ttlForValue,
     bool forceRefresh = false,
   }) async {
     if (!forceRefresh) {
@@ -72,13 +80,16 @@ class UnifiedCache {
       return await pending.future as T;
     }
 
-    return _load<T>(key, loader, ttl);
+    return _load<T>(key, loader, ttl, ttlForValue: ttlForValue);
   }
 
+  /// Publishes one shared load only while it still owns the cache key.
+  /// Invalidated requests still resolve for callers that were already waiting.
   Future<T> _load<T>(
     String key,
     Future<T> Function() loader,
     Duration ttl, {
+    Duration Function(T value)? ttlForValue,
     Future<void> Function(T value)? persist,
   }) async {
     _recordMiss(key);
@@ -97,15 +108,18 @@ class UnifiedCache {
       // An invalidation or a newer refresh must not be overwritten by a slow
       // response that started earlier.
       if (identical(_pending[key], completer)) {
-        _cache[key] = CacheEntry<Object?>(
-          value: value,
-          expiresAt: DateTime.now().add(ttl),
-        );
-        if (persist != null) {
-          try {
-            await persist(value);
-          } catch (_) {
-            // Disk cache is best-effort and must never break the caller.
+        final lifetime = ttlForValue?.call(value) ?? ttl;
+        if (lifetime > Duration.zero) {
+          _cache[key] = CacheEntry<Object?>(
+            value: value,
+            expiresAt: DateTime.now().add(lifetime),
+          );
+          if (persist != null) {
+            try {
+              await persist(value);
+            } catch (_) {
+              // Disk cache is best-effort and must never break the caller.
+            }
           }
         }
       }
@@ -130,6 +144,8 @@ class UnifiedCache {
   ///
   /// [encoder] is optional; when provided the value is JSON-encoded before
   /// persisting. [decoder] decodes the persisted JSON back to [T].
+  /// Corrupt-entry cleanup belongs to the shared load, so concurrent recovery
+  /// requests are deduplicated and invalidation also blocks their late writes.
   Future<T> getOrLoadPersistent<T>({
     required String key,
     required Future<T> Function() loader,
@@ -153,11 +169,14 @@ class UnifiedCache {
       return await pending.future as T;
     }
 
+    final persistentCache = persistent;
+    var discardCorrupted = false;
+
     // 3. Persistent (offline-first). Preserve the remaining disk TTL instead
     //    of extending it to a full [ttl] on every read.
-    if (!forceRefresh && persistent != null && decoder != null) {
+    if (!forceRefresh && persistentCache != null && decoder != null) {
       try {
-        final entry = persistent!.readEntry(key);
+        final entry = persistentCache.readEntry(key);
         if (entry != null) {
           final cached = decoder(jsonDecode(entry.value));
           _recordHit(key);
@@ -168,27 +187,30 @@ class UnifiedCache {
           return cached;
         }
       } catch (_) {
-        // Corrupted or incompatible payload — drop it and load fresh data.
-        try {
-          await persistent!.remove(key);
-        } catch (_) {
-          // Disk cache is best-effort.
-        }
+        // Reserve the shared load before awaiting removal of a bad payload.
+        discardCorrupted = true;
       }
     }
 
     // 4. Load and write through to disk.
-    final persistentCache = persistent;
-    final value = await _load<T>(
+    return _load<T>(
       key,
-      loader,
+      () async {
+        if (discardCorrupted && persistentCache != null) {
+          try {
+            await persistentCache.remove(key);
+          } catch (_) {
+            // Disk cache is best-effort; the provider can still recover it.
+          }
+        }
+        return loader();
+      },
       ttl,
       persist: persistentCache == null || encoder == null
           ? null
           : (value) =>
                 persistentCache.writeRaw(key, jsonEncode(encoder(value)), ttl),
     );
-    return value;
   }
 
   /// Get cached value without loading.
@@ -292,7 +314,13 @@ class CacheKeys {
     String? kind,
     int limit, [
     int page = 1,
-  ]) => 'shikimori:popular:$order|${status ?? ''}|${kind ?? ''}|$limit|p$page';
+  ]) =>
+      'shikimori:popular:${Uri.encodeComponent(order)}|'
+      '${_optionalKeyPart(status)}|'
+      '${_optionalKeyPart(kind)}|$limit|p$page';
+
+  static String _optionalKeyPart(String? value) =>
+      value == null ? 'n' : 'v${Uri.encodeComponent(value)}';
 
   static String shikimoriSearch(String query, [int limit = 50]) =>
       'shikimori:search:${query.toLowerCase().trim()}:$limit';
@@ -313,21 +341,6 @@ class CacheKeys {
   static String fallbackDetails(int shikimoriId) =>
       'metadata:fallback:$shikimoriId';
 
-  // Sources
-  static String anilibriaReleases(int shikimoriId, String? nameHint) =>
-      'anilibria:releases:$shikimoriId:${nameHint ?? ''}';
-
-  static String anilibriaRelease(int id) => 'anilibria:release:$id';
-
-  static String yaniBundle(int shikimoriId, List<String> queries) =>
-      'yani:bundle:$shikimoriId:${queries.join('|')}';
-
-  static String sourceSearch(String sourceId, String query) =>
-      'source:$sourceId:search:${query.toLowerCase().trim()}';
-
-  static String sourceDetails(String sourceId, String externalId) =>
-      'source:$sourceId:details:translations-v2:$externalId';
-
   // Unified
   static String animeWithSources(int shikimoriId) =>
       'unified:anime:$shikimoriId';
@@ -336,15 +349,17 @@ class CacheKeys {
       'unified:sources:translations-v2:$shikimoriId';
 
   // Resolved streams
-  static String resolvedStream(
-    String resolverSource,
-    String resolverId,
-    String quality,
-  ) => 'stream:$resolverSource:$resolverId:$quality';
-
   static String resolvedStreamDetail(
     String resolverSource,
     String resolverId,
-    String quality,
-  ) => 'stream:detail:$resolverSource:$resolverId:$quality';
+    String quality, {
+    int? ordinal,
+  }) {
+    final source = Uri.encodeComponent(resolverSource);
+    final id = Uri.encodeComponent(resolverId);
+    final variant = Uri.encodeComponent(quality);
+    return ordinal == null
+        ? 'stream:detail:$source:$id:$variant'
+        : 'stream:detail:$source:$id:$ordinal:$variant';
+  }
 }

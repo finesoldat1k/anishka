@@ -4,7 +4,7 @@ import 'dart:collection';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/repositories/anime_details_repository.dart';
-import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/services/source_preferences.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/view_models/view_model.dart';
@@ -14,7 +14,7 @@ import 'package:anishka/utils/errors.dart';
 class VoiceoverViewModel extends ViewModel {
   VoiceoverViewModel({
     required this._repository,
-    required this._services,
+    required this._sourcePreferences,
     required this._library,
     required this._settings,
     int? animeId,
@@ -25,14 +25,14 @@ class VoiceoverViewModel extends ViewModel {
       _savedExpandedLibraries[this.animeId] ?? const {},
     );
     _expandLastPlayedLibrary();
-    _services.addListener(_onDependenciesChanged);
+    _sourcePreferences.addListener(_onDependenciesChanged);
     _library.addListener(_onDependenciesChanged);
     _settings.addListener(_onDependenciesChanged);
   }
 
-  static final _expandedByServices = Expando<Map<int, Set<String>>>();
+  static final _expandedByPreferences = Expando<Map<int, Set<String>>>();
   final AnimeDetailsRepository _repository;
-  final AppServices _services;
+  final SourcePreferences _sourcePreferences;
   final LibraryStore _library;
   final PlaybackSettingsStore _settings;
   final int? animeId;
@@ -67,7 +67,7 @@ class VoiceoverViewModel extends ViewModel {
 
   VoiceCatalogData get catalog => VoiceCatalogData(
     sources: _sources,
-    preferredSourceOrder: _services.preferredSourceOrder,
+    preferredSourceOrder: _sourcePreferences.preferredSourceOrder,
     translationPriority: _settings.translationPriority,
     matchesFilters: _matchesFilters,
   );
@@ -102,7 +102,7 @@ class VoiceoverViewModel extends ViewModel {
 
   void rememberVoice(AnimeSource source) {
     unawaited(
-      _services
+      _sourcePreferences
           .recordSourceSelection(source.sourceType)
           .catchError((Object _) {}),
     );
@@ -154,7 +154,7 @@ class VoiceoverViewModel extends ViewModel {
   }
 
   Map<int, Set<String>> get _savedExpandedLibraries =>
-      _expandedByServices[_services] ??= {};
+      _expandedByPreferences[_sourcePreferences] ??= {};
 
   void _saveExpandedLibraries() {
     final id = animeId;
@@ -231,7 +231,7 @@ class VoiceoverViewModel extends ViewModel {
 
   @override
   void dispose() {
-    _services.removeListener(_onDependenciesChanged);
+    _sourcePreferences.removeListener(_onDependenciesChanged);
     _library.removeListener(_onDependenciesChanged);
     _settings.removeListener(_onDependenciesChanged);
     super.dispose();

@@ -36,7 +36,11 @@ class AnimeSourceLoader {
     );
 
     // Future.wait preserves input order, regardless of completion order.
-    return List.unmodifiable(results.expand((sources) => sources));
+    return List.unmodifiable(
+      results
+          .expand((sources) => sources)
+          .map((source) => source.immutableSnapshot()),
+    );
   }
 
   List<String> _searchQueries(UnifiedMetadata? metadata, String? nameHint) {

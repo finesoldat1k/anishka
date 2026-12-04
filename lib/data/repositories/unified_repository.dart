@@ -13,7 +13,6 @@ import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/anime_episode.dart';
-import 'package:anishka/data/models/anime_franchise.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -33,13 +32,15 @@ const _sourcesTtl = Duration(minutes: 15);
 const _animeWithSourcesTtl = Duration(minutes: 15);
 const _screenshotsTtl = Duration(hours: 6); // Screenshots rarely change
 const _franchiseTtl = Duration(hours: 12); // Franchise relations rarely change
+const _catalogTtl = Duration(minutes: 10);
+const _searchTtl = Duration(minutes: 5);
+const _emptyListTtl = Duration(minutes: 1);
 
 /// Unified repository using the provider architecture.
 class UnifiedRepository implements AnimeRepository {
   UnifiedRepository({
     required this._registry,
     required this._cache,
-    this._streamResolver,
     this._streamResolverDetailed,
     PosterProvider? posterFallback,
   }) : _posters = AnimePosterEnricher(provider: posterFallback);
@@ -53,11 +54,7 @@ class UnifiedRepository implements AnimeRepository {
   final RepositoryRequestPolicy _requests = const RepositoryRequestPolicy();
   final AnimePosterEnricher _posters;
 
-  /// Resolve an episode stream URL (injected by [AppServices]).
-  final Future<String?> Function(AnimeEpisode, {required String quality})?
-  _streamResolver;
-
-  /// Resolve an episode stream with playback headers (injected by [AppServices]).
+  /// Resolves lazy streams through the callback supplied during composition.
   final Future<ResolvedStream?> Function(
     AnimeEpisode, {
     required String quality,
@@ -66,7 +63,9 @@ class UnifiedRepository implements AnimeRepository {
 
   // ============ cached loaders ============
 
-  /// Get cached popular/ongoing list if fresh, otherwise load and cache.
+  /// Loads and caches one catalog page, sharing concurrent requests and refreshes.
+  /// Empty provider responses are cached briefly; total provider failure is not.
+  /// The returned page is immutable so callers cannot modify shared cache data.
   @override
   Future<List<ShikimoriAnime>> getPopular({
     bool refresh = false,
@@ -84,52 +83,30 @@ class UnifiedRepository implements AnimeRepository {
       limit,
       page,
     );
-    if (!refresh && _cache.hasFresh(cacheKey)) {
-      final cached = _cache.get<List<ShikimoriAnime>>(cacheKey);
-      if (cached != null) {
-        return cached.take(limit).toList();
-      }
-    }
-
-    final providers = _registry.enabledMetadata;
-    if (providers.isEmpty) return const [];
-    Object? lastError;
-    var receivedResponse = false;
-
-    // Try providers in priority order (sequential, not parallel)
-    for (final provider in providers) {
-      try {
-        final items = await _metadataLoader.loadPopular(
-          provider,
-          limit: limit,
-          page: page,
-          order: order,
-          status: status,
-          kind: kind,
-        );
-        final list = items.map(_mapper.toAnime).toList();
-        receivedResponse = true;
-        if (list.isNotEmpty) {
-          _registry.reportMetadataSuccess(provider.id);
-          final enriched = await _posters.enrichCards(
-            list.take(limit).toList(),
-          );
-          _cache.set(cacheKey, enriched, ttl: const Duration(minutes: 10));
-          return enriched;
-        }
-      } catch (e) {
-        lastError = e;
-        _registry.reportMetadataFailure(provider.id);
-        continue;
-      }
-    }
-    if (!receivedResponse && lastError != null) throw lastError;
-    if (receivedResponse) {
-      _cache.set(cacheKey, <ShikimoriAnime>[], ttl: const Duration(minutes: 1));
-    }
-    return const [];
+    return _loadMetadataList<ShikimoriAnime>(
+      cacheKey: cacheKey,
+      refresh: refresh,
+      limit: limit,
+      ttl: _catalogTtl,
+      load: (provider) => _metadataLoader.loadPopular(
+        provider,
+        limit: limit,
+        page: page,
+        order: order,
+        status: status,
+        kind: kind,
+      ),
+      prepare: (items) =>
+          _posters.enrichCards(items.map(_mapper.toAnime).toList()),
+    );
   }
 
+  /// Searches enabled metadata providers in priority order and caches the result.
+  ///
+  /// Empty queries and non-positive limits do not call providers. If every
+  /// provider fails, the final error is rethrown; a successful empty response
+  /// instead produces an empty list with a short cache lifetime. Concurrent
+  /// callers share provider requests, poster enrichment, and an immutable result.
   Future<List<UnifiedMetadata>> search({
     required String query,
     bool refresh = false,
@@ -140,51 +117,66 @@ class UnifiedRepository implements AnimeRepository {
 
     if (limit <= 0) return const [];
     final cacheKey = CacheKeys.shikimoriSearch(trimmed, limit);
-    if (!refresh && _cache.hasFresh(cacheKey)) {
-      final cached = _cache.get<List<UnifiedMetadata>>(cacheKey);
-      if (cached != null) {
-        return cached.take(limit).toList();
-      }
-    }
-
-    final providers = _registry.enabledMetadata;
-    if (providers.isEmpty) return const [];
-    Object? lastError;
-    var receivedResponse = false;
-
-    // Try providers in priority order. First successful provider wins.
-    for (final provider in providers) {
-      try {
-        final list = await _requests.run<List<UnifiedMetadata>>(
-          () => provider.search(query: trimmed, limit: limit),
-          attempts: 2,
-          timeout: const Duration(seconds: 8),
-        );
-        receivedResponse = true;
-        if (list.isNotEmpty) {
-          _registry.reportMetadataSuccess(provider.id);
-          final enriched = await _posters.enrichMetadata(
-            list.take(limit).toList(),
-          );
-          _cache.set(cacheKey, enriched, ttl: const Duration(minutes: 5));
-          return enriched;
-        }
-      } catch (e) {
-        lastError = e;
-        _registry.reportMetadataFailure(provider.id);
-        continue;
-      }
-    }
-    if (!receivedResponse && lastError != null) throw lastError;
-    if (receivedResponse) {
-      _cache.set(
-        cacheKey,
-        <UnifiedMetadata>[],
-        ttl: const Duration(minutes: 1),
-      );
-    }
-    return const [];
+    return _loadMetadataList<UnifiedMetadata>(
+      cacheKey: cacheKey,
+      refresh: refresh,
+      limit: limit,
+      ttl: _searchTtl,
+      load: (provider) => _requests.run(
+        () => provider.search(query: trimmed, limit: limit),
+        attempts: 2,
+        timeout: const Duration(seconds: 8),
+      ),
+      prepare: _posters.enrichMetadata,
+    );
   }
+
+  /// Shares catalog/search caching, provider fallback, and result preparation.
+  ///
+  /// The first non-empty provider response wins. A successful empty response
+  /// prevents failures from other providers from becoming a page error. Limits
+  /// are applied before preparation, and callers cannot mutate the cached list.
+  Future<List<T>> _loadMetadataList<T>({
+    required String cacheKey,
+    required bool refresh,
+    required int limit,
+    required Duration ttl,
+    required Future<List<UnifiedMetadata>> Function(MetadataProvider) load,
+    required Future<List<T>> Function(List<UnifiedMetadata>) prepare,
+  }) => _cache.getOrLoad<List<T>>(
+    cacheKey,
+    () async {
+      Object? lastError;
+      var receivedResponse = false;
+      for (final provider in _registry.enabledMetadata) {
+        try {
+          final items = await load(provider);
+          receivedResponse = true;
+          if (items.isEmpty) continue;
+          _registry.reportMetadataSuccess(provider.id);
+          final result = await prepare(items.take(limit).toList());
+          return _immutableItems(result);
+        } catch (error) {
+          lastError = error;
+          _registry.reportMetadataFailure(provider.id);
+        }
+      }
+      if (!receivedResponse && lastError != null) throw lastError;
+      return List<T>.unmodifiable(const []);
+    },
+    ttl: ttl,
+    ttlForValue: (items) => items.isNotEmpty
+        ? ttl
+        : (_registry.enabledMetadata.isEmpty ? Duration.zero : _emptyListTtl),
+    forceRefresh: refresh,
+  );
+
+  List<T> _immutableItems<T>(Iterable<T> items) => List<T>.unmodifiable(
+    items.map((item) {
+      if (item is UnifiedMetadata) return item.immutableSnapshot() as T;
+      return item;
+    }),
+  );
 
   /// Search Shikimori, returning legacy [ShikimoriAnime] items for UI.
   @override
@@ -196,8 +188,8 @@ class UnifiedRepository implements AnimeRepository {
     return results.map(_mapper.toAnime).toList();
   }
 
-  /// Base details — try Shikimori first, then AniList/Jikan/Yani fallback.
-  /// [titleHint] is used when Shikimori is down to search fallback providers.
+  /// Loads base details, using [titleHint] to search fallback metadata providers.
+  /// Throws when no provider can identify the requested catalog entry.
   @override
   Future<ShikimoriAnimeDetails> getShikimoriDetails(
     int id, {
@@ -215,20 +207,10 @@ class UnifiedRepository implements AnimeRepository {
     return _mapper.toDetails(base);
   }
 
-  /// Enriched details — all providers contribute all fields.
-  Future<ShikimoriAnimeDetails> getAnimeDetails(
-    int id, {
-    bool refresh = false,
-  }) async {
-    final enriched = await getEnrichedMetadata(id, refresh: refresh);
-    return _mapper.toDetails(enriched);
-  }
-
   /// Last fully loaded result, if it is still fresh.
   @override
   AnimeWithSources? cachedAnimeWithSources(int shikimoriId) {
     final cacheKey = CacheKeys.animeWithSources(shikimoriId);
-    if (!_cache.hasFresh(cacheKey)) return null;
     return _cache.get<AnimeWithSources>(cacheKey);
   }
 
@@ -262,17 +244,18 @@ class UnifiedRepository implements AnimeRepository {
             if (details == null) {
               throw Exception('Аниме не найдено в Shikimori: $shikimoriId');
             }
-            return details;
+            return details.immutableSnapshot();
           },
           ttl: _detailsTtl,
           forceRefresh: refresh,
           decoder: (json) =>
-              UnifiedMetadata.fromJson(json as Map<String, dynamic>),
+              UnifiedMetadata.fromJson(json as Map<String, dynamic>)
+                  .immutableSnapshot(),
           encoder: (value) => value.toJson(),
         );
         if (result.shikimoriId > 0) {
           return await _posters.enrichDetails(
-            result.copyWith(shikimoriId: shikimoriId),
+            result.copyWith(shikimoriId: shikimoriId).immutableSnapshot(),
           );
         }
       } catch (_) {
@@ -293,18 +276,21 @@ class UnifiedRepository implements AnimeRepository {
               title: titleHint,
             );
             if (result != null) {
-              return result.copyWith(shikimoriId: shikimoriId);
+              return result
+                  .copyWith(shikimoriId: shikimoriId)
+                  .immutableSnapshot();
             }
             throw Exception('Аниме не найдено: $shikimoriId');
           },
           ttl: _detailsTtl,
           forceRefresh: refresh,
           decoder: (json) =>
-              UnifiedMetadata.fromJson(json as Map<String, dynamic>),
+              UnifiedMetadata.fromJson(json as Map<String, dynamic>)
+                  .immutableSnapshot(),
           encoder: (value) => value.toJson(),
         );
         if (result.title.isNotEmpty) {
-          return result.copyWith(shikimoriId: shikimoriId);
+          return result.copyWith(shikimoriId: shikimoriId).immutableSnapshot();
         }
       } catch (_) {
         // Fall through to the provider-specific lookup below.
@@ -325,18 +311,21 @@ class UnifiedRepository implements AnimeRepository {
                 .getDetails(shikimoriId)
                 .timeout(const Duration(seconds: 8));
             if (byId != null && byId.title.isNotEmpty) {
-              return byId.copyWith(shikimoriId: shikimoriId);
+              return byId
+                  .copyWith(shikimoriId: shikimoriId)
+                  .immutableSnapshot();
             }
             throw Exception('Аниме не найдено в Yani: $shikimoriId');
           },
           ttl: _detailsTtl,
           forceRefresh: refresh,
           decoder: (json) =>
-              UnifiedMetadata.fromJson(json as Map<String, dynamic>),
+              UnifiedMetadata.fromJson(json as Map<String, dynamic>)
+                  .immutableSnapshot(),
           encoder: (value) => value.toJson(),
         );
         if (result.title.isNotEmpty) {
-          return result.copyWith(shikimoriId: shikimoriId);
+          return result.copyWith(shikimoriId: shikimoriId).immutableSnapshot();
         }
       } catch (_) {}
     }
@@ -344,75 +333,101 @@ class UnifiedRepository implements AnimeRepository {
     return null;
   }
 
+  /// Returns screenshots from the first enabled provider with a non-empty list.
+  ///
+  /// Concurrent requests and refreshes share one load. Non-empty lists are
+  /// cached for six hours and successful empty responses for one minute.
+  /// Invalid IDs and total provider failure return an empty list without caching.
+  /// Returned lists are immutable; invalidation prevents late cache writes.
   Future<List<String>> getScreenshots(
     int shikimoriId, {
     bool refresh = false,
   }) async {
-    // Check cache first
-    final cacheKey = CacheKeys.shikimoriScreenshots(shikimoriId);
-    if (!refresh) {
-      final cached = _cache.get<List<String>>(cacheKey);
-      if (cached != null && cached.isNotEmpty) return cached;
-    }
-
-    // Only try providers that actually support screenshots (Shikimori, Yani)
-    final screenshotProviders = _registry.enabledMetadata
-        .where((p) => p.id == 'shikimori' || p.id == 'yani')
-        .toList();
-
-    if (screenshotProviders.isEmpty) return const [];
-
-    // Try providers in priority order (sequential, but only 2 providers max)
-    for (final provider in screenshotProviders) {
-      try {
-        final list = await _requests.run<List<String>>(
-          () => provider.getScreenshots(shikimoriId),
-          attempts: 1, // Reduced attempts for screenshots
-          timeout: const Duration(seconds: 6), // Reduced timeout
-        );
-        if (list.isNotEmpty) {
-          _cache.set(cacheKey, list, ttl: _screenshotsTtl);
-          return list;
-        }
-      } catch (_) {
-        continue;
-      }
-    }
-    return const [];
+    if (shikimoriId <= 0) return const [];
+    return _loadOptionalMetadataList<String>(
+      cacheKey: CacheKeys.shikimoriScreenshots(shikimoriId),
+      providers: _registry.enabledMetadata
+          .where(
+            (provider) => provider.id == 'shikimori' || provider.id == 'yani',
+          )
+          .toList(),
+      load: (provider) => provider.getScreenshots(shikimoriId),
+      ttl: _screenshotsTtl,
+      refresh: refresh,
+    );
   }
 
+  /// Returns at most [limit] related entries for a trimmed franchise name.
+  ///
+  /// Concurrent requests and refreshes share one load. Non-empty lists are
+  /// cached for twelve hours and successful empty responses for one minute.
+  /// Blank names, non-positive limits, and absent or failing providers return an
+  /// empty list without caching it. Results cannot be mutated by callers.
   Future<List<UnifiedMetadata>> getRelatedByFranchise(
     String franchise, {
     bool refresh = false,
     int limit = 30,
   }) async {
-    // Check cache first
-    final cacheKey = CacheKeys.shikimoriFranchise(franchise, limit);
-    if (!refresh) {
-      final cached = _cache.get<List<UnifiedMetadata>>(cacheKey);
-      if (cached != null && cached.isNotEmpty) return cached;
-    }
+    final trimmed = franchise.trim();
+    if (trimmed.isEmpty || limit <= 0) return const [];
+    return _loadOptionalMetadataList<UnifiedMetadata>(
+      cacheKey: CacheKeys.shikimoriFranchise(trimmed, limit),
+      providers: _registry.enabledMetadata
+          .where((provider) => provider.id == 'shikimori')
+          .toList(),
+      load: (provider) async => (await provider.getRelatedByFranchise(
+        trimmed,
+        limit: limit,
+      )).take(limit).toList(),
+      ttl: _franchiseTtl,
+      refresh: refresh,
+    );
+  }
 
-    // Only Shikimori implements getRelatedByFranchise
-    final shikimori = _registry.enabledMetadata
-        .where((provider) => provider.id == 'shikimori')
-        .firstOrNull;
-    if (shikimori == null) return const [];
-
+  /// Shares caching and bounded fallback for optional page lists.
+  ///
+  /// Only successful responses are cached. Total failure is propagated through
+  /// the shared load before becoming an empty result for each caller, keeping
+  /// failures retryable and preserving any value cached before a failed refresh.
+  /// Optional content does not change the metadata providers' health order.
+  Future<List<T>> _loadOptionalMetadataList<T>({
+    required String cacheKey,
+    required List<MetadataProvider> providers,
+    required Future<List<T>> Function(MetadataProvider) load,
+    required Duration ttl,
+    required bool refresh,
+  }) async {
     try {
-      final items = await _requests.run<List<UnifiedMetadata>>(
-        () => shikimori.getRelatedByFranchise(franchise, limit: limit),
-        attempts: 1,
-        timeout: const Duration(seconds: 6),
+      return await _cache.getOrLoad<List<T>>(
+        cacheKey,
+        () async {
+          Object? lastError;
+          var receivedResponse = false;
+          for (final provider in providers) {
+            try {
+              final items = await _requests.run(
+                () => load(provider),
+                attempts: 1,
+                timeout: const Duration(seconds: 6),
+              );
+              receivedResponse = true;
+              if (items.isNotEmpty) return _immutableItems(items);
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          if (!receivedResponse && lastError != null) throw lastError;
+          return List<T>.unmodifiable(const []);
+        },
+        ttl: ttl,
+        ttlForValue: (items) => items.isNotEmpty
+            ? ttl
+            : (providers.isEmpty ? Duration.zero : _emptyListTtl),
+        forceRefresh: refresh,
       );
-      if (items.isNotEmpty) {
-        _cache.set(cacheKey, items, ttl: _franchiseTtl);
-        return items;
-      }
     } catch (_) {
-      // Fall through
+      return const [];
     }
-    return const [];
   }
 
   // ============ enriched metadata — all providers contribute ============
@@ -422,27 +437,33 @@ class UnifiedRepository implements AnimeRepository {
   /// Merge priority: base provider wins for identity fields (shikimoriId,
   /// title), but every other field is filled from the first provider that has
   /// it. If Shikimori is down, Jikan/Yani posters/descriptions are used.
+  /// A refresh also reloads screenshots and base details when [base] is absent.
   Future<UnifiedMetadata> getEnrichedMetadata(
     int shikimoriId, {
     bool refresh = false,
     UnifiedMetadata? base,
-  }) async {
+  }) {
     final cacheKey = CacheKeys.animeMetadata(shikimoriId);
     return _cache.getOrLoadPersistent<UnifiedMetadata>(
       key: cacheKey,
-      loader: () => _buildEnrichedMetadata(shikimoriId, base: base),
+      loader: () =>
+          _buildEnrichedMetadata(shikimoriId, refresh: refresh, base: base),
       ttl: _metadataTtl,
       forceRefresh: refresh,
-      decoder: (json) => UnifiedMetadata.fromJson(json as Map<String, dynamic>),
+      decoder: (json) =>
+          UnifiedMetadata.fromJson(json as Map<String, dynamic>)
+              .immutableSnapshot(),
       encoder: (value) => value.toJson(),
     );
   }
 
+  /// Combines base metadata, optional enrichment, and screenshots in parallel.
   Future<UnifiedMetadata> _buildEnrichedMetadata(
     int shikimoriId, {
+    required bool refresh,
     UnifiedMetadata? base,
   }) async {
-    base ??= await getBaseDetails(shikimoriId);
+    base ??= await getBaseDetails(shikimoriId, refresh: refresh);
     if (base == null) {
       throw Exception('Аниме не найдено: $shikimoriId');
     }
@@ -457,7 +478,7 @@ class UnifiedRepository implements AnimeRepository {
         shikimoriId: shikimoriId,
         providers: providers,
       ),
-      getScreenshots(shikimoriId),
+      getScreenshots(shikimoriId, refresh: refresh),
     ).wait;
 
     return _metadataMerger.merge(
@@ -470,18 +491,13 @@ class UnifiedRepository implements AnimeRepository {
 
   // ============ video sources ============
 
-  /// Find video sources by Shikimori ID, ordered by priority.
+  /// Finds video sources by canonical ID in provider order, sharing cache loads.
   Future<List<UnifiedSource>> findSourcesByShikimoriId(
     int shikimoriId, {
     bool refresh = false,
     String? nameHint,
-  }) async {
+  }) {
     final cacheKey = CacheKeys.sourcesByShikimori(shikimoriId);
-    if (!refresh && _cache.hasFresh(cacheKey)) {
-      final cached = _cache.get<List<UnifiedSource>>(cacheKey);
-      if (cached != null) return cached;
-    }
-
     return _cache.getOrLoad(
       cacheKey,
       () => _loadAllSources(shikimoriId, nameHint: nameHint),
@@ -490,6 +506,7 @@ class UnifiedRepository implements AnimeRepository {
     );
   }
 
+  /// Supplies optional metadata to the source loader without requiring it.
   Future<List<UnifiedSource>> _loadAllSources(
     int shikimoriId, {
     String? nameHint,
@@ -507,35 +524,6 @@ class UnifiedRepository implements AnimeRepository {
       metadata: base,
       nameHint: nameHint,
     );
-  }
-
-  /// Get full source details by provider and source ID.
-  Future<UnifiedSource?> getSourceDetails(
-    String providerId,
-    String sourceId, {
-    bool refresh = false,
-  }) async {
-    final provider = _registry.getSourceProvider(providerId);
-    if (provider == null) return null;
-    final cacheKey = CacheKeys.sourceDetails(providerId, sourceId);
-    if (!refresh) {
-      final cached = _cache.get<UnifiedSource>(cacheKey);
-      if (cached != null) return cached;
-    }
-    UnifiedSource? result;
-    try {
-      result = await _requests.run<UnifiedSource?>(
-        () => provider.getSource(sourceId),
-        attempts: 2,
-        timeout: const Duration(seconds: 8),
-      );
-    } catch (_) {
-      return null;
-    }
-    if (result != null) {
-      _cache.set(cacheKey, result, ttl: _sourcesTtl);
-    }
-    return result;
   }
 
   // ============ unified anime with sources ============
@@ -586,7 +574,7 @@ class UnifiedRepository implements AnimeRepository {
         refresh: refresh,
         nameHint: baseDetails.title,
       ),
-      _loadRelated(baseDetails),
+      _loadRelated(baseDetails, refresh: refresh),
     ]);
     final enriched = results[0] as UnifiedMetadata;
     final sources = results[1] as List<UnifiedSource>;
@@ -603,22 +591,24 @@ class UnifiedRepository implements AnimeRepository {
 
     final result = AnimeWithSources(
       shikimoriAnime: shikimoriDetails,
-      sources: deduplicated,
-      related: related,
+      sources: List.unmodifiable(deduplicated),
+      related: List.unmodifiable(related),
     );
 
     _cache.set(cacheKey, result, ttl: _animeWithSourcesTtl);
     return result;
   }
 
-  Future<List<ShikimoriAnime>> _loadRelated(UnifiedMetadata base) async {
+  /// Removes the current title from related entries and orders them by year.
+  /// Uses the shared, bounded franchise load and forwards explicit refreshes.
+  Future<List<ShikimoriAnime>> _loadRelated(
+    UnifiedMetadata base, {
+    required bool refresh,
+  }) async {
     final franchise = base.franchise;
     if (franchise == null || franchise.isEmpty) return const [];
     try {
-      final items = await _requests.run(
-        () => getRelatedByFranchise(franchise, limit: 30),
-        timeout: const Duration(seconds: 5),
-      );
+      final items = await getRelatedByFranchise(franchise, refresh: refresh);
       final filtered = items
           .where((anime) => anime.shikimoriId != base.shikimoriId)
           .toList();
@@ -633,6 +623,7 @@ class UnifiedRepository implements AnimeRepository {
     }
   }
 
+  /// Deduplicates studios within each provider and translation, then sorts them.
   List<AnimeSource> _deduplicateSources(List<AnimeSource> sources) {
     final seen = <String>{};
     final result = <AnimeSource>[];
@@ -643,7 +634,7 @@ class UnifiedRepository implements AnimeRepository {
       final key =
           '${source.sourceType}:${normalizeTitle(source.voiceover.title)}:'
           '${source.voiceover.translation.identity}';
-      if (seen.add(key.isEmpty ? source.id : key)) {
+      if (seen.add(key)) {
         result.add(source);
       }
     }
@@ -673,10 +664,13 @@ class UnifiedRepository implements AnimeRepository {
       episode.resolverSource!,
       episode.resolverId!,
       '',
+      ordinal: episode.ordinal,
     );
     _cache.invalidateWhere((key) => key.startsWith(prefix));
   }
 
+  /// Reloads only the selected provider, preserving the current catalog details.
+  /// Returns null if the provider is missing or its release has no episodes.
   @override
   Future<AnimeSource?> refreshPlaybackSource(AnimeSource source) async {
     final provider = _registry.getSourceProvider(source.sourceType);
@@ -718,20 +712,11 @@ class UnifiedRepository implements AnimeRepository {
     return episode;
   }
 
-  /// Resolve an episode stream URL via the injected resolver.
-  Future<String?> resolveStream(
-    AnimeEpisode episode, {
-    String quality = 'auto',
-  }) async {
-    final stream = await resolveStreamDetailed(episode, quality: quality);
-    return stream?.url;
-  }
-
   /// Resolve an episode to a direct stream including playback headers.
   ///
-  /// The heavy lifting (embed resolvers, provider-specific lazy resolution and
-  /// caching) lives in [AppServices]; this method only handles direct episode
-  /// URLs and forwards everything else to the injected resolver.
+  /// Direct episode URLs work without an injected resolver. Lazy resolution is
+  /// delegated with a bounded timeout, preserving the returned playback headers.
+  /// Invalid, expired, failed, or unresolved streams produce null.
   @override
   Future<ResolvedStream?> resolveStreamDetailed(
     AnimeEpisode episode, {
@@ -744,7 +729,9 @@ class UnifiedRepository implements AnimeRepository {
         headers: episode.streamHeaders,
         kind: StreamKind.fromUrl(direct),
       );
-      return stream.isPlayable && !stream.isExpired ? stream : null;
+      return stream.isPlayable && !stream.isExpired
+          ? stream.immutableSnapshot()
+          : null;
     }
     if (!episode.canResolve) return null;
 
@@ -756,32 +743,13 @@ class UnifiedRepository implements AnimeRepository {
           quality: quality,
         ).timeout(const Duration(seconds: 30));
         return stream != null && stream.isPlayable && !stream.isExpired
-            ? stream
+            ? stream.immutableSnapshot()
             : null;
       } catch (_) {
         return null;
       }
     }
 
-    final resolver = _streamResolver;
-    if (resolver != null) {
-      try {
-        final url = await resolver(
-          episode,
-          quality: quality,
-        ).timeout(const Duration(seconds: 30));
-        if (url != null && url.isNotEmpty) {
-          final stream = ResolvedStream(
-            url: url,
-            headers: episode.streamHeaders,
-            kind: StreamKind.fromUrl(url),
-          );
-          return stream.isPlayable && !stream.isExpired ? stream : null;
-        }
-      } catch (_) {
-        return null;
-      }
-    }
     return null;
   }
 
@@ -803,17 +771,5 @@ class UnifiedRepository implements AnimeRepository {
       throw Exception('Release not found: $id');
     }
     return _mapper.toRelease(id, source);
-  }
-
-  /// Franchise releases for a release id (best-effort; sources do not expose
-  /// a franchise endpoint, so this returns related anime by Shikimori when
-  /// available, otherwise an empty list).
-  Future<List<AnimeFranchise>> franchises(
-    int releaseId, {
-    bool refresh = false,
-  }) async {
-    // Source providers do not expose a franchise endpoint. Return empty so the
-    // legacy flow degrades gracefully instead of failing.
-    return const [];
   }
 }

@@ -32,6 +32,7 @@ class AppStorage {
               try {
                 await themes.restore(
                   appearance.themes.where((theme) => !theme.builtIn).toList(),
+                  replace: false,
                 );
                 knownThemes.addAll(themes.themeIds);
                 return {

@@ -137,7 +137,7 @@ class SourceProviderRegistry {
       }
     }
     return SourceProviderRegistry._(
-      providers,
+      List<SourceProvider>.from(providers),
       Set<String>.from(enabledIds),
       priorityOrder,
     );

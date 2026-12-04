@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anishka/data/api/service_info.dart';
 import 'package:anishka/data/api/sources/source_provider.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:anishka/data/api/yani_models.dart';
@@ -7,7 +8,7 @@ import 'package:anishka/data/models/translation.dart';
 import 'package:dio/dio.dart';
 
 /// Yani source provider (YummyAnime API) — provides studio tracks, episodes, Aksor resolution for video playback.
-class Yani implements MultiTitleSourceProvider {
+class Yani implements MultiTitleSourceProvider, ServiceHealthCheck {
   Yani({Dio? dio})
     : _dio =
           dio ??
@@ -33,6 +34,7 @@ class Yani implements MultiTitleSourceProvider {
   String get id => 'yani';
 
   /// Search is intentionally unused for catalog lookup, so probe the real API.
+  @override
   Future<bool> checkHealth() async {
     final response = await _dio.get<dynamic>(
       '/anime',

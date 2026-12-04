@@ -14,61 +14,66 @@ import 'package:anishka/data/models/voiceover.dart';
 class AnimeModelMapper {
   const AnimeModelMapper();
 
-  ShikimoriAnimeDetails toDetails(
-    UnifiedMetadata metadata,
-  ) => ShikimoriAnimeDetails(
-    id: metadata.shikimoriId > 0 ? metadata.shikimoriId : metadata.id,
-    name: metadata.englishTitle ?? metadata.title,
-    russian: metadata.title,
-    kind: metadata.kind ?? 'tv',
-    score: (metadata.score ?? 0).toString(),
-    status: metadata.status ?? 'released',
-    episodes: metadata.episodes ?? 0,
-    episodesAired: metadata.episodes ?? 0,
-    image: ShikimoriImage(
-      original: metadata.posterUrl,
-      preview: metadata.posterUrl,
-      x96: null,
-      x48: null,
-    ),
-    url: '',
-    airedOn: null,
-    releasedOn: null,
-    duration: metadata.duration,
-    description: metadata.description ?? '',
-    descriptionHtml: metadata.description,
-    rating: metadata.ageRating,
-    english: metadata.englishTitle == null ? null : [metadata.englishTitle!],
-    japanese: metadata.japaneseTitle == null ? null : [metadata.japaneseTitle!],
-    synonyms: null,
-    genres: metadata.genres
-        .map(
-          (genre) =>
-              ShikimoriGenre(id: genre.hashCode, name: genre, russian: genre),
-        )
-        .toList(),
-    studios: metadata.studios
-        .map((studio) => ShikimoriStudio(id: studio.hashCode, name: studio))
-        .toList(),
-    videos: const [],
-    trailerUrl: metadata.trailerUrl,
-    trailerThumbnail: metadata.trailerThumbnail,
-    trailerSite: metadata.trailerSite,
-    screenshots: metadata.screenshots,
-    franchise: metadata.franchise,
-    metadataPoster: metadata.posterUrl,
-    metadataBackground: metadata.backgroundUrl,
-    metadataScore: metadata.score,
-    metadataYear: metadata.year,
-    metadataEpisodes: metadata.episodes,
-    metadataDuration: metadata.duration,
-    metadataDescription: metadata.description,
-    metadataEnglishTitle: metadata.englishTitle,
-    metadataGenres: metadata.genres,
-    metadataStudios: metadata.studios,
-    anilibriaPosterFallback: null,
-    anilibriaBackgroundFallback: null,
-  );
+  ShikimoriAnimeDetails toDetails(UnifiedMetadata metadata) =>
+      ShikimoriAnimeDetails(
+        id: metadata.shikimoriId > 0 ? metadata.shikimoriId : metadata.id,
+        name: metadata.englishTitle ?? metadata.title,
+        russian: metadata.title,
+        kind: metadata.kind ?? 'tv',
+        score: (metadata.score ?? 0).toString(),
+        status: metadata.status ?? 'released',
+        episodes: metadata.episodes ?? 0,
+        episodesAired: metadata.episodes ?? 0,
+        image: ShikimoriImage(
+          original: metadata.posterUrl,
+          preview: metadata.posterUrl,
+          x96: null,
+          x48: null,
+        ),
+        url: '',
+        airedOn: null,
+        releasedOn: null,
+        duration: metadata.duration,
+        description: metadata.description ?? '',
+        descriptionHtml: metadata.description,
+        rating: metadata.ageRating,
+        english: metadata.englishTitle == null
+            ? null
+            : List.unmodifiable([metadata.englishTitle!]),
+        japanese: metadata.japaneseTitle == null
+            ? null
+            : List.unmodifiable([metadata.japaneseTitle!]),
+        synonyms: null,
+        genres: List.unmodifiable(
+          metadata.genres.map(
+            (genre) =>
+                ShikimoriGenre(id: genre.hashCode, name: genre, russian: genre),
+          ),
+        ),
+        studios: List.unmodifiable(
+          metadata.studios.map(
+            (studio) => ShikimoriStudio(id: studio.hashCode, name: studio),
+          ),
+        ),
+        videos: const [],
+        trailerUrl: metadata.trailerUrl,
+        trailerThumbnail: metadata.trailerThumbnail,
+        trailerSite: metadata.trailerSite,
+        screenshots: List.unmodifiable(metadata.screenshots),
+        franchise: metadata.franchise,
+        metadataPoster: metadata.posterUrl,
+        metadataBackground: metadata.backgroundUrl,
+        metadataScore: metadata.score,
+        metadataYear: metadata.year,
+        metadataEpisodes: metadata.episodes,
+        metadataDuration: metadata.duration,
+        metadataDescription: metadata.description,
+        metadataEnglishTitle: metadata.englishTitle,
+        metadataGenres: List.unmodifiable(metadata.genres),
+        metadataStudios: List.unmodifiable(metadata.studios),
+        anilibriaPosterFallback: null,
+        anilibriaBackgroundFallback: null,
+      );
 
   ShikimoriAnime toAnime(UnifiedMetadata metadata) => ShikimoriAnime(
     id: metadata.shikimoriId > 0 ? metadata.shikimoriId : metadata.id,
@@ -108,8 +113,10 @@ class AnimeModelMapper {
     resolverId: episode.resolverId,
     embedUrl: episode.embedUrl,
     embedLabel: episode.embedLabel,
-    streamHeaders: episode.streamHeaders,
-    subtitles: episode.subtitles,
+    streamHeaders: Map.unmodifiable(episode.streamHeaders),
+    subtitles: List.unmodifiable(
+      episode.subtitles.map((subtitle) => subtitle.immutableSnapshot()),
+    ),
   );
 
   List<AnimeSource> toSources(
@@ -175,7 +182,7 @@ class AnimeModelMapper {
       isOngoing: anime.isOngoing,
       isInProduction: anime.status == 'anons',
       episodesTotal: episodes.length,
-      genres: anime.allGenres,
+      genres: List.unmodifiable(anime.allGenres),
       members: const [],
       episodes: episodes,
       publishDay: null,
@@ -212,9 +219,11 @@ class AnimeModelMapper {
     );
   }
 
-  List<AnimeEpisode> _sortedEpisodes(UnifiedSource source) =>
-      source.episodes.map(toEpisode).toList()
-        ..sort((left, right) => left.ordinal.compareTo(right.ordinal));
+  List<AnimeEpisode> _sortedEpisodes(UnifiedSource source) {
+    final episodes = source.episodes.map(toEpisode).toList()
+      ..sort((left, right) => left.ordinal.compareTo(right.ordinal));
+    return List.unmodifiable(episodes);
+  }
 
   String _stableId(String value) {
     var hash = 0x811c9dc5;

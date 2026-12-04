@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anishka/data/models/theme_palette.dart';
@@ -64,6 +65,22 @@ void main() {
       reason: 'text-soft must keep enough contrast with the background',
     );
   });
+
+  for (final entry in {'ASCII': 'x', 'Cyrillic': 'я', 'emoji': '🎨'}.entries) {
+    test('CSS size limit counts UTF-8 bytes in ${entry.key} comments', () {
+      const maxBytes = 64 * 1024;
+      final css = ThemePalette.forest.toCss();
+      final available = maxBytes - utf8.encode('/**/\n$css').length;
+      final symbolBytes = utf8.encode(entry.value).length;
+      final padding = List.filled(available ~/ symbolBytes, entry.value).join();
+      final remainder = List.filled(available % symbolBytes, ' ').join();
+      final source = '/*$padding$remainder*/\n$css';
+
+      expect(utf8.encode(source), hasLength(maxBytes));
+      expect(ThemePalette.parseCss(source).colors, ThemePalette.forest.colors);
+      expect(() => ThemePalette.parseCss('$source '), throwsFormatException);
+    });
+  }
 
   test('imports, persists and resets a custom CSS theme', () async {
     final prefs = await SharedPreferences.getInstance();
@@ -133,4 +150,66 @@ void main() {
     expect(restored.viewMode, AnimeViewMode.list);
     expect(restored.selectedTheme.name, 'океан из файла');
   });
+
+  test('appearance restore keeps the validated theme while saving', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = AppSettingsStore(prefs);
+    addTearDown(settings.dispose);
+    final backup = settings.toAppearanceJson()..['themeId'] = 'forest';
+
+    final restoring = settings.restoreAppearance(backup);
+    backup['themeId'] = 'ocean';
+    await restoring;
+
+    expect(settings.themeId, 'forest');
+    final restored = AppSettingsStore(prefs);
+    addTearDown(restored.dispose);
+    expect(restored.themeId, 'forest');
+  });
+
+  test(
+    'appearance restore snapshots fields before notifying listeners',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final settings = AppSettingsStore(prefs);
+      addTearDown(settings.dispose);
+      final customTheme = <String, dynamic>{
+        'id': 'custom-backup',
+        'name': 'Backup theme',
+        'css': ThemePalette.forest.toCss(),
+      };
+      final backup = settings.toAppearanceJson()
+        ..['view'] = 'list'
+        ..['textSize'] = 'large'
+        ..['iconSize'] = 'large'
+        ..['cardSize'] = 'compact'
+        ..['density'] = 'comfortable'
+        ..['themeId'] = 'custom-backup'
+        ..['customThemes'] = [customTheme];
+      final expected = jsonDecode(jsonEncode(backup));
+      var changed = false;
+      settings.addListener(() {
+        if (changed) return;
+        changed = true;
+        backup
+          ..['textSize'] = 'small'
+          ..['iconSize'] = 'small'
+          ..['cardSize'] = 'large'
+          ..['density'] = 'compact'
+          ..['themeId'] = 'ocean';
+        customTheme
+          ..['id'] = 'custom-replacement'
+          ..['name'] = 'Replacement theme'
+          ..['css'] = ThemePalette.ocean.toCss();
+      });
+
+      await settings.restoreAppearance(backup);
+
+      expect(changed, isTrue);
+      expect(settings.toAppearanceJson(), expected);
+      final restored = AppSettingsStore(prefs);
+      addTearDown(restored.dispose);
+      expect(restored.toAppearanceJson(), expected);
+    },
+  );
 }

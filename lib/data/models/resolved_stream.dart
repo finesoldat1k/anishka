@@ -119,6 +119,22 @@ class ResolvedStream {
     );
   }
 
+  /// Copies this stream and all variant/subtitle collections immutably.
+  ResolvedStream immutableSnapshot() => ResolvedStream(
+    url: url,
+    headers: Map.unmodifiable(headers),
+    kind: kind,
+    quality: quality,
+    variants: Map.unmodifiable(
+      variants.map(
+        (quality, stream) => MapEntry(quality, stream.immutableSnapshot()),
+      ),
+    ),
+    subtitles: List.unmodifiable(
+      subtitles.map((subtitle) => subtitle.immutableSnapshot()),
+    ),
+  );
+
   Map<String, dynamic> toJson() => {
     'url': url,
     if (headers.isNotEmpty) 'headers': headers,

@@ -57,6 +57,24 @@ void main() {
         isNot(CacheKeys.shikimoriPopular('popularity', 'ongoing', null, 30, 2)),
       );
     });
+
+    test('cache keys distinguish filters containing delimiters', () {
+      expect(
+        CacheKeys.shikimoriPopular('popular|ongoing', null, null, 30),
+        isNot(CacheKeys.shikimoriPopular('popular', 'ongoing', null, 30)),
+      );
+    });
+
+    test('cache keys distinguish omitted filters from empty filters', () {
+      expect(
+        CacheKeys.shikimoriPopular('popularity', null, null, 30),
+        isNot(CacheKeys.shikimoriPopular('popularity', '', null, 30)),
+      );
+      expect(
+        CacheKeys.shikimoriPopular('popularity', null, null, 30),
+        isNot(CacheKeys.shikimoriPopular('popularity', null, '', 30)),
+      );
+    });
   });
 }
 

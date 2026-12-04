@@ -64,6 +64,34 @@ void main() {
   });
 
   group('anilibria sources', () {
+    test('blank title hints and searches do not send requests', () async {
+      final adapter = _AnilibriaAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://anilibria.top/api/v1'))
+        ..httpClientAdapter = adapter;
+      final provider = AniLibria(dio: dio);
+
+      for (final hint in [null, '', ' \n\t ']) {
+        expect(
+          await provider.findByShikimoriId(40748, nameHint: hint),
+          isEmpty,
+        );
+      }
+      expect(await provider.search(' \t '), isEmpty);
+      expect(adapter.requests, isEmpty);
+    });
+
+    test('trims title hints and excludes other catalog IDs', () async {
+      final adapter = _AnilibriaAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://anilibria.top/api/v1'))
+        ..httpClientAdapter = adapter;
+
+      final found = await AniLibria(dio: dio)
+          .findByShikimoriId(40748, nameHint: '  Тест  ');
+
+      expect(found.single.id, 'anilibria:8789');
+      expect(adapter.requests.single.queryParameters['f[search]'], 'Тест');
+    });
+
     test('accepts a namespaced source id', () async {
       final adapter = _AnilibriaAdapter();
       final dio = Dio(BaseOptions(baseUrl: 'https://anilibria.top/api/v1'))
@@ -178,12 +206,31 @@ class _KodikAdapter implements HttpClientAdapter {
 }
 
 class _AnilibriaAdapter implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    requests.add(options);
+    if (options.uri.path.endsWith('/anime/catalog/releases')) {
+      return _json({
+        'data': [
+          {
+            'id': 8789,
+            'name': {'main': 'Тест'},
+            'shikimori': {'id': 40748},
+          },
+          {
+            'id': 9999,
+            'name': {'main': 'Другое аниме'},
+            'shikimori': {'id': 99999},
+          },
+        ],
+      });
+    }
     if (options.uri.path.endsWith('/anime/releases/8789')) {
       return _json({
         'id': 8789,
