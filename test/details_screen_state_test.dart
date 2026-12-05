@@ -15,6 +15,8 @@ import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/details/details_screen.dart';
+import 'package:anishka/ui/details/widgets/details_body.dart';
+import 'package:anishka/ui/details/widgets/related_releases.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -147,22 +149,67 @@ void main() {
     expect(library.statusOf(42), CollectionStatus.watching);
     expect(find.text('смотрю'), findsWidgets);
   });
+
+  testWidgets(
+    'a source failure retains the preview and stops section loading',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final library = LibraryStore(prefs);
+      final search = SearchStore(prefs);
+      final services = _FakeServices(
+        prefs: prefs,
+        result: _result(),
+        failAfterPartial: true,
+      );
+      addTearDown(library.dispose);
+      addTearDown(search.dispose);
+      addTearDown(services.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppServices>.value(value: services),
+            ChangeNotifierProvider<LibraryStore>.value(value: library),
+            ChangeNotifierProvider<SearchStore>.value(value: search),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const DetailsScreen(shikimoriId: 42),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('тестовое аниме'), findsWidgets);
+      expect(
+        tester.widget<DetailsBody>(find.byType(DetailsBody)).loadingStills,
+        isFalse,
+      );
+      expect(find.byType(RelatedReleases), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _FakeServices extends AppServices {
-  _FakeServices({required super.prefs, required this.result});
+  _FakeServices({
+    required super.prefs,
+    required this.result,
+    this.failAfterPartial = false,
+  });
 
   final AnimeWithSources result;
+  final bool failAfterPartial;
 
   @override
-  UnifiedRepository get repository => _repository(result);
+  UnifiedRepository get repository =>
+      _FakeRepository(result, failAfterPartial: failAfterPartial);
 }
 
-UnifiedRepository _repository(AnimeWithSources result) =>
-    _FakeRepository(result);
-
 class _FakeRepository extends UnifiedRepository {
-  _FakeRepository(this.result)
+  _FakeRepository(this.result, {this.failAfterPartial = false})
     : super(
         registry: ApiServiceRegistry(
           metadata: MetadataProviderRegistry.create(
@@ -178,9 +225,11 @@ class _FakeRepository extends UnifiedRepository {
       );
 
   final AnimeWithSources result;
+  final bool failAfterPartial;
 
   @override
-  AnimeWithSources? cachedAnimeWithSources(int shikimoriId) => result;
+  AnimeWithSources? cachedAnimeWithSources(int shikimoriId) =>
+      failAfterPartial ? null : result;
 
   @override
   Future<List<ShikimoriAnime>> getPopular({
@@ -214,6 +263,16 @@ class _FakeRepository extends UnifiedRepository {
     String? titleHint,
     void Function(AnimeWithSources partial)? onPartial,
   }) async {
+    if (failAfterPartial) {
+      await Future<void>.value();
+      onPartial?.call(
+        AnimeWithSources(
+          shikimoriAnime: result.shikimoriAnime,
+          sources: const [],
+        ),
+      );
+      throw StateError('source offline');
+    }
     return result;
   }
 }

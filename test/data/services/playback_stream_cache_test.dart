@@ -37,6 +37,87 @@ void main() {
     expect(cache.menuOptions(episode), ['auto', '720']);
   });
 
+  for (final unusable in [
+    '<html>unavailable</html>',
+    'https://cdn.example/expired.m3u8?expires=1000000000',
+  ]) {
+    test('an unusable variant cannot replace the active stream: $unusable', () {
+      final cache = PlaybackStreamCache();
+      const selected = ResolvedStream(
+        url: 'https://cdn.example/fresh-1080.m3u8',
+        quality: '1080',
+        headers: {'Referer': 'https://player.example/'},
+      );
+      cache.remember(
+        episode,
+        selected.copyWith(
+          variants: {
+            '1080': ResolvedStream(url: unusable, quality: '1080'),
+            '720': const ResolvedStream(
+              url: 'https://cdn.example/720.m3u8',
+              quality: '720',
+            ),
+          },
+        ),
+      );
+
+      expect(cache.find(episode, '1080')?.url, selected.url);
+      expect(cache.find(episode, '1080')?.headers, selected.headers);
+      expect(cache.menuOptions(episode), ['auto', '1080', '720']);
+    });
+
+    test(
+      'a later unusable variant preserves a cached working stream: $unusable',
+      () {
+        var now = DateTime(2026, 1, 1);
+        final cache = PlaybackStreamCache(now: () => now);
+        const previous = ResolvedStream(
+          url: 'https://cdn.example/1080.m3u8',
+          quality: '1080',
+        );
+        cache.remember(episode, previous);
+        now = now.add(const Duration(minutes: 9));
+        cache.remember(
+          episode,
+          ResolvedStream(
+            url: 'https://cdn.example/720.m3u8',
+            quality: '720',
+            variants: {'1080': ResolvedStream(url: unusable, quality: '1080')},
+          ),
+        );
+
+        expect(cache.find(episode, '1080')?.url, previous.url);
+        expect(cache.find(episode, '720')?.url, 'https://cdn.example/720.m3u8');
+        expect(cache.menuOptions(episode), ['auto', '1080', '720']);
+
+        now = now.add(const Duration(minutes: 2));
+        expect(cache.find(episode, '1080'), isNull);
+        expect(cache.find(episode, '720')?.url, 'https://cdn.example/720.m3u8');
+      },
+    );
+  }
+
+  test('unusable streams do not advertise newly discovered qualities', () {
+    final cache = PlaybackStreamCache();
+    cache.remember(
+      episode,
+      const ResolvedStream(
+        url: '<html>unavailable</html>',
+        quality: '1080',
+        variants: {
+          '720': ResolvedStream(
+            url: 'https://cdn.example/720.m3u8?expires=1000000000',
+            quality: '720',
+          ),
+        },
+      ),
+    );
+
+    expect(cache.menuOptions(episode), ['auto']);
+    expect(cache.find(episode, '1080'), isNull);
+    expect(cache.find(episode, '720'), isNull);
+  });
+
   test('empty direct URLs are unavailable and do not hide lower qualities', () {
     final directEpisode =
         AnimeEpisode.fromJson({'id': 'empty-url', 'ordinal': 1}).copyWith(
@@ -77,6 +158,57 @@ void main() {
     now = now.add(const Duration(minutes: 11));
     expect(cache.find(episode, '720'), isNull);
   });
+
+  for (final (difference, first, other) in [
+    (
+      'episode ordinal',
+      episode,
+      AnimeEpisode.fromJson({...episode.toJson(), 'ordinal': 2}),
+    ),
+    (
+      'resolver ID',
+      episode,
+      AnimeEpisode.fromJson({...episode.toJson(), 'resolver_id': '2'}),
+    ),
+    (
+      'resolver source',
+      episode,
+      AnimeEpisode.fromJson({...episode.toJson(), 'resolver_source': 'other'}),
+    ),
+    (
+      'empty episode IDs',
+      AnimeEpisode.fromJson({...episode.toJson(), 'id': ''}),
+      AnimeEpisode.fromJson({...episode.toJson(), 'id': '', 'ordinal': 2}),
+    ),
+  ]) {
+    test('streams and quality menus stay separate by $difference', () {
+      final cache = PlaybackStreamCache();
+      const firstStream = ResolvedStream(
+        url: 'https://cdn.example/first-720.m3u8',
+        quality: '720',
+      );
+      const otherStream = ResolvedStream(
+        url: 'https://cdn.example/other-480.m3u8',
+        quality: '480',
+      );
+
+      cache.remember(first, firstStream);
+      expect(cache.find(other, '720'), isNull);
+      expect(cache.menuOptions(other), ['auto']);
+
+      cache.remember(other, otherStream);
+      expect(cache.find(first, '720')?.url, firstStream.url);
+      expect(cache.find(first, '480'), isNull);
+      expect(cache.menuOptions(first), ['auto', '720']);
+      expect(cache.menuOptions(other), ['auto', '480']);
+
+      cache.invalidate(first);
+      expect(cache.find(first, '720'), isNull);
+      expect(cache.menuOptions(first), ['auto']);
+      expect(cache.find(other, '480')?.url, otherStream.url);
+      expect(cache.menuOptions(other), ['auto', '480']);
+    });
+  }
 
   test('retry invalidates only the failing episode and its quality list', () {
     final other = AnimeEpisode.fromJson({'id': '2', 'ordinal': 2});

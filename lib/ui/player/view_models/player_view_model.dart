@@ -7,6 +7,7 @@ import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/voiceover.dart';
 import 'package:anishka/data/repositories/anime_playback_repository.dart';
 import 'package:anishka/data/services/playback/frame_extractor.dart';
+import 'package:anishka/data/services/playback/frame_preview_stream.dart';
 import 'package:anishka/data/services/playback/playback_stream_cache.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
@@ -105,6 +106,8 @@ class PlayerViewModel extends ViewModel {
   /// qualities can never overwrite the newest selection.
   int _playbackToken = 0;
 
+  // A new drag can start while a previous timeline seek is still pending.
+  int _seekInteractionToken = 0;
   late final PlayerSeekController _seek;
   late final PlayerControlsController _controls;
   ValueNotifier<Duration> get _position => _seek.position;
@@ -162,16 +165,19 @@ class PlayerViewModel extends ViewModel {
       _embedSupported &&
       _episode?.embedUrl?.trim().isNotEmpty == true;
 
+  bool _isCurrentEpisode(AnimeEpisode episode) =>
+      episode.id == _episode?.id && episode.ordinal == _episode?.ordinal;
+
   AnimeEpisode? get _previousEpisode {
     final items = _playableEpisodes;
-    final index = items.indexWhere((episode) => episode.id == _episode?.id);
+    final index = items.indexWhere(_isCurrentEpisode);
     if (index <= 0) return null;
     return items[index - 1];
   }
 
   AnimeEpisode? get _nextEpisode {
     final items = _playableEpisodes;
-    final index = items.indexWhere((episode) => episode.id == _episode?.id);
+    final index = items.indexWhere(_isCurrentEpisode);
     if (index < 0 || index >= items.length - 1) return null;
     return items[index + 1];
   }
@@ -226,11 +232,20 @@ class PlayerViewModel extends ViewModel {
     _controls.setSeekBarHovered(hovered);
   }
 
-  void startTimelineSeek() => _controls.cancelHide();
+  void startTimelineSeek() {
+    _seekInteractionToken++;
+    _controls.cancelHide();
+  }
+
   void updateTimelineSeek(Duration position) => _dragPosition.value = position;
   Future<void> endTimelineSeek(Duration position) async {
+    final token = _playbackToken;
+    final interactionToken = ++_seekInteractionToken;
     await seekTo(position);
-    if (isDisposed) return;
+    if (!_isCurrentPlayback(token) ||
+        interactionToken != _seekInteractionToken) {
+      return;
+    }
     _dragPosition.value = null;
     revealControls();
   }
@@ -307,7 +322,6 @@ class PlayerViewModel extends ViewModel {
         await _startPlayback(
           episode,
           voice,
-          quality: quality,
           position: resumePosition,
           retry: refresh,
         );
@@ -368,7 +382,6 @@ class PlayerViewModel extends ViewModel {
       await _startPlayback(
         episode,
         voice,
-        quality: quality,
         position: resumePosition,
         retry: refresh,
       );
@@ -563,7 +576,8 @@ class PlayerViewModel extends ViewModel {
     bool retry = false,
   }) async {
     final previousEpisode = _episode;
-    if (previousEpisode != null && previousEpisode.id != episode.id) {
+    final sameEpisode = _isCurrentEpisode(episode);
+    if (previousEpisode != null && !sameEpisode) {
       _saveCurrentProgress(position: _checkpoint.position);
     }
     final token = ++_playbackToken;
@@ -576,9 +590,7 @@ class PlayerViewModel extends ViewModel {
     _recovery.watchForProgress(expected: false);
     _acceptPlayerEvents = false;
     _shouldPlay = autoplay;
-    final knownDuration = _episode?.id == episode.id
-        ? _totalDuration
-        : Duration.zero;
+    final knownDuration = sameEpisode ? _totalDuration : Duration.zero;
     _checkpoint.restore(position);
     _lastSavedPositionSecond = position.inSeconds;
     _position.value = _checkpoint.position;
@@ -626,18 +638,10 @@ class PlayerViewModel extends ViewModel {
       // Stop the previous episode while a new URL is being resolved.
       await _player?.pause();
       if (!_isCurrentPlayback(token)) return;
-      ResolvedStream? stream;
       String actualQuality = resolved;
-      final direct = episode.hlsForQuality(resolved);
-      if (direct != null && direct.isNotEmpty) {
-        stream = ResolvedStream(
-          url: direct,
-          headers: episode.streamHeaders,
-          kind: StreamKind.fromUrl(direct),
-        );
-      } else {
-        stream = _streams.find(episode, resolved);
-      }
+      ResolvedStream? stream =
+          episode.directStreamForQuality(resolved) ??
+          _streams.find(episode, resolved);
 
       if (stream == null) {
         if (!episode.canResolve) {
@@ -676,17 +680,8 @@ class PlayerViewModel extends ViewModel {
       }
       _updateState(() {
         _quality = actualQuality;
-        // Prefer a small direct rendition for extraction, carrying the exact
-        // headers and signed URL obtained from the selected source.
-        final previewStream =
-            stream!.variants['480'] ?? stream.variants['720'] ?? stream;
-        final previewUrl = episode.hls480 ?? episode.hls720;
         _preview = FramePreviewController(
-          createFrameExtractor(
-            previewUrl == null
-                ? previewStream
-                : previewStream.copyWith(url: previewUrl),
-          ),
+          createFrameExtractor(selectFramePreviewStream(episode, stream!)),
         );
       });
 
@@ -879,6 +874,7 @@ class PlayerViewModel extends ViewModel {
 
   Future<void> togglePlay() async {
     if (_isEmbedPlayback) return;
+    final token = _playbackToken;
     try {
       if (_recovery.recovering || _openingStream) {
         _shouldPlay = !_shouldPlay;
@@ -890,6 +886,7 @@ class PlayerViewModel extends ViewModel {
             await _player?.pause();
           }
         }
+        if (!_isCurrentPlayback(token)) return;
         if (_active) _updateState(() {});
         revealControls();
         return;
@@ -912,8 +909,10 @@ class PlayerViewModel extends ViewModel {
         _recovery.watchForProgress(expected: true);
         await player.play();
       }
+      if (!_isCurrentPlayback(token)) return;
       revealControls();
     } catch (error) {
+      if (!_isCurrentPlayback(token)) return;
       _recoverPlayback(error);
     }
   }
@@ -921,39 +920,49 @@ class PlayerViewModel extends ViewModel {
   Future<void> _replay() async {
     final player = _player;
     if (player == null) return;
+    final token = _playbackToken;
     _shouldPlay = true;
     _recovery.reset();
     _updateState(() => _completed = false);
     try {
       await seekTo(Duration.zero);
+      if (!_isCurrentPlayback(token)) return;
       await player.play();
+      if (!_isCurrentPlayback(token)) return;
       revealControls();
     } catch (error) {
+      if (!_isCurrentPlayback(token)) return;
       _recoverPlayback(error);
     }
   }
 
   Future<void> _performSeek(Duration resolved) async {
     if (!_active || _leaving) return;
+    final token = _playbackToken;
     _checkpoint.restore(resolved);
     final player = _player;
     if (player == null || !_acceptPlayerEvents) return;
     try {
       await player.seek(resolved);
-      if (!_active || _leaving) return;
+      if (!_isCurrentPlayback(token)) return;
       if (!_isEmbedPlayback) {
         _lastSavedPositionSecond = resolved.inSeconds;
         _saveCurrentProgress(position: resolved);
       }
       _recovery.watchForProgress(expected: _shouldPlay);
     } catch (error) {
+      if (!_isCurrentPlayback(token)) return;
       _recoverPlayback(error);
     }
   }
 
   Future<void> seekTo(Duration target) => _seek.seekTo(target);
   Future<void> seekRelative(Duration delta) => _seek.seekRelative(delta);
-  void startSeekGesture() => _seek.startGesture();
+  void startSeekGesture() {
+    _seekInteractionToken++;
+    _seek.startGesture();
+  }
+
   void updateSeekGesture(double delta, double width) =>
       _seek.updateGesture(delta, width);
   void endSeekGesture() => _seek.endGesture();

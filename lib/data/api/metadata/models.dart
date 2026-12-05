@@ -1,4 +1,5 @@
 // Shared models for metadata providers.
+import 'package:anishka/utils/json_utils.dart';
 
 /// Compact representation of an AniList media entry.
 class AniListMedia {
@@ -55,7 +56,7 @@ class AniListMedia {
     final trailer = (json['trailer'] as Map<String, dynamic>?) ?? const {};
     final studioNodes =
         ((json['studios'] as Map<String, dynamic>?) ?? const {})['nodes'];
-    final scoreValue = json['averageScore'];
+    final scoreValue = asDouble(json['averageScore']);
     final trailerSite = (trailer['site'] as String?)?.toLowerCase();
     final trailerId = trailer['id'] as String?;
     String? trailerUrl;
@@ -76,7 +77,7 @@ class AniListMedia {
       english: title['english'] as String?,
       native: title['native'] as String?,
       description: _cleanDescription(json['description'] as String?),
-      score: scoreValue is num ? scoreValue / 10 : null,
+      score: scoreValue == null ? null : scoreValue / 10,
       year: json['seasonYear'] as int?,
       episodes: json['episodes'] as int?,
       duration: json['duration'] as int?,
@@ -177,9 +178,7 @@ class KitsuMedia {
         (attributes['posterImage'] as Map<String, dynamic>?) ?? const {};
     final cover =
         (attributes['coverImage'] as Map<String, dynamic>?) ?? const {};
-    final rating = double.tryParse(
-      attributes['averageRating']?.toString() ?? '',
-    );
+    final rating = asDouble(attributes['averageRating']);
     final startDate = attributes['startDate']?.toString();
 
     return KitsuMedia(

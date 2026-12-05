@@ -99,6 +99,10 @@ void main() {
             const ValueKey('auto-next-episode-switch'),
           );
           expect(tester.widget<Switch>(autoNext).value, isFalse);
+          expect(
+            tester.getSemantics(autoNext).label,
+            contains('переключать автоматически'),
+          );
           await tester.ensureVisible(autoNext);
           await tester.tap(autoNext);
           await tester.pumpAndSettle();
@@ -107,6 +111,8 @@ void main() {
         }
         if (section == 'данные') {
           expect(find.text('прокси изображений'), findsOneWidget);
+          final proxySwitch = find.byType(Switch);
+          expect(tester.getSemantics(proxySwitch).label, 'прокси изображений');
           final clear = find.text('очистить');
           await tester.ensureVisible(clear);
           await tester.tap(clear);
@@ -153,6 +159,33 @@ void main() {
     expect(settings.themeId, AppThemeDefinition.graphite.id);
     expect(AppColors.planned, Color(ThemePalette.defaultPalette['planned']));
   });
+
+  testWidgets(
+    'section reset is enabled only when settings differ from defaults',
+    (tester) async {
+      await _pumpSettings(tester, const Size(1280, 900));
+      await _selectSettingsSection(tester, 'видео');
+      await tester.pumpAndSettle();
+
+      final reset = find.byKey(const ValueKey('settings-reset'));
+      var button = tester.widget<TextButton>(reset);
+      expect(button.onPressed, isNull);
+
+      final playback = Provider.of<PlaybackSettingsStore>(
+        tester.element(find.byType(SettingsScreen)),
+        listen: false,
+      );
+      playback.setBuffer(VideoBufferPreset.increased);
+      await tester.pumpAndSettle();
+      button = tester.widget<TextButton>(reset);
+      expect(button.onPressed, isNotNull);
+
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(playback.buffer, VideoBufferPreset.standard);
+      expect(tester.widget<TextButton>(reset).onPressed, isNull);
+    },
+  );
 
   testWidgets('data tab exposes JSON export and import actions', (
     tester,

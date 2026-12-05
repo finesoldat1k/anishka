@@ -25,7 +25,7 @@ class StreamResolver {
   /// Resolves an episode to a direct stream with playback headers.
   ///
   /// Resolution order:
-  /// 1. A direct HLS/MP4 URL attached to the episode.
+  /// 1. A usable direct HLS/MP4 URL attached to the episode, preferring quality.
   /// 2. A resolver registered for the episode's resolver source.
   /// 3. A source provider implementing [StreamResolvableSourceProvider].
   /// 4. An embed resolver matched by the resolver or embed URL.
@@ -33,17 +33,8 @@ class StreamResolver {
     AnimeEpisode episode, {
     String quality = 'auto',
   }) async {
-    final direct = episode.hlsForQuality(quality) ?? episode.streamUrl;
-    if (direct != null && direct.isNotEmpty) {
-      final stream = ResolvedStream(
-        url: direct,
-        headers: episode.streamHeaders,
-        kind: StreamKind.fromUrl(direct),
-      );
-      return stream.isPlayable && !stream.isExpired
-          ? stream.immutableSnapshot()
-          : null;
-    }
+    final direct = episode.directStreamForQuality(quality);
+    if (direct != null) return direct;
     if (!episode.canResolve) return null;
 
     final resolverSource = episode.resolverSource!;

@@ -88,7 +88,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               : DetailsSections(
                   anime: anime,
                   librarySnapshot: _model.librarySnapshot,
-                  fullDataLoaded: _model.fullDataLoaded,
+                  loadingDetails: _model.loadingDetails,
                   shikimoriId: widget.shikimoriId,
                   onPlay: () => context.push(
                     '/anime/shikimori/${widget.shikimoriId}/voices',

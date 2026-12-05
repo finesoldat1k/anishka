@@ -34,6 +34,7 @@ class DetailsViewModel extends ViewModel {
   AnimeWithSources? _anime;
   bool _loading = true;
   bool _fullDataLoaded = false;
+  bool _requestPending = false;
   bool _refreshing = false;
   bool _visitedSaved = false;
   String? _error;
@@ -41,6 +42,7 @@ class DetailsViewModel extends ViewModel {
   AnimeWithSources? get anime => _anime;
   bool get loading => _loading;
   bool get fullDataLoaded => _fullDataLoaded;
+  bool get loadingDetails => _requestPending && !_fullDataLoaded;
   bool get refreshing => _refreshing;
   String? get error => _error;
 
@@ -54,6 +56,7 @@ class DetailsViewModel extends ViewModel {
   Future<void> load({bool refresh = false}) async {
     if (isDisposed) return;
     final generation = beginRequest();
+    _requestPending = true;
     _refreshing = refresh;
     _loading = _anime == null;
     _error = null;
@@ -92,6 +95,7 @@ class DetailsViewModel extends ViewModel {
       }
     } finally {
       if (isCurrentRequest(generation)) {
+        _requestPending = false;
         _loading = false;
         _refreshing = false;
         notifyChanges();

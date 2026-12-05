@@ -27,7 +27,8 @@ class SettingsNavigation extends StatelessWidget {
       builder: (context) =>
           SettingsSectionMenu(sections: sections, index: index),
     );
-    if (selected != null) tabs.animateTo(selected);
+    if (!context.mounted || selected == null) return;
+    tabs.animateTo(selected);
   }
 
   @override

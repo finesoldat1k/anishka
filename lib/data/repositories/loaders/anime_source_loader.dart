@@ -12,6 +12,8 @@ class AnimeSourceLoader {
   static const _providerTimeout = Duration(seconds: 20);
 
   /// Loads providers in parallel while retaining their priority and track order.
+  /// If none yields usable sources, an unrecovered failure is rethrown so an
+  /// outage cannot be cached as a successful empty lookup.
   Future<List<UnifiedSource>> load({
     required int shikimoriId,
     required List<SourceProvider> providers,
@@ -19,6 +21,7 @@ class AnimeSourceLoader {
     String? nameHint,
   }) async {
     final queries = _searchQueries(metadata, nameHint);
+    (Object, StackTrace)? failure;
     final results = await Future.wait(
       providers.map((provider) async {
         try {
@@ -28,19 +31,27 @@ class AnimeSourceLoader {
             metadata,
             queries,
           );
-        } catch (_) {
-          // One unavailable provider must not discard the others' sources.
+        } catch (error, stackTrace) {
+          // Keep successful sources from other providers, while retaining the
+          // error in case no provider can supply any episodes.
+          failure = (error, stackTrace);
           return const <UnifiedSource>[];
         }
       }),
     );
 
     // Future.wait preserves input order, regardless of completion order.
-    return List.unmodifiable(
+    final sources = List<UnifiedSource>.unmodifiable(
       results
           .expand((sources) => sources)
           .map((source) => source.immutableSnapshot()),
     );
+    if (sources.isEmpty) {
+      if (failure case (final error, final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
+    return sources;
   }
 
   List<String> _searchQueries(UnifiedMetadata? metadata, String? nameHint) {
@@ -73,6 +84,7 @@ class AnimeSourceLoader {
     }
 
     final hint = metadata?.title ?? (queries.isEmpty ? null : queries.first);
+    (Object, StackTrace)? failure;
 
     // Prefer canonical IDs over a title search that might match another season.
     try {
@@ -82,8 +94,9 @@ class AnimeSourceLoader {
       );
       final usable = await _expandSources(provider, found, deadline);
       if (usable.isNotEmpty) return usable;
-    } catch (_) {
+    } catch (error, stackTrace) {
       // Fall back to title search.
+      failure = (error, stackTrace);
     }
 
     for (final query in queries.take(3)) {
@@ -99,9 +112,13 @@ class AnimeSourceLoader {
         if (expanded != null && expanded.episodes.isNotEmpty) {
           return [expanded];
         }
-      } catch (_) {
+      } catch (error, stackTrace) {
         // Try the next title variant within the same provider deadline.
+        failure = (error, stackTrace);
       }
+    }
+    if (failure case (final error, final stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
     }
     return const [];
   }
@@ -112,10 +129,21 @@ class AnimeSourceLoader {
     DateTime deadline,
   ) async {
     final result = <UnifiedSource>[];
+    (Object, StackTrace)? failure;
     for (final source in sources) {
-      final expanded = await _expandSource(provider, source, deadline);
-      if (expanded != null && expanded.episodes.isNotEmpty) {
-        result.add(expanded);
+      try {
+        final expanded = await _expandSource(provider, source, deadline);
+        if (expanded != null && expanded.episodes.isNotEmpty) {
+          result.add(expanded);
+        }
+      } catch (error, stackTrace) {
+        // A broken track must not discard another usable track.
+        failure = (error, stackTrace);
+      }
+    }
+    if (result.isEmpty) {
+      if (failure case (final error, final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
       }
     }
     return result;
@@ -127,16 +155,11 @@ class AnimeSourceLoader {
     DateTime deadline,
   ) async {
     if (source.episodes.isNotEmpty) return source;
-    try {
-      final full = await _withinDeadline(
-        () => provider.getSource(source.id),
-        deadline,
-      );
-      if (full != null) return full;
-    } catch (_) {
-      // Other sources or title variants may still be usable.
-    }
-    return source;
+    return await _withinDeadline(
+          () => provider.getSource(source.id),
+          deadline,
+        ) ??
+        source;
   }
 
   Future<T> _withinDeadline<T>(Future<T> Function() action, DateTime deadline) {

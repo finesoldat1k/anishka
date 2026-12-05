@@ -19,8 +19,8 @@ enum AudioLanguagePreference {
   static AudioLanguagePreference fromStorage(Object? value) =>
       values.firstWhere((item) => item.name == value, orElse: () => auto);
 
-  static AudioLanguagePreference forLanguage(MediaLanguage language) =>
-      values.firstWhere((item) => item.language == language);
+  static AudioLanguagePreference forLanguage(MediaLanguage language) => values
+      .firstWhere((item) => item.language == language, orElse: () => auto);
 }
 
 enum SubtitlePreference {
@@ -37,8 +37,8 @@ enum SubtitlePreference {
   static SubtitlePreference fromStorage(Object? value) =>
       values.firstWhere((item) => item.name == value, orElse: () => auto);
 
-  static SubtitlePreference forLanguage(MediaLanguage language) =>
-      values.firstWhere((item) => item.language == language);
+  static SubtitlePreference forLanguage(MediaLanguage language) => values
+      .firstWhere((item) => item.language == language, orElse: () => auto);
 }
 
 /// How libmpv should decode video.
@@ -205,6 +205,17 @@ class PlaybackSettingsStore extends ChangeNotifier {
       Duration(seconds: _episodeActionLeadSeconds);
   AudioLanguagePreference get audioLanguage => _audioLanguage;
   SubtitlePreference get subtitles => _subtitles;
+  bool get isVideoDefault =>
+      _decoder == VideoDecoderPreset.auto &&
+      _buffer == VideoBufferPreset.standard &&
+      _quality == VideoQualityPreference.auto;
+  bool get isAudioDefault =>
+      _volume == 100 && _audioLanguage == AudioLanguagePreference.auto;
+  bool get isSubtitlesDefault => _subtitles == SubtitlePreference.auto;
+  bool get isPlaybackDefault =>
+      _skipSeconds == 90 &&
+      !_autoNextEpisode &&
+      _episodeActionLeadSeconds == 120;
 
   Map<String, Object?> toBackupJson() => {
     'decoder': _decoder.name,

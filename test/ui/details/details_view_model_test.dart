@@ -83,6 +83,39 @@ void main() {
     expect(model.takeNotice(), isNotNull);
   });
 
+  test(
+    'preview sections load only while the full request is pending',
+    () async {
+      final gate = Completer<AnimeWithSources>();
+      final preview = animeDetails(1);
+      final repository = FakeAnimeRepository()
+        ..details = (_, _, onPartial) {
+          onPartial?.call(preview);
+          return gate.future;
+        };
+      final model = DetailsViewModel(
+        repository: repository,
+        library: library,
+        history: history,
+        animeId: 1,
+      );
+      addTearDown(model.dispose);
+
+      final loading = model.load();
+      expect(model.anime, same(preview));
+      expect(model.loading, isFalse);
+      expect(model.loadingDetails, isTrue);
+      expect(model.fullDataLoaded, isFalse);
+
+      gate.completeError(StateError('sources offline'));
+      await loading;
+      expect(model.anime, same(preview));
+      expect(model.loadingDetails, isFalse);
+      expect(model.fullDataLoaded, isFalse);
+      expect(model.takeNotice(), isNotNull);
+    },
+  );
+
   test('favourite and status commands share the same library snapshot', () {
     final model = DetailsViewModel(
       repository: FakeAnimeRepository()

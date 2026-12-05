@@ -16,6 +16,7 @@ void main() {
 
   test('starts with safe defaults', () async {
     final store = await createStore();
+    addTearDown(store.dispose);
 
     expect(store.decoder, VideoDecoderPreset.auto);
     expect(store.buffer, VideoBufferPreset.standard);
@@ -30,6 +31,36 @@ void main() {
     expect(store.episodeActionLeadDuration, const Duration(minutes: 2));
     expect(store.audioLanguage, AudioLanguagePreference.auto);
     expect(store.subtitles, SubtitlePreference.auto);
+  });
+
+  test('default-state flags follow each settings reset group', () async {
+    final store = await createStore();
+    addTearDown(store.dispose);
+
+    expect(store.isVideoDefault, isTrue);
+    expect(store.isAudioDefault, isTrue);
+    expect(store.isSubtitlesDefault, isTrue);
+    expect(store.isPlaybackDefault, isTrue);
+
+    store.setDecoder(VideoDecoderPreset.software);
+    expect(store.isVideoDefault, isFalse);
+    store.resetVideo();
+    expect(store.isVideoDefault, isTrue);
+
+    store.setVolume(45);
+    expect(store.isAudioDefault, isFalse);
+    store.resetAudio();
+    expect(store.isAudioDefault, isTrue);
+
+    store.setSubtitles(SubtitlePreference.off);
+    expect(store.isSubtitlesDefault, isFalse);
+    store.resetSubtitles();
+    expect(store.isSubtitlesDefault, isTrue);
+
+    store.setSkipSeconds(30);
+    expect(store.isPlaybackDefault, isFalse);
+    store.resetPlayback();
+    expect(store.isPlaybackDefault, isTrue);
   });
 
   test(
@@ -150,6 +181,17 @@ void main() {
       VideoQualityPreference.q480,
     );
     expect(VideoQualityPreference.fromQuality('auto'), isNull);
+  });
+
+  test('unknown track languages fall back to automatic preferences', () {
+    expect(
+      AudioLanguagePreference.forLanguage(MediaLanguage.unknown),
+      AudioLanguagePreference.auto,
+    );
+    expect(
+      SubtitlePreference.forLanguage(MediaLanguage.unknown),
+      SubtitlePreference.auto,
+    );
   });
 
   test('reset returns to defaults and notifies listeners', () async {

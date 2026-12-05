@@ -289,7 +289,9 @@ class ShikimoriAnimeDetails {
       videos: asMapList(json['videos']).map(ShikimoriVideo.fromJson).toList(),
       franchise: asString(json['franchise']),
       screenshots: asMapList(json['screenshots'])
-          .map((item) => ShikimoriConfig.imageUrl(asString(item['original'])))
+          .map((item) => item['original'])
+          .whereType<String>()
+          .map(ShikimoriConfig.imageUrl)
           .whereType<String>()
           .toList(),
     );
@@ -335,7 +337,7 @@ class ShikimoriAnimeDetails {
 
   /// Score from Shikimori, falling back to AniList/Kitsu.
   double? get scoreValue {
-    final parsed = double.tryParse(score);
+    final parsed = asDouble(score);
     if (parsed != null && parsed > 0) return parsed;
     return metadataScore;
   }

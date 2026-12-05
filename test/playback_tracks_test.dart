@@ -15,6 +15,8 @@ const _subtitles = [
   SubtitleTrack('5', 'English', 'eng'),
   SubtitleTrack('6', 'English SDH', 'eng'),
 ];
+const _unknownAudio = AudioTrack('7', 'Commentary', null);
+const _unknownSubtitle = SubtitleTrack('8', 'Unknown', null);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,6 +86,37 @@ void main() {
     expect(backend.state.track.subtitle.id, 'no');
     expect(controller.error, isNull);
   });
+
+  test(
+    'selecting tracks without a known language falls back to auto',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = PlaybackSettingsStore(prefs);
+      final backend = _Backend();
+      final player = Player(platformPlayer: backend);
+      final controller = PlaybackTracksController(player, settings);
+      addTearDown(player.dispose);
+      addTearDown(settings.dispose);
+      addTearDown(controller.dispose);
+
+      controller.prepare(const TranslationInfo(), const []);
+      controller.activate();
+      await pumpEventQueue();
+      backend.discover();
+      await pumpEventQueue();
+
+      controller.selectAudio(_unknownAudio);
+      controller.selectSubtitle(_unknownSubtitle);
+      await pumpEventQueue();
+
+      expect(settings.audioLanguage, AudioLanguagePreference.auto);
+      expect(settings.subtitles, SubtitlePreference.auto);
+      expect(backend.state.track.audio.id, _unknownAudio.id);
+      expect(backend.state.track.subtitle.id, _unknownSubtitle.id);
+      expect(controller.error, isNull);
+    },
+  );
 }
 
 class _Backend extends PlatformPlayer {

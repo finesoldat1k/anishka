@@ -1,4 +1,5 @@
 import 'package:anishka/config/api_config.dart';
+import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/utils/format.dart';
 import 'package:anishka/utils/json_utils.dart';
@@ -166,6 +167,30 @@ class AnimeEpisode {
     '480' => _usableStreamUrl(hls480),
     _ => streamUrl,
   };
+
+  /// Prefers the requested direct quality, then the highest usable rendition.
+  /// Invalid or expired URLs are skipped so lazy resolution can still recover.
+  ResolvedStream? directStreamForQuality(String quality) {
+    final urls = {
+      '1080': _usableStreamUrl(hls1080),
+      '720': _usableStreamUrl(hls720),
+      '480': _usableStreamUrl(hls480),
+    };
+    for (final label in {quality, ...urls.keys}) {
+      final url = urls[label];
+      if (url == null) continue;
+      final stream = ResolvedStream(
+        url: url,
+        headers: streamHeaders,
+        kind: StreamKind.fromUrl(url),
+        quality: label,
+      );
+      if (stream.isPlayable && !stream.isExpired) {
+        return stream.immutableSnapshot();
+      }
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,

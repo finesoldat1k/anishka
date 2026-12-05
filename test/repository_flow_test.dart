@@ -10,6 +10,7 @@ void main() {
   group('UnifiedRepository detail flow', () {
     late _MockMetadata provider;
     late UnifiedRepository repository;
+    late UnifiedCache cache;
 
     setUp(() {
       provider = _MockMetadata(
@@ -24,6 +25,7 @@ void main() {
           genres: ['action'],
         ),
       );
+      cache = UnifiedCache();
       repository = UnifiedRepository(
         registry: ApiServiceRegistry(
           metadata: MetadataProviderRegistry.create(
@@ -35,7 +37,7 @@ void main() {
             enabledIds: const {},
           ),
         ),
-        cache: UnifiedCache(),
+        cache: cache,
       );
     });
 
@@ -76,6 +78,273 @@ void main() {
       expect(provider.searchCalls, 2);
       expect(provider.detailsCalls, 2);
       expect(provider.screenshotCalls, 2);
+    });
+
+    test('clearing the cache blocks a late complete page write', () async {
+      final gate = Completer<void>();
+      provider.screenshotGate = gate.future;
+      final partials = <AnimeWithSources>[];
+      final pending = repository.getAnimeWithSources(
+        42,
+        titleHint: 'Test Anime',
+        onPartial: partials.add,
+      );
+      await pumpEventQueue();
+      expect(partials, hasLength(1));
+      expect(provider.screenshotCalls, 1);
+
+      cache.clear();
+      gate.complete();
+
+      expect((await pending).shikimoriAnime.id, 42);
+      expect(repository.cachedAnimeWithSources(42), isNull);
+    });
+
+    test(
+      'invalidating a page before base metadata arrives blocks its write',
+      () async {
+        final gate = Completer<void>();
+        provider.searchGate = gate.future;
+        final pending = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+        );
+        await pumpEventQueue();
+        expect(provider.searchCalls, 1);
+
+        cache.invalidate(CacheKeys.animeWithSources(42));
+        gate.complete();
+
+        expect((await pending).shikimoriAnime.id, 42);
+        expect(repository.cachedAnimeWithSources(42), isNull);
+      },
+    );
+
+    test(
+      'an old page cannot overwrite a fresh load after clearing the cache',
+      () async {
+        final gate = Completer<void>();
+        provider.screenshotGate = gate.future;
+        final pending = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+        );
+        await pumpEventQueue();
+        expect(provider.screenshotCalls, 1);
+
+        cache.clear();
+        provider
+          ..metadata = provider.metadata.copyWith(title: 'Updated Anime')
+          ..screenshotGate = null;
+        final fresh = await repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          refresh: true,
+        );
+        expect(fresh.displayTitle, 'Updated Anime');
+
+        gate.complete();
+        expect((await pending).displayTitle, 'Test Anime');
+        expect(repository.cachedAnimeWithSources(42), same(fresh));
+      },
+    );
+
+    for (final refresh in [false, true]) {
+      test('shares complete loads and partials, refresh=$refresh', () async {
+        final gate = Completer<void>();
+        provider.screenshotGate = gate.future;
+        final firstPartials = <AnimeWithSources>[];
+        final secondPartials = <AnimeWithSources>[];
+        final latePartials = <AnimeWithSources>[];
+        final first = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          refresh: refresh,
+          onPartial: firstPartials.add,
+        );
+        final second = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          refresh: refresh,
+          onPartial: secondPartials.add,
+        );
+        await pumpEventQueue();
+        expect(firstPartials, hasLength(1));
+        expect(secondPartials, hasLength(1));
+
+        final late = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          refresh: refresh,
+          onPartial: latePartials.add,
+        );
+        await pumpEventQueue();
+        expect(latePartials, hasLength(1));
+        expect(provider.searchCalls, 1);
+
+        gate.complete();
+        final results = await Future.wait([first, second, late]);
+        expect(results[1], same(results.first));
+        expect(results[2], same(results.first));
+        expect(provider.detailsCalls, 1);
+        expect(provider.screenshotCalls, 1);
+
+        final cachedPartials = <AnimeWithSources>[];
+        expect(
+          await repository.getAnimeWithSources(
+            42,
+            onPartial: cachedPartials.add,
+          ),
+          same(results.first),
+        );
+        expect(cachedPartials, isEmpty);
+      });
+    }
+
+    test(
+      'a failed shared load settles every subscriber and allows retry',
+      () async {
+        final gate = Completer<void>();
+        provider
+          ..searchGate = gate.future
+          ..error = const FormatException('invalid metadata');
+        final firstPartials = <AnimeWithSources>[];
+        final secondPartials = <AnimeWithSources>[];
+        final first = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          onPartial: firstPartials.add,
+        );
+        final second = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          onPartial: secondPartials.add,
+        );
+        final failures = Future.wait([
+          expectLater(first, throwsException),
+          expectLater(second, throwsException),
+        ]);
+        await pumpEventQueue();
+        expect(provider.searchCalls, 1);
+
+        gate.complete();
+        await failures;
+        expect(firstPartials, isEmpty);
+        expect(secondPartials, isEmpty);
+        expect(repository.cachedAnimeWithSources(42), isNull);
+
+        provider
+          ..error = null
+          ..searchGate = null;
+        final recoveredPartials = <AnimeWithSources>[];
+        final recovered = await repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          onPartial: recoveredPartials.add,
+        );
+        expect(recovered.displayTitle, 'Test Anime');
+        expect(recoveredPartials, hasLength(1));
+        expect(provider.searchCalls, 2);
+        expect(repository.cachedAnimeWithSources(42), same(recovered));
+      },
+    );
+
+    test(
+      'a failed refresh preserves the complete page and allows retry',
+      () async {
+        final original = await repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+        );
+        provider.error = const FormatException('invalid metadata');
+
+        await expectLater(
+          repository.getAnimeWithSources(
+            42,
+            titleHint: 'Test Anime',
+            refresh: true,
+          ),
+          throwsException,
+        );
+        expect(repository.cachedAnimeWithSources(42), same(original));
+
+        provider
+          ..error = null
+          ..metadata = provider.metadata.copyWith(title: 'Updated Anime');
+        final partials = <AnimeWithSources>[];
+        final refreshed = await repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          refresh: true,
+          onPartial: partials.add,
+        );
+        expect(partials.single.displayTitle, 'Updated Anime');
+        expect(refreshed.displayTitle, 'Updated Anime');
+        expect(repository.cachedAnimeWithSources(42), same(refreshed));
+      },
+    );
+
+    test(
+      'a preview callback error does not break another subscriber',
+      () async {
+        final gate = Completer<void>();
+        provider.screenshotGate = gate.future;
+        final error = StateError('preview failed');
+        final failed = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          onPartial: (_) => throw error,
+        );
+        final failure = expectLater(failed, throwsA(same(error)));
+        final partials = <AnimeWithSources>[];
+        final pending = repository.getAnimeWithSources(
+          42,
+          titleHint: 'Test Anime',
+          onPartial: partials.add,
+        );
+        await pumpEventQueue();
+        expect(partials, hasLength(1));
+
+        gate.complete();
+        final result = await pending;
+        await failure;
+        expect(result.displayTitle, 'Test Anime');
+        expect(repository.cachedAnimeWithSources(42), same(result));
+        expect(provider.searchCalls, 1);
+      },
+    );
+
+    test('an invalidated load cannot remove the current preview', () async {
+      final oldGate = Completer<void>();
+      provider.screenshotGate = oldGate.future;
+      final old = repository.getAnimeWithSources(42, titleHint: 'Test Anime');
+      await pumpEventQueue();
+      expect(provider.screenshotCalls, 1);
+
+      cache.clear();
+      final newGate = Completer<void>();
+      provider
+        ..metadata = provider.metadata.copyWith(title: 'Updated Anime')
+        ..screenshotGate = newGate.future;
+      final current = repository.getAnimeWithSources(
+        42,
+        titleHint: 'Test Anime',
+      );
+      await pumpEventQueue();
+      expect(provider.screenshotCalls, 2);
+
+      oldGate.complete();
+      expect((await old).displayTitle, 'Test Anime');
+      final partials = <AnimeWithSources>[];
+      final late = repository.getAnimeWithSources(42, onPartial: partials.add);
+      await pumpEventQueue();
+      expect(partials.single.displayTitle, 'Updated Anime');
+
+      newGate.complete();
+      final result = await current;
+      expect(await late, same(result));
+      expect(result.displayTitle, 'Updated Anime');
+      expect(repository.cachedAnimeWithSources(42), same(result));
     });
 
     test('expands a lightweight source before dropping it', () async {
@@ -270,6 +539,134 @@ void main() {
       },
     );
   });
+
+  group('UnifiedRepository source recovery', () {
+    late _MockSource source;
+    late UnifiedCache cache;
+    late UnifiedRepository repository;
+
+    setUp(() {
+      source = _MockSource('alpha');
+      cache = UnifiedCache();
+      repository = UnifiedRepository(
+        registry: ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: [
+              _MockMetadata(
+                'shikimori',
+                const UnifiedMetadata(
+                  id: 42,
+                  shikimoriId: 42,
+                  title: 'Test Anime',
+                ),
+              ),
+            ],
+            enabledIds: {'shikimori'},
+          ),
+          sources: SourceProviderRegistry.create(
+            providers: [source],
+            enabledIds: {'alpha'},
+          ),
+        ),
+        cache: cache,
+      );
+    });
+
+    test(
+      'failed lookups reach all callers and allow an immediate retry',
+      () async {
+        final error = StateError('source offline');
+        final gate = Completer<void>();
+        source
+          ..error = error
+          ..lookupGate = gate.future;
+        final first = repository.findSourcesByShikimoriId(42);
+        final second = repository.findSourcesByShikimoriId(42);
+        final failures = Future.wait([
+          expectLater(first, throwsA(same(error))),
+          expectLater(second, throwsA(same(error))),
+        ]);
+        await pumpEventQueue();
+        expect(source.lookupCalls, 1);
+
+        gate.complete();
+        await failures;
+        expect(cache.hasFresh(CacheKeys.sourcesByShikimori(42)), isFalse);
+
+        source.error = null;
+        expect(await repository.findSourcesByShikimoriId(42), hasLength(1));
+        expect(source.lookupCalls, 2);
+      },
+    );
+
+    test(
+      'a source outage does not cache a complete page without episodes',
+      () async {
+        final error = StateError('source offline');
+        source.error = error;
+        final partials = <AnimeWithSources>[];
+
+        await expectLater(
+          repository.getAnimeWithSources(42, onPartial: partials.add),
+          throwsA(same(error)),
+        );
+        expect(partials.single.displayTitle, 'Test Anime');
+        expect(repository.cachedAnimeWithSources(42), isNull);
+        expect(cache.hasFresh(CacheKeys.sourcesByShikimori(42)), isFalse);
+
+        source.error = null;
+        final recovered = await repository.getAnimeWithSources(42);
+        expect(recovered.hasEpisodes, isTrue);
+        expect(repository.cachedAnimeWithSources(42), same(recovered));
+        expect(source.lookupCalls, 2);
+      },
+    );
+
+    test('a source outage during refresh preserves cached episodes', () async {
+      final original = await repository.getAnimeWithSources(42);
+      final cachedSources = await repository.findSourcesByShikimoriId(42);
+      final error = StateError('source offline');
+      source.error = error;
+
+      await expectLater(
+        repository.getAnimeWithSources(42, refresh: true),
+        throwsA(same(error)),
+      );
+      expect(repository.cachedAnimeWithSources(42), same(original));
+      expect(await repository.getAnimeWithSources(42), same(original));
+      expect(
+        await repository.findSourcesByShikimoriId(42),
+        same(cachedSources),
+      );
+      expect(original.hasEpisodes, isTrue);
+
+      source.error = null;
+      final recovered = await repository.getAnimeWithSources(42, refresh: true);
+      expect(recovered.hasEpisodes, isTrue);
+      expect(source.lookupCalls, 3);
+    });
+
+    test(
+      'successful empty results are reused until an explicit refresh',
+      () async {
+        source.empty = true;
+
+        final empty = await repository.getAnimeWithSources(42);
+        expect(empty.hasEpisodes, isFalse);
+        expect(await repository.getAnimeWithSources(42), same(empty));
+        expect(await repository.findSourcesByShikimoriId(42), isEmpty);
+        expect(source.lookupCalls, 1);
+
+        source.empty = false;
+        final refreshed = await repository.getAnimeWithSources(
+          42,
+          refresh: true,
+        );
+        expect(refreshed.hasEpisodes, isTrue);
+        expect(source.lookupCalls, 2);
+      },
+    );
+  });
 }
 
 class _MockMetadata implements MetadataProvider {
@@ -278,7 +675,10 @@ class _MockMetadata implements MetadataProvider {
   @override
   final String id;
 
-  final UnifiedMetadata metadata;
+  UnifiedMetadata metadata;
+  Future<void>? searchGate;
+  Future<void>? screenshotGate;
+  Exception? error;
 
   int searchCalls = 0;
   int detailsCalls = 0;
@@ -293,18 +693,23 @@ class _MockMetadata implements MetadataProvider {
     int limit = 50,
   }) async {
     searchCalls++;
-    return [metadata];
+    final result = metadata;
+    await searchGate;
+    if (error != null) throw error!;
+    return [result];
   }
 
   @override
   Future<UnifiedMetadata?> getDetails(int shikimoriId) async {
     detailsCalls++;
+    if (error != null) throw error!;
     return metadata;
   }
 
   @override
   Future<List<String>> getScreenshots(int shikimoriId) async {
     screenshotCalls++;
+    await screenshotGate;
     return const [];
   }
 
@@ -366,6 +771,8 @@ class _MockSource implements SourceProvider {
   final String? logoUrl;
   int lookupCalls = 0;
   Future<void>? lookupGate;
+  Object? error;
+  bool empty = false;
 
   @override
   final String id;
@@ -380,6 +787,8 @@ class _MockSource implements SourceProvider {
   }) async {
     lookupCalls++;
     await lookupGate;
+    if (error != null) throw error!;
+    if (empty) return const [];
     return [
       UnifiedSource(
         id: '$id:$shikimoriId',
@@ -404,5 +813,8 @@ class _MockSource implements SourceProvider {
   Future<UnifiedSource?> getSource(String sourceId) async => null;
 
   @override
-  Future<List<UnifiedSource>> search(String query) async => const [];
+  Future<List<UnifiedSource>> search(String query) async {
+    if (error != null) throw error!;
+    return const [];
+  }
 }

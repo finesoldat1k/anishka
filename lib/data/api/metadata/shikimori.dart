@@ -6,6 +6,7 @@ import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/metadata_provider.dart';
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/utils/json_utils.dart';
 import 'package:dio/dio.dart';
 
 class Shikimori implements CatalogMetadataProvider {
@@ -47,14 +48,7 @@ class Shikimori implements CatalogMetadataProvider {
           'order': 'popularity',
         },
       );
-      final list = response.data as List<dynamic>;
-      return list
-          .map(
-            (e) => _toUnifiedFromCompact(
-              ShikimoriAnime.fromJson(e as Map<String, dynamic>),
-            ),
-          )
-          .toList();
+      return _animeList(response.data);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }
@@ -64,9 +58,15 @@ class Shikimori implements CatalogMetadataProvider {
   Future<UnifiedMetadata?> getDetails(int shikimoriId) async {
     try {
       final response = await _dio.get('/animes/$shikimoriId');
-      final details = ShikimoriAnimeDetails.fromJson(
-        response.data as Map<String, dynamic>,
-      );
+      if (response.data is! Map) {
+        throw const FormatException('Ответ Shikimori имеет неверный формат.');
+      }
+      final details = ShikimoriAnimeDetails.fromJson(asMap(response.data));
+      if (details.id <= 0 || details.id != shikimoriId) {
+        throw const FormatException(
+          'Ответ Shikimori содержит неверный ID аниме.',
+        );
+      }
       return _toUnifiedFromDetails(details);
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return null;
@@ -78,10 +78,15 @@ class Shikimori implements CatalogMetadataProvider {
   Future<List<String>> getScreenshots(int shikimoriId) async {
     try {
       final response = await _dio.get('/animes/$shikimoriId/screenshots');
-      final list = response.data as List<dynamic>;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map((item) => ShikimoriConfig.imageUrl(item['original'] as String?))
+      final data = response.data;
+      if (data is! List) {
+        throw const FormatException('Ответ Shikimori имеет неверный формат.');
+      }
+      return data
+          .whereType<Map>()
+          .map((item) => item['original'])
+          .whereType<String>()
+          .map(ShikimoriConfig.imageUrl)
           .whereType<String>()
           .toList();
     } on DioException catch (e) {
@@ -104,14 +109,7 @@ class Shikimori implements CatalogMetadataProvider {
           'order': 'popularity',
         },
       );
-      final list = response.data as List<dynamic>;
-      return list
-          .map(
-            (e) => _toUnifiedFromCompact(
-              ShikimoriAnime.fromJson(e as Map<String, dynamic>),
-            ),
-          )
-          .toList();
+      return _animeList(response.data);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }
@@ -138,14 +136,7 @@ class Shikimori implements CatalogMetadataProvider {
       if (kind != null) queryParams['kind'] = kind;
 
       final response = await _dio.get('/animes', queryParameters: queryParams);
-      final list = response.data as List<dynamic>;
-      return list
-          .map(
-            (e) => _toUnifiedFromCompact(
-              ShikimoriAnime.fromJson(e as Map<String, dynamic>),
-            ),
-          )
-          .toList();
+      return _animeList(response.data);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }
@@ -160,7 +151,7 @@ class Shikimori implements CatalogMetadataProvider {
         japaneseTitle: null,
         synopsis: null,
         description: null,
-        score: double.tryParse(anime.score),
+        score: asDouble(anime.score),
         year: anime.year,
         episodes: anime.episodes,
         duration: null,
@@ -177,6 +168,20 @@ class Shikimori implements CatalogMetadataProvider {
         ageRating: null,
         franchise: null,
       );
+
+  List<UnifiedMetadata> _animeList(Object? data) {
+    if (data is! List) {
+      throw const FormatException('Ответ Shikimori должен быть списком.');
+    }
+    final results = <UnifiedMetadata>[];
+    for (final item in data) {
+      if (item is! Map) continue;
+      final anime = ShikimoriAnime.fromJson(asMap(item));
+      if (anime.id <= 0) continue;
+      results.add(_toUnifiedFromCompact(anime));
+    }
+    return results;
+  }
 
   UnifiedMetadata _toUnifiedFromDetails(ShikimoriAnimeDetails anime) =>
       UnifiedMetadata(

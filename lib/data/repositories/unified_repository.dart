@@ -53,6 +53,7 @@ class UnifiedRepository implements AnimeRepository {
   final AnimeMetadataMerger _metadataMerger = const AnimeMetadataMerger();
   final RepositoryRequestPolicy _requests = const RepositoryRequestPolicy();
   final AnimePosterEnricher _posters;
+  final Map<int, Future<AnimeWithSources?>> _animePartials = {};
 
   /// Resolves lazy streams through the callback supplied during composition.
   final Future<ResolvedStream?> Function(
@@ -492,6 +493,8 @@ class UnifiedRepository implements AnimeRepository {
   // ============ video sources ============
 
   /// Finds video sources by canonical ID in provider order, sharing cache loads.
+  /// Empty successes are cached briefly; failures without usable sources are
+  /// rethrown without replacing cached episodes, allowing an immediate retry.
   Future<List<UnifiedSource>> findSourcesByShikimoriId(
     int shikimoriId, {
     bool refresh = false,
@@ -502,6 +505,9 @@ class UnifiedRepository implements AnimeRepository {
       cacheKey,
       () => _loadAllSources(shikimoriId, nameHint: nameHint),
       ttl: _sourcesTtl,
+      ttlForValue: (items) => items.isNotEmpty
+          ? _sourcesTtl
+          : (_registry.enabledSources.isEmpty ? Duration.zero : _emptyListTtl),
       forceRefresh: refresh,
     );
   }
@@ -531,7 +537,9 @@ class UnifiedRepository implements AnimeRepository {
   /// Get anime with all sources (Shikimori metadata + video sources).
   ///
   /// Paints a partial result as soon as base metadata is ready, then fills in
-  /// enrichment, sources and related anime in parallel.
+  /// enrichment, sources and related anime in parallel. Concurrent callers share
+  /// one load, including refreshes, and each can receive the base metadata.
+  /// Invalidated loads complete for existing callers without writing to cache.
   @override
   Future<AnimeWithSources> getAnimeWithSources(
     int shikimoriId, {
@@ -545,6 +553,56 @@ class UnifiedRepository implements AnimeRepository {
       if (cached != null) return cached;
     }
 
+    final result = _cache.getOrLoad<AnimeWithSources>(
+      cacheKey,
+      () async {
+        final partial = Completer<AnimeWithSources?>();
+        _animePartials[shikimoriId] = partial.future;
+        try {
+          return await _loadAnimeWithSources(
+            shikimoriId,
+            refresh: refresh,
+            titleHint: titleHint,
+            onPartial: partial.complete,
+          );
+        } finally {
+          // A failed base lookup leaves no preview for waiting subscribers.
+          if (!partial.isCompleted) partial.complete(null);
+        }
+      },
+      ttl: _animeWithSourcesTtl,
+      ttlForValue: (anime) =>
+          anime.hasEpisodes || _registry.enabledSources.isEmpty
+          ? _animeWithSourcesTtl
+          : _emptyListTtl,
+      forceRefresh: refresh,
+    );
+    final partial = _animePartials[shikimoriId];
+    try {
+      if (onPartial != null && partial != null) {
+        // Each subscriber handles its own callback. A completed preview is also
+        // delivered to callers joining while enrichment is still in progress.
+        await Future.wait<void>([
+          result.then<void>((_) {}),
+          partial.then<void>((value) {
+            if (value != null) onPartial(value);
+          }),
+        ]);
+      }
+      return await result;
+    } finally {
+      if (identical(_animePartials[shikimoriId], partial)) {
+        _animePartials.remove(shikimoriId);
+      }
+    }
+  }
+
+  Future<AnimeWithSources> _loadAnimeWithSources(
+    int shikimoriId, {
+    required bool refresh,
+    required String? titleHint,
+    required void Function(AnimeWithSources partial) onPartial,
+  }) async {
     // 1. Base Shikimori details first (fast UI paint).
     var baseDetails = await getBaseDetails(
       shikimoriId,
@@ -558,7 +616,7 @@ class UnifiedRepository implements AnimeRepository {
     // canonical for navigation and library entries.
     baseDetails = baseDetails.copyWith(shikimoriId: shikimoriId);
 
-    onPartial?.call(
+    onPartial(
       AnimeWithSources(
         shikimoriAnime: _mapper.toDetails(baseDetails),
         sources: const [],
@@ -589,14 +647,11 @@ class UnifiedRepository implements AnimeRepository {
     // 5. Deduplicate by voiceover.
     final deduplicated = _deduplicateSources(animeSources);
 
-    final result = AnimeWithSources(
+    return AnimeWithSources(
       shikimoriAnime: shikimoriDetails,
       sources: List.unmodifiable(deduplicated),
       related: List.unmodifiable(related),
     );
-
-    _cache.set(cacheKey, result, ttl: _animeWithSourcesTtl);
-    return result;
   }
 
   /// Removes the current title from related entries and orders them by year.
@@ -714,25 +769,17 @@ class UnifiedRepository implements AnimeRepository {
 
   /// Resolve an episode to a direct stream including playback headers.
   ///
-  /// Direct episode URLs work without an injected resolver. Lazy resolution is
-  /// delegated with a bounded timeout, preserving the returned playback headers.
+  /// Usable direct episode URLs work without an injected resolver. If all direct
+  /// URLs are invalid or expired, lazy resolution can supply a fresh stream.
+  /// Resolution has a bounded timeout and preserves playback headers.
   /// Invalid, expired, failed, or unresolved streams produce null.
   @override
   Future<ResolvedStream?> resolveStreamDetailed(
     AnimeEpisode episode, {
     String quality = 'auto',
   }) async {
-    final direct = episode.hlsForQuality(quality) ?? episode.streamUrl;
-    if (direct != null && direct.isNotEmpty) {
-      final stream = ResolvedStream(
-        url: direct,
-        headers: episode.streamHeaders,
-        kind: StreamKind.fromUrl(direct),
-      );
-      return stream.isPlayable && !stream.isExpired
-          ? stream.immutableSnapshot()
-          : null;
-    }
+    final direct = episode.directStreamForQuality(quality);
+    if (direct != null) return direct;
     if (!episode.canResolve) return null;
 
     final detailed = _streamResolverDetailed;

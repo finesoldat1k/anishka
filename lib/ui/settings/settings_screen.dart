@@ -214,6 +214,14 @@ class _SettingsScreenState extends State<SettingsScreen>
       5 => (playback.resetPlayback, 'сбросить воспроизведение'),
       _ => (null, null),
     };
+    final resetEnabled = switch (_selectedIndex) {
+      0 => !settings.isAppearanceDefault,
+      2 => !playback.isVideoDefault,
+      3 => !playback.isAudioDefault,
+      4 => !playback.isSubtitlesDefault,
+      5 => !playback.isPlaybackDefault,
+      _ => false,
+    };
     return AppPage(
       onBack: _back,
       child: SafeArea(
@@ -224,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           scroll: _scroll,
           onReset: reset.$1,
           resetLabel: reset.$2,
-          resetEnabled: _selectedIndex != 0 || !settings.isAppearanceDefault,
+          resetEnabled: resetEnabled,
           child: SettingsContent(
             index: _selectedIndex,
             settings: settings,

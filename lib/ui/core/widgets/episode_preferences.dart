@@ -30,28 +30,30 @@ class EpisodePreferences extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: AppColors.border)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('переключать автоматически'),
-                    const SizedBox(height: 3),
-                    Text(
-                      'запустить следующую серию в конце текущей',
-                      style: preferenceHintStyle,
-                    ),
-                  ],
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('переключать автоматически'),
+                      const SizedBox(height: 3),
+                      Text(
+                        'запустить следующую серию в конце текущей',
+                        style: preferenceHintStyle,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Switch.adaptive(
-                key: const ValueKey('auto-next-episode-switch'),
-                value: autoNext,
-                activeTrackColor: AppColors.planned,
-                onChanged: onAutoNextChanged,
-              ),
-            ],
+                Switch.adaptive(
+                  key: const ValueKey('auto-next-episode-switch'),
+                  value: autoNext,
+                  activeTrackColor: AppColors.planned,
+                  onChanged: onAutoNextChanged,
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 16),

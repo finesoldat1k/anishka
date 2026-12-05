@@ -90,14 +90,14 @@ class PersistentCache {
       createdAt: now,
     );
     await _mutate(() async {
-      await _prefs.setString(_key(key), jsonEncode(entry.toJson()));
+      await _store(_key(key), jsonEncode(entry.toJson()));
       await _enforceSizeCap();
     });
   }
 
   /// Removes one key after preceding writes have settled.
   Future<void> remove(String key) => _mutate(() async {
-    await _prefs.remove(_key(key));
+    await _remove(_key(key));
   });
 
   /// Removes matching logical keys, excluding the internal storage prefix.
@@ -109,7 +109,7 @@ class PersistentCache {
           return predicate(k.substring(_prefix.length));
         }).toList();
         for (final key in keys) {
-          await _prefs.remove(key);
+          await _remove(key);
         }
       });
 
@@ -128,6 +128,18 @@ class PersistentCache {
     final result = _pending.then((_) => operation());
     _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
+  }
+
+  Future<void> _store(String key, String value) async {
+    if (!await _prefs.setString(key, value)) {
+      throw StateError('Не удалось сохранить запись дискового кэша.');
+    }
+  }
+
+  Future<void> _remove(String key) async {
+    if (!await _prefs.remove(key)) {
+      throw StateError('Не удалось удалить запись дискового кэша.');
+    }
   }
 
   /// Stored cache keys, including stale values not yet removed by cleanup.
@@ -164,7 +176,7 @@ class PersistentCache {
     for (final storageKey in storageKeys) {
       final entry = _decode(_prefs.get(storageKey));
       if (entry == null || entry.isExpired) {
-        await _prefs.remove(storageKey);
+        await _remove(storageKey);
         continue;
       }
       alive.add((key: storageKey, createdAt: entry.createdAt));
@@ -175,7 +187,7 @@ class PersistentCache {
 
     alive.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     for (var i = 0; i < excess; i++) {
-      await _prefs.remove(alive[i].key);
+      await _remove(alive[i].key);
     }
   }
 }

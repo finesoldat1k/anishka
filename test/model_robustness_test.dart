@@ -1,5 +1,8 @@
+import 'package:anishka/data/api/metadata/models.dart';
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
+import 'package:anishka/data/models/anime_card_adapter.dart';
+import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,6 +36,54 @@ void main() {
       expect(anime.episodesAired, 25);
       expect(anime.score, '8.5');
       expect(anime.image.original, isNull);
+    });
+
+    test('ignores non-finite numeric values instead of throwing', () {
+      final anime = ShikimoriAnime.fromJson({
+        'id': double.infinity,
+        'episodes': double.nan,
+        'episodes_aired': double.negativeInfinity,
+      });
+      final release = AnimeRelease.fromJson({
+        'id': 1,
+        'is_ongoing': double.nan,
+        'is_blocked_by_geo': double.infinity,
+      });
+
+      expect(anime.id, 0);
+      expect(anime.episodes, 0);
+      expect(anime.episodesAired, 0);
+      expect(release.isOngoing, isFalse);
+      expect(release.blockedByGeo, isFalse);
+    });
+
+    test('discards non-finite scores instead of exposing them to the UI', () {
+      final catalog = ShikimoriAnime.fromJson({'id': 1, 'score': 'Infinity'});
+      final details = ShikimoriAnimeDetails.fromJson({'id': 1, 'score': 'NaN'});
+      final release = AnimeRelease.fromJson({
+        'id': 1,
+        'shikimori': {'rating': double.infinity},
+        'rating': {'average': double.nan},
+      });
+      final metadata = UnifiedMetadata.fromJson({
+        'id': 1,
+        'score': double.negativeInfinity,
+      });
+      final aniList = AniListMedia.fromJson({
+        'id': 1,
+        'averageScore': double.infinity,
+      });
+      final kitsu = KitsuMedia.fromJson({
+        'id': '1',
+        'attributes': {'averageRating': 'NaN'},
+      });
+
+      expect(AnimeCardAdapter(catalog).score, isNull);
+      expect(details.scoreValue, isNull);
+      expect(release.score, isNull);
+      expect(metadata.score, isNull);
+      expect(aniList.score, isNull);
+      expect(kitsu.score, isNull);
     });
 
     test('ignores malformed image and date values', () {
@@ -116,6 +167,10 @@ void main() {
         'screenshots': [
           {'original': '/system/screenshots/a.jpg'},
           {'original': null},
+          {'original': 42},
+          {'original': false},
+          {'original': []},
+          {'original': {}},
           'broken',
         ],
       });

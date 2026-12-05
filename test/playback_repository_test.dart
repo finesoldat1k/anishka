@@ -144,6 +144,55 @@ void main() {
     expect(fresh.streamHeaders, {'Referer': 'https://source.example/'});
   });
 
+  for (final unusable in [
+    '<html>unavailable</html>',
+    'https://cdn.example/expired.m3u8?expires=1000000000',
+  ]) {
+    test(
+      'a bad direct quality does not hide a usable rendition: $unusable',
+      () async {
+        final episode = AnimeEpisode.fromJson({
+          'id': 'direct-2',
+          'ordinal': 2,
+          'hls_1080': unusable,
+          'hls_720': 'https://cdn.example/720.m3u8',
+          'stream_headers': {'Referer': 'https://source.example/'},
+        });
+
+        for (final quality in ['auto', '1080']) {
+          final result = await repository.resolveStreamDetailed(
+            episode,
+            quality: quality,
+          );
+          expect(result?.url, 'https://cdn.example/720.m3u8');
+          expect(result?.quality, '720');
+          expect(result?.headers, episode.streamHeaders);
+        }
+        expect(provider.requests, isEmpty);
+      },
+    );
+
+    test(
+      'a bad direct URL does not block the injected resolver: $unusable',
+      () async {
+        final episode = AnimeEpisode.fromJson({
+          'id': 'lazy-2',
+          'ordinal': 2,
+          'hls_720': unusable,
+          'resolver_source': 'lazy',
+          'resolver_id': 'episode-2',
+        });
+
+        final result = await repository.resolveStreamDetailed(
+          episode,
+          quality: '720',
+        );
+        expect(result?.url, 'https://cdn.example/fresh.m3u8');
+        expect(provider.requests, isEmpty);
+      },
+    );
+  }
+
   test('failed metadata refresh still retries the known CDN URL', () async {
     final original = AnimeEpisode.fromJson({
       'id': 'direct-2',

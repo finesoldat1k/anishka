@@ -82,6 +82,7 @@ void main() {
       final provider = _SourceProvider();
       final resolver = _resolver(embeds: [embed], providers: [provider]);
       final episode = _episode().copyWith(
+        hls1080: 'https://cdn.example/1080.m3u8',
         hls720: stream.url,
         streamHeaders: stream.headers,
       );
@@ -95,6 +96,47 @@ void main() {
       expect(provider.requests, isEmpty);
     },
   );
+
+  for (final unusable in [
+    '<html>unavailable</html>',
+    'https://cdn.example/expired.m3u8?expires=1000000000',
+  ]) {
+    test(
+      'an unusable direct URL falls back to another quality: $unusable',
+      () async {
+        final provider = _SourceProvider();
+        final resolver = _resolver(providers: [provider]);
+        final episode = _episode().copyWith(
+          hls1080: unusable,
+          hls720: stream.url,
+          streamHeaders: stream.headers,
+        );
+
+        for (final quality in ['auto', '1080']) {
+          final result = await resolver.resolve(episode, quality: quality);
+          expect(result?.url, stream.url);
+          expect(result?.quality, '720');
+          expect(result?.headers, stream.headers);
+          expect(result?.kind, StreamKind.hls);
+        }
+        expect(provider.requests, isEmpty);
+      },
+    );
+
+    test('an unusable direct URL allows fresh resolution: $unusable', () async {
+      final provider = _SourceProvider()..stream = stream;
+      final resolver = _resolver(providers: [provider]);
+      final episode = _episode().copyWith(hls720: unusable);
+
+      final result = await resolver.resolve(episode, quality: '720');
+      expect(result?.url, stream.url);
+      expect(result?.headers, stream.headers);
+      expect(provider.requests, [('episode-1', 3, '720')]);
+
+      expect(await resolver.resolve(episode, quality: '720'), same(result));
+      expect(provider.requests, hasLength(1));
+    });
+  }
 
   test('cache clear during resolution prevents late variant writes', () async {
     final gate = Completer<ResolvedStream?>();

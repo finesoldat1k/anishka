@@ -319,6 +319,47 @@ void main() {
     },
   );
 
+  for (final failedStep in ['lookup', 'search', 'details', 'multi-title']) {
+    test('an unrecovered $failedStep error is not an empty result', () async {
+      final error = StateError('$failedStep unavailable');
+      final SourceProvider provider = failedStep == 'multi-title'
+          ? _MultiTitleProvider(onFind: (_, _) async => throw error)
+          : _SourceProvider(
+              onLookup: (_, _) async {
+                if (failedStep == 'lookup') throw error;
+                return failedStep == 'details'
+                    ? [_source('lazy', ready: false)]
+                    : [];
+              },
+              onSearch: (_) async {
+                if (failedStep == 'search') throw error;
+                return [];
+              },
+              onDetails: (_) async => throw error,
+            );
+
+      await expectLater(
+        loader.load(shikimoriId: 42, providers: [provider], metadata: metadata),
+        throwsA(same(error)),
+      );
+    });
+  }
+
+  test('an empty provider cannot hide another provider failure', () async {
+    final error = TimeoutException('source unavailable');
+    final broken = _MultiTitleProvider(onFind: (_, _) async => throw error);
+    final empty = _SourceProvider();
+
+    await expectLater(
+      loader.load(
+        shikimoriId: 42,
+        providers: [broken, empty],
+        metadata: metadata,
+      ),
+      throwsA(same(error)),
+    );
+  });
+
   test(
     'multi-title capability receives all aliases and owns source expansion',
     () async {

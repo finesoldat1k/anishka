@@ -21,19 +21,20 @@ String? asString(Object? value) {
 
 int? asInt(Object? value) {
   if (value is int) return value;
-  if (value is num) return value.toInt();
+  if (value is num) return value.isFinite ? value.toInt() : null;
   return int.tryParse(value?.toString() ?? '');
 }
 
 double? asDouble(Object? value) {
-  if (value is double) return value;
-  if (value is num) return value.toDouble();
-  return double.tryParse(value?.toString().replaceAll(',', '.') ?? '');
+  final number = value is num
+      ? value.toDouble()
+      : double.tryParse(value?.toString().replaceAll(',', '.') ?? '');
+  return number != null && number.isFinite ? number : null;
 }
 
 bool asBool(Object? value, {bool fallback = false}) {
   if (value is bool) return value;
-  if (value is num) return value != 0;
+  if (value is num) return value.isFinite && value != 0;
   if (value is String) {
     final text = value.toLowerCase();
     if (text == 'true' || text == '1') return true;

@@ -1,5 +1,6 @@
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/utils/json_utils.dart';
 
 /// Immutable card data normalized from a release, catalog item, or details page.
 ///
@@ -24,7 +25,7 @@ class AnimeCardAdapter {
       id: anime.id,
       displayTitle: anime.displayTitle,
       posterUrl: anime.posterUrl,
-      score: double.tryParse(anime.score),
+      score: asDouble(anime.score),
       year: anime.year,
       episodeCount: _catalogEpisodeCount(anime.episodes, anime.episodesAired),
       statusLabel: anime.statusLabel,
@@ -35,7 +36,7 @@ class AnimeCardAdapter {
       id: anime.id,
       displayTitle: anime.displayTitle,
       posterUrl: anime.posterUrl,
-      score: double.tryParse(anime.score),
+      score: asDouble(anime.score),
       year: anime.year,
       episodeCount: _catalogEpisodeCount(anime.episodes, anime.episodesAired),
       ageRating: anime.rating,

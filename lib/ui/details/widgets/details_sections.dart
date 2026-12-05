@@ -16,7 +16,7 @@ class DetailsSections extends StatelessWidget {
     super.key,
     required this.anime,
     required this.librarySnapshot,
-    required this.fullDataLoaded,
+    required this.loadingDetails,
     required this.shikimoriId,
     required this.onPlay,
     required this.onToggleFavorite,
@@ -28,7 +28,7 @@ class DetailsSections extends StatelessWidget {
 
   final AnimeWithSources anime;
   final AnimeRelease? librarySnapshot;
-  final bool fullDataLoaded;
+  final bool loadingDetails;
   final int shikimoriId;
   final VoidCallback onPlay;
   final VoidCallback onToggleFavorite;
@@ -63,11 +63,11 @@ class DetailsSections extends StatelessWidget {
             child: DetailsBody(
               anime: anime,
               compact: compact,
-              loadingStills: !fullDataLoaded,
+              loadingStills: loadingDetails,
             ),
           ),
         ),
-        if (anime.related.isNotEmpty || !fullDataLoaded)
+        if (anime.related.isNotEmpty || loadingDetails)
           SliverToBoxAdapter(
             child: _SectionFrame(
               padding: EdgeInsets.fromLTRB(padding, 24, padding, 0),
@@ -78,7 +78,7 @@ class DetailsSections extends StatelessWidget {
                 compact: compact,
                 shikimoriId: shikimoriId,
                 title: anime.displayTitle,
-                loading: !fullDataLoaded,
+                loading: loadingDetails,
               ),
             ),
           ),

@@ -126,6 +126,21 @@ void main() {
       expect(_diskValue(preferences, 'key'), '"recovered"');
     });
 
+    test(
+      'a false write result is surfaced and does not block retries',
+      () async {
+        preferences.returnFalseForOperation = 'set';
+
+        await expectLater(
+          cache.writeRaw('key', '"failed"', _ttl),
+          throwsA(isA<StateError>()),
+        );
+        await cache.writeRaw('key', '"recovered"', _ttl);
+
+        expect(_diskValue(preferences, 'key'), '"recovered"');
+      },
+    );
+
     test('a failed removal does not block a later write', () async {
       await cache.writeRaw('key', '"old"', _ttl);
       final error = StateError('remove unavailable');
@@ -138,6 +153,20 @@ void main() {
 
       expect(_diskValue(preferences, 'key'), '"recovered"');
     });
+
+    test(
+      'a false removal result is surfaced and does not block retries',
+      () async {
+        await cache.writeRaw('key', '"old"', _ttl);
+        preferences.returnFalseForOperation = 'remove';
+
+        await expectLater(cache.remove('key'), throwsA(isA<StateError>()));
+        expect(_diskValue(preferences, 'key'), '"old"');
+
+        await cache.remove('key');
+        expect(cache.count, 0);
+      },
+    );
 
     test(
       'eviction cannot remove a newer rewrite of a previously selected victim',
@@ -413,6 +442,7 @@ class _Preferences extends Fake implements SharedPreferences {
   final Map<String, Object> values;
   final Map<String, Object> persisted;
   Future<void> Function(String operation, String key)? beforeCommit;
+  String? returnFalseForOperation;
 
   @override
   Object? get(String key) => values[key];
@@ -424,6 +454,10 @@ class _Preferences extends Fake implements SharedPreferences {
   Future<bool> setString(String key, String value) async {
     values[key] = value;
     await beforeCommit?.call('set', key);
+    if (returnFalseForOperation == 'set') {
+      returnFalseForOperation = null;
+      return false;
+    }
     persisted[key] = value;
     return true;
   }
@@ -432,6 +466,10 @@ class _Preferences extends Fake implements SharedPreferences {
   Future<bool> remove(String key) async {
     values.remove(key);
     await beforeCommit?.call('remove', key);
+    if (returnFalseForOperation == 'remove') {
+      returnFalseForOperation = null;
+      return false;
+    }
     persisted.remove(key);
     return true;
   }

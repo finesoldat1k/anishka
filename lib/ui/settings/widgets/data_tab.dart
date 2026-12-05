@@ -95,11 +95,14 @@ class DataTab extends StatelessWidget {
         title: 'прокси изображений',
         subtitle: 'помогает загружать недоступные напрямую постеры',
         icon: AppIcons.globe,
-        trailing: Switch.adaptive(
-          value: settings.proxyEnabled,
-          onChanged: settings.setProxyEnabled,
-          activeThumbColor: AppColors.planned,
-          activeTrackColor: AppColors.planned.withValues(alpha: 0.3),
+        trailing: Semantics(
+          label: 'прокси изображений',
+          child: Switch.adaptive(
+            value: settings.proxyEnabled,
+            onChanged: settings.setProxyEnabled,
+            activeThumbColor: AppColors.planned,
+            activeTrackColor: AppColors.planned.withValues(alpha: 0.3),
+          ),
         ),
         child: settings.proxyEnabled
             ? PreferenceChoices<String?>(

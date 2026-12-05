@@ -15,8 +15,11 @@ abstract interface class AnimeDetailsRepository {
   AnimeWithSources? cachedAnimeWithSources(int shikimoriId);
 
   /// Loads enriched metadata, translations, episodes, and related catalog items.
-  /// [onPartial] can receive base metadata before the complete result is ready.
+  /// Concurrent callers share a load; [onPartial] can receive base metadata for
+  /// each caller before the complete result is ready.
   /// [refresh] bypasses cached data; failure to identify the title is an error.
+  /// A source failure with no usable episodes is reported for retry and preserves
+  /// any complete page already cached before a failed refresh.
   Future<AnimeWithSources> getAnimeWithSources(
     int shikimoriId, {
     bool refresh = false,

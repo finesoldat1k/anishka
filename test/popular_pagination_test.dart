@@ -51,6 +51,24 @@ void main() {
       },
     );
 
+    for (final operation in ['search', 'popular', 'franchise']) {
+      test('malformed rows preserve valid $operation results', () async {
+        final adapter = _PagingAdapter()..includeMalformedRows = true;
+        final dio = Dio(BaseOptions(baseUrl: 'https://shikimori.one/api'))
+          ..httpClientAdapter = adapter;
+        final provider = Shikimori(dio: dio);
+
+        final results = switch (operation) {
+          'search' => await provider.search(query: 'anime'),
+          'popular' => await provider.getPopular(),
+          _ => await provider.getRelatedByFranchise('anime'),
+        };
+
+        expect(results, hasLength(1));
+        expect(results.single.shikimoriId, 101);
+      });
+    }
+
     test('cache keys distinguish pages', () {
       expect(
         CacheKeys.shikimoriPopular('popularity', 'ongoing', null, 30, 1),
@@ -80,6 +98,7 @@ void main() {
 
 class _PagingAdapter implements HttpClientAdapter {
   final List<int> pages = [];
+  bool includeMalformedRows = false;
 
   @override
   Future<ResponseBody> fetch(
@@ -92,6 +111,11 @@ class _PagingAdapter implements HttpClientAdapter {
     final id = page * 100 + page;
     return ResponseBody.fromString(
       jsonEncode([
+        if (includeMalformedRows) ...[
+          null,
+          'not an anime map',
+          {'id': 'not-numeric', 'name': 'invalid id'},
+        ],
         {
           'id': id,
           'name': 'anime $page',
@@ -104,6 +128,11 @@ class _PagingAdapter implements HttpClientAdapter {
           'image': <String, dynamic>{},
           'url': '/animes/$id',
         },
+        if (includeMalformedRows) ...[
+          {},
+          {'id': 0},
+          {'id': -1},
+        ],
       ]),
       200,
       headers: {
