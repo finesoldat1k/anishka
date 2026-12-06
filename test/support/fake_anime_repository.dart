@@ -1,4 +1,5 @@
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
@@ -6,6 +7,12 @@ import 'package:anishka/data/repositories/anime_repository.dart';
 class FakeAnimeRepository implements AnimeRepository {
   Future<List<ShikimoriAnime>> Function(int page, bool refresh)? popular;
   Future<List<ShikimoriAnime>> Function(String query)? search;
+  Future<List<ShikimoriAnime>> Function(
+    String query,
+    AnimeSearchFilters filters,
+  )?
+  filteredSearch;
+  final catalogRequests = <({int page, int limit, String? status})>[];
   Future<AnimeWithSources> Function(
     int id,
     bool refresh,
@@ -29,13 +36,20 @@ class FakeAnimeRepository implements AnimeRepository {
     String order = 'popularity',
     String? status,
     String? kind,
-  }) => popular!(page, refresh);
+  }) {
+    catalogRequests.add((page: page, limit: limit, status: status));
+    return popular!(page, refresh);
+  }
 
   @override
   Future<List<ShikimoriAnime>> searchShikimori(
     String query, {
     bool refresh = false,
-  }) => search!(query);
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
+  }) => filteredSearch?.call(query, filters) ?? search!(query);
+
+  @override
+  Future<List<AnimeGenre>> getSearchGenres() async => const [];
 
   @override
   AnimeWithSources? cachedAnimeWithSources(int shikimoriId) => cached;

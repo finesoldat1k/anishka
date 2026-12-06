@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/search/view_models/search_view_model.dart';
@@ -35,6 +36,70 @@ void main() {
       expect(model.query, 'new');
       expect(model.results.single.id, 2);
       expect(history.history, ['new']);
+    },
+  );
+
+  test(
+    'filters work without a title and do not add a blank history entry',
+    () async {
+      final requests = <(String, AnimeSearchFilters)>[];
+      final model = SearchViewModel(
+        repository: FakeAnimeRepository()
+          ..filteredSearch = (query, filters) async {
+            requests.add((query, filters));
+            return [animeCard(1)];
+          },
+        history: history,
+      );
+      addTearDown(model.dispose);
+      const filters = AnimeSearchFilters(
+        kind: 'movie',
+        year: 2020,
+        minScore: 7,
+      );
+      await model.setFilters(filters);
+      expect(model.hasSearch, isTrue);
+      expect(model.filters, filters);
+      expect(requests, [('', filters)]);
+      expect(model.results.single.id, 1);
+      expect(history.history, isEmpty);
+      expect(model.statusText, contains('по фильтрам'));
+      await model.setFilters(const AnimeSearchFilters());
+      expect(model.hasSearch, isFalse);
+      expect(model.results, isEmpty);
+      expect(requests, hasLength(1));
+    },
+  );
+
+  test(
+    'changing filters invalidates in-flight results for the same title',
+    () async {
+      final old = Completer<List<ShikimoriAnime>>();
+      final requests = <(String, AnimeSearchFilters)>[];
+      final model = SearchViewModel(
+        repository: FakeAnimeRepository()
+          ..filteredSearch = (query, filters) async {
+            requests.add((query, filters));
+            return filters.isEmpty ? old.future : [animeCard(2)];
+          },
+        history: history,
+      );
+      addTearDown(model.dispose);
+      final pending = model.submit('anime');
+      const filters = AnimeSearchFilters(status: 'released', genreId: 1);
+      await model.setFilters(filters);
+      old.complete([animeCard(1)]);
+      await pending;
+      expect(model.results.single.id, 2);
+      expect(model.filters, filters);
+      expect(requests, [
+        ('anime', const AnimeSearchFilters()),
+        ('anime', filters),
+      ]);
+      expect(history.history, ['anime']);
+      model.clear();
+      expect(model.filters.isEmpty, isTrue);
+      expect(model.hasSearch, isFalse);
     },
   );
 

@@ -1,3 +1,4 @@
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
@@ -5,6 +6,7 @@ import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
 import 'package:anishka/ui/search/view_models/search_view_model.dart';
 import 'package:anishka/ui/search/widgets/search_content.dart';
+import 'package:anishka/ui/search/widgets/search_filters_dialog.dart';
 import 'package:anishka/ui/search/widgets/search_header.dart';
 import 'package:anishka/utils/layout.dart';
 import 'package:go_router/go_router.dart';
@@ -57,7 +59,24 @@ class _SearchScreenState extends State<SearchScreen> {
   void _clear() {
     _controller.clear();
     _focusNode.requestFocus();
+    _model.submit('');
+  }
+
+  void _resetSearch() {
+    _controller.clear();
     _model.clear();
+  }
+
+  Future<void> _showFilters() async {
+    _focusNode.unfocus();
+    final filters = await showDialog<AnimeSearchFilters>(
+      context: context,
+      builder: (context) => SearchFiltersDialog(
+        filters: _model.filters,
+        loadGenres: _model.loadGenres,
+      ),
+    );
+    if (mounted && filters != null) await _model.setFilters(filters);
   }
 
   void _openVisited(VisitedAnime anime) {
@@ -106,6 +125,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       onSubmitted: _model.submit,
                       onClear: _clear,
                       onModeChanged: settings.setViewMode,
+                      filtersCount: _model.filters.activeCount,
+                      onFilters: _showFilters,
                     ),
                     Expanded(
                       child: Padding(
@@ -129,9 +150,10 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _content(BuildContext context, AnimeViewMode mode) {
-    final history = _model.query.isEmpty ? context.watch<SearchStore>() : null;
+    final history = !_model.hasSearch ? context.watch<SearchStore>() : null;
     return SearchContent(
       query: _model.query,
+      filters: _model.filters,
       loading: _model.loading,
       error: _model.error,
       results: _model.results,
@@ -149,7 +171,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ? history!.clearVisited
           : null,
       onRetry: () => _model.submit(_model.query),
-      onClear: _clear,
+      onClear: _resetSearch,
       onOpen: (anime) {
         _model.rememberVisited(anime);
         context.push('/anime/shikimori/${anime.id}', extra: anime);

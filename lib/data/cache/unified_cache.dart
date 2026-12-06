@@ -322,8 +322,13 @@ class CacheKeys {
   static String _optionalKeyPart(String? value) =>
       value == null ? 'n' : 'v${Uri.encodeComponent(value)}';
 
-  static String shikimoriSearch(String query, [int limit = 50]) =>
-      'shikimori:search:${query.toLowerCase().trim()}:$limit';
+  static String shikimoriSearch(
+    String query, [
+    int limit = 50,
+    String filters = '',
+  ]) =>
+      'shikimori:search:${Uri.encodeComponent(query.toLowerCase().trim())}:$limit'
+      '${filters.isEmpty ? '' : ':$filters'}';
 
   static String shikimoriDetails(int id) => 'shikimori:details:$id';
 

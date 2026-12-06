@@ -50,7 +50,8 @@ void main() {
     final repository = FakeAnimeRepository()
       ..popular = (page, _) async {
         calls++;
-        if (page > 1) throw StateError('offline');
+        if (page > 1 && calls == 2) throw StateError('offline');
+        if (page == 2) return [animeCard(2)];
         return [animeCard(1)];
       };
     final model = OngoingViewModel(repository: repository, pageSize: 1);
@@ -60,10 +61,66 @@ void main() {
     await model.loadMore();
     expect(calls, 2);
     expect(model.items.single.id, 1);
-    expect(model.hasMore, isFalse);
-    expect(model.takeNotice(), isNotNull);
-    expect(model.takeNotice(), isNull);
+    expect(model.hasMore, isTrue);
+    expect(model.loadMoreError, isNotNull);
+
+    await model.loadMore(retry: true);
+    expect(calls, 3);
+    expect(model.items.map((item) => item.id), [1, 2]);
+    expect(model.loadMoreError, isNull);
+    expect(repository.catalogRequests.map((request) => request.page), [
+      1,
+      2,
+      2,
+    ]);
   });
+
+  test(
+    'catalog keeps paging across all statuses until the provider ends',
+    () async {
+      final repository = FakeAnimeRepository()
+        ..popular = (page, _) async =>
+            page <= 12 ? [animeCard(page * 2 - 1), animeCard(page * 2)] : [];
+      final model = OngoingViewModel(repository: repository, pageSize: 2);
+      addTearDown(model.dispose);
+      await model.load();
+      for (var page = 2; page <= 14; page++) {
+        await model.loadMore();
+      }
+      expect(model.items, hasLength(24));
+      expect(model.hasMore, isFalse);
+      expect(
+        repository.catalogRequests.map((request) => request.page),
+        List.generate(13, (index) => index + 1),
+      );
+      expect(
+        repository.catalogRequests.every((request) => request.status == null),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'concurrent scroll events share a page and repeated pages stop',
+    () async {
+      final response = Completer<List<ShikimoriAnime>>();
+      final repository = FakeAnimeRepository()
+        ..popular = (page, _) async =>
+            page == 1 ? [animeCard(1)] : response.future;
+      final model = OngoingViewModel(repository: repository, pageSize: 1);
+      addTearDown(model.dispose);
+      await model.load();
+      final pending = model.loadMore();
+      await model.loadMore();
+      expect(repository.catalogRequests, hasLength(2));
+      response.complete([animeCard(1)]);
+      await pending;
+      await model.loadMore();
+      expect(model.items.single.id, 1);
+      expect(model.hasMore, isFalse);
+      expect(repository.catalogRequests, hasLength(2));
+    },
+  );
 
   test('closing the view invalidates a pending load', () async {
     final response = Completer<List<ShikimoriAnime>>();

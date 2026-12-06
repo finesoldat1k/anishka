@@ -7,6 +7,7 @@ import 'package:anishka/data/api/metadata/shikimori.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/persistent_cache.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,85 @@ void main() {
     final details = await provider.getDetails(42);
     expect(details?.shikimoriId, 42);
     expect(details?.title, 'requested anime');
+  });
+
+  test(
+    'search sends filters to the provider and keeps cache entries separate',
+    () async {
+      adapter.data = [
+        {'id': 1, 'name': 'one'},
+      ];
+      final repository = UnifiedRepository(
+        registry: ApiServiceRegistry(
+          metadata: MetadataProviderRegistry.create(
+            providers: [provider],
+            enabledIds: {'shikimori'},
+          ),
+          sources: SourceProviderRegistry.create(
+            providers: const [],
+            enabledIds: const {},
+          ),
+        ),
+        cache: UnifiedCache(),
+      );
+      expect((await repository.searchShikimori('anime')).single.id, 1);
+      adapter.data = [
+        {'id': 2, 'name': 'two'},
+      ];
+      const filters = AnimeSearchFilters(
+        kind: 'movie',
+        status: 'released',
+        year: 2020,
+        minScore: 7,
+        genreId: 1,
+        order: 'ranked',
+      );
+      expect(
+        (await repository.searchShikimori('anime', filters: filters)).single.id,
+        2,
+      );
+      expect(adapter.lastOptions!.queryParameters, {
+        'search': 'anime',
+        'limit': 50,
+        'kind': 'movie',
+        'status': 'released',
+        'season': '2020',
+        'score': '7',
+        'genre': '1',
+        'order': 'ranked',
+      });
+      adapter.data = [
+        {'id': 3, 'name': 'three'},
+      ];
+      expect((await repository.searchShikimori('anime')).single.id, 1);
+      expect(
+        (await repository.searchShikimori('anime', filters: filters)).single.id,
+        2,
+      );
+      expect(adapter.requests, 2);
+      expect(
+        (await repository.searchShikimori('', filters: filters)).single.id,
+        3,
+      );
+      expect(
+        adapter.lastOptions!.queryParameters.containsKey('search'),
+        isFalse,
+      );
+    },
+  );
+
+  test('genres keep anime entries with usable names and identities', () async {
+    adapter.data = [
+      {'id': 1, 'entry_type': 'Anime', 'russian': 'Экшен'},
+      {'id': 4, 'entry_type': 'Anime', 'name': 'Comedy'},
+      {'id': 5, 'entry_type': 'Manga', 'russian': 'Манга'},
+      {'id': 0, 'entry_type': 'Anime', 'russian': 'Неверный'},
+      {'id': 6, 'entry_type': 'Anime'},
+      null,
+    ];
+    final genres = await provider.getGenres();
+    expect(genres.map((genre) => genre.id).toSet(), {1, 4});
+    expect(genres.map((genre) => genre.name).toSet(), {'экшен', 'comedy'});
   });
 
   for (final invalidId in [null, 43]) {
@@ -162,6 +242,7 @@ class _JsonAdapter implements HttpClientAdapter {
   Object? data;
   int statusCode = 200;
   int requests = 0;
+  RequestOptions? lastOptions;
 
   @override
   Future<ResponseBody> fetch(
@@ -170,6 +251,7 @@ class _JsonAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests++;
+    lastOptions = options;
     return ResponseBody.fromString(
       jsonEncode(data),
       statusCode,

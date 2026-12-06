@@ -8,12 +8,14 @@
 
 import 'dart:async';
 
+import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/poster_provider.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
@@ -104,7 +106,7 @@ class UnifiedRepository implements AnimeRepository {
 
   /// Searches enabled metadata providers in priority order and caches the result.
   ///
-  /// Empty queries and non-positive limits do not call providers. If every
+  /// Empty queries without filters and non-positive limits do not call providers. If every
   /// provider fails, the final error is rethrown; a successful empty response
   /// instead produces an empty list with a short cache lifetime. Concurrent
   /// callers share provider requests, poster enrichment, and an immutable result.
@@ -112,19 +114,42 @@ class UnifiedRepository implements AnimeRepository {
     required String query,
     bool refresh = false,
     int limit = 50,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
   }) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return const [];
+    if (trimmed.isEmpty && filters.isEmpty) return const [];
 
     if (limit <= 0) return const [];
-    final cacheKey = CacheKeys.shikimoriSearch(trimmed, limit);
+    final providers = _registry.enabledMetadata
+        .where(
+          (provider) =>
+              filters.isEmpty || provider is FilteredSearchMetadataProvider,
+        )
+        .toList();
+    if (!filters.isEmpty && providers.isEmpty) {
+      throw const ApiException(
+        'Для поиска с фильтрами включите Shikimori в настройках.',
+      );
+    }
+    final cacheKey = CacheKeys.shikimoriSearch(
+      trimmed,
+      limit,
+      filters.isEmpty ? '' : filters.cacheKey,
+    );
     return _loadMetadataList<UnifiedMetadata>(
       cacheKey: cacheKey,
       refresh: refresh,
       limit: limit,
       ttl: _searchTtl,
+      providers: providers,
       load: (provider) => _requests.run(
-        () => provider.search(query: trimmed, limit: limit),
+        () => !filters.isEmpty && provider is FilteredSearchMetadataProvider
+            ? provider.searchFiltered(
+                query: trimmed,
+                limit: limit,
+                filters: filters,
+              )
+            : provider.search(query: trimmed, limit: limit),
         attempts: 2,
         timeout: const Duration(seconds: 8),
       ),
@@ -144,12 +169,13 @@ class UnifiedRepository implements AnimeRepository {
     required Duration ttl,
     required Future<List<UnifiedMetadata>> Function(MetadataProvider) load,
     required Future<List<T>> Function(List<UnifiedMetadata>) prepare,
+    List<MetadataProvider>? providers,
   }) => _cache.getOrLoad<List<T>>(
     cacheKey,
     () async {
       Object? lastError;
       var receivedResponse = false;
-      for (final provider in _registry.enabledMetadata) {
+      for (final provider in providers ?? _registry.enabledMetadata) {
         try {
           final items = await load(provider);
           receivedResponse = true;
@@ -184,10 +210,31 @@ class UnifiedRepository implements AnimeRepository {
   Future<List<ShikimoriAnime>> searchShikimori(
     String query, {
     bool refresh = false,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
   }) async {
-    final results = await search(query: query, refresh: refresh);
+    final results = await search(
+      query: query,
+      refresh: refresh,
+      filters: filters,
+    );
     return results.map(_mapper.toAnime).toList();
   }
+
+  @override
+  Future<List<AnimeGenre>> getSearchGenres() =>
+      _cache.getOrLoad<List<AnimeGenre>>('shikimori:search-genres', () async {
+        Object? lastError;
+        for (final provider
+            in _registry.enabledMetadata
+                .whereType<FilteredSearchMetadataProvider>()) {
+          try {
+            return List.unmodifiable(await _requests.run(provider.getGenres));
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        throw lastError ?? const ApiException('Не удалось загрузить жанры.');
+      }, ttl: const Duration(days: 1));
 
   /// Loads base details, using [titleHint] to search fallback metadata providers.
   /// Throws when no provider can identify the requested catalog entry.

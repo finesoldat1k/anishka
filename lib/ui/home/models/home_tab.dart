@@ -2,7 +2,7 @@ import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum HomeTab {
-  airing('сейчас', AppIcons.playCircle),
+  airing('каталог', AppIcons.compass),
   favorites('избранное', AppIcons.heart),
   watching('смотрю', AppIcons.eye),
   planned('в планах', AppIcons.bookmarkSimple),

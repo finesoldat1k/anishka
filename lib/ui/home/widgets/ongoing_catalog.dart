@@ -10,7 +10,7 @@ import 'package:anishka/ui/home/widgets/ongoing_skeleton.dart';
 import 'package:anishka/utils/format.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Ongoing catalog presentation; loading and pagination stay in OngoingView.
+/// Catalog presentation; loading and pagination stay in OngoingView.
 class OngoingCatalog extends StatelessWidget {
   const OngoingCatalog({
     super.key,
@@ -20,8 +20,10 @@ class OngoingCatalog extends StatelessWidget {
     required this.loadingMore,
     required this.refreshing,
     required this.error,
+    required this.loadMoreError,
     required this.scrollController,
     required this.onRetry,
+    required this.onLoadMoreRetry,
     required this.onRefresh,
     required this.onOpen,
   });
@@ -32,8 +34,10 @@ class OngoingCatalog extends StatelessWidget {
   final bool loadingMore;
   final bool refreshing;
   final String? error;
+  final String? loadMoreError;
   final ScrollController scrollController;
   final VoidCallback onRetry;
+  final VoidCallback onLoadMoreRetry;
   final RefreshCallback onRefresh;
   final ValueChanged<ShikimoriAnime> onOpen;
 
@@ -51,8 +55,8 @@ class OngoingCatalog extends StatelessWidget {
       return Center(
         child: EmptyState(
           icon: AppIcons.playCircle,
-          title: 'в эфире пока тихо',
-          message: 'онгоинги появятся здесь, как только их добавят в каталог.',
+          title: 'каталог пока пуст',
+          message: 'аниме появятся здесь, как только каталог станет доступен.',
           actionLabel: 'обновить',
           onAction: onRefresh,
         ),
@@ -78,7 +82,7 @@ class OngoingCatalog extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 18),
                   child: SectionHeader(
-                    title: 'сейчас в эфире',
+                    title: 'каталог аниме',
                     subtitle:
                         '${releasesLabel(items.length)} · данные с shikimori',
                     compact: compact,
@@ -94,11 +98,37 @@ class OngoingCatalog extends StatelessWidget {
               else
                 SliverAnimeList(items: items, onTap: onOpen),
               if (loadingMore)
-                SliverPadding(
-                  padding: const EdgeInsets.only(top: 18),
-                  sliver: grid
-                      ? const SliverAnimeGridSkeleton()
-                      : const SliverAnimeListSkeleton(),
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              if (loadMoreError != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Column(
+                      children: [
+                        Text(loadMoreError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          key: const ValueKey('catalog-load-more-retry'),
+                          onPressed: onLoadMoreRetry,
+                          icon: const AppIcon(
+                            AppIcons.arrowClockwise,
+                            size: 16,
+                          ),
+                          label: const Text('загрузить ещё раз'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 28)),
             ],

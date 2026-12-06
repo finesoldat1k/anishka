@@ -1,3 +1,4 @@
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 
 /// Catalog operations required by home and search screens.
@@ -16,10 +17,13 @@ abstract interface class AnimeCatalogRepository {
     String? kind,
   });
 
-  /// Searches catalog titles; a blank query returns no items without a request.
+  /// Searches titles and filters; a blank query with no filters makes no request.
   /// [refresh] requests current provider data instead of a cached search.
   Future<List<ShikimoriAnime>> searchShikimori(
     String query, {
     bool refresh = false,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
   });
+
+  Future<List<AnimeGenre>> getSearchGenres();
 }

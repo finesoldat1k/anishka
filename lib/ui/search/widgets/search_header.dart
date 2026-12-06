@@ -1,3 +1,4 @@
+import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/view_toggle.dart';
@@ -19,6 +20,8 @@ class SearchHeader extends StatelessWidget {
     required this.onSubmitted,
     required this.onClear,
     required this.onModeChanged,
+    required this.filtersCount,
+    required this.onFilters,
   });
 
   final double padding;
@@ -32,6 +35,8 @@ class SearchHeader extends StatelessWidget {
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClear;
   final ValueChanged<AnimeViewMode> onModeChanged;
+  final int filtersCount;
+  final VoidCallback onFilters;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -50,6 +55,17 @@ class SearchHeader extends StatelessWidget {
                 onChanged: onChanged,
                 onSubmitted: onSubmitted,
                 onClear: onClear,
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              key: const ValueKey('search-filters-button'),
+              tooltip: 'фильтры поиска',
+              onPressed: onFilters,
+              icon: Badge.count(
+                count: filtersCount,
+                isLabelVisible: filtersCount > 0,
+                child: const AppIcon(AppIcons.funnel, size: 20),
               ),
             ),
           ],

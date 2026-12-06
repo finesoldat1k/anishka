@@ -15,6 +15,7 @@ class OngoingViewModel extends ViewModel {
   bool _refreshing = false;
   bool _hasMore = true;
   String? _error;
+  String? _loadMoreError;
 
   List<ShikimoriAnime> get items => _items;
   bool get loading => _loading;
@@ -22,6 +23,7 @@ class OngoingViewModel extends ViewModel {
   bool get refreshing => _refreshing;
   bool get hasMore => _hasMore;
   String? get error => _error;
+  String? get loadMoreError => _loadMoreError;
 
   Future<void> load({bool refresh = false}) async {
     if (isDisposed) return;
@@ -30,6 +32,7 @@ class OngoingViewModel extends ViewModel {
     _loading = !refresh;
     _loadingMore = false;
     _error = null;
+    _loadMoreError = null;
     notifyChanges();
     try {
       final items = await _fetchPage(1, refresh: refresh);
@@ -54,13 +57,19 @@ class OngoingViewModel extends ViewModel {
     }
   }
 
-  Future<void> loadMore() async {
-    if (isDisposed || _loadingMore || _loading || _refreshing || !_hasMore) {
+  Future<void> loadMore({bool retry = false}) async {
+    if (isDisposed ||
+        _loadingMore ||
+        _loading ||
+        _refreshing ||
+        !_hasMore ||
+        (_loadMoreError != null && !retry)) {
       return;
     }
     final generation = requestGeneration;
     final nextPage = _page + 1;
     _loadingMore = true;
+    _loadMoreError = null;
     notifyChanges();
     try {
       final items = await _fetchPage(nextPage);
@@ -72,9 +81,8 @@ class OngoingViewModel extends ViewModel {
       _hasMore = items.length >= pageSize && fresh.isNotEmpty;
     } catch (error) {
       if (!isCurrentRequest(generation)) return;
-      // A refresh restarts paging; scroll ticks must not create a retry loop.
-      _hasMore = false;
-      publishNotice(userMessage(error));
+      // Keep the page available for an explicit retry without a scroll loop.
+      _loadMoreError = userMessage(error);
     } finally {
       if (isCurrentRequest(generation)) {
         _loadingMore = false;
@@ -88,7 +96,6 @@ class OngoingViewModel extends ViewModel {
         refresh: refresh,
         limit: pageSize,
         page: page,
-        status: 'ongoing',
         order: 'popularity',
       );
 }

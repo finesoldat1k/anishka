@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/repositories/anime_catalog_repository.dart';
 import 'package:anishka/data/storage/search_store.dart';
@@ -27,48 +28,62 @@ class SearchViewModel extends ViewModel {
   final Duration debounceDuration;
   Timer? _debounce;
   String _query = '';
+  AnimeSearchFilters _filters = const AnimeSearchFilters();
   bool _loading = false;
   String? _error;
   List<ShikimoriAnime> _results = const [];
 
   String get query => _query;
+  AnimeSearchFilters get filters => _filters;
+  bool get hasSearch => _query.isNotEmpty || !_filters.isEmpty;
   bool get loading => _loading;
   String? get error => _error;
   List<ShikimoriAnime> get results => _results;
 
   String get statusText {
-    if (_query.isEmpty) return 'поиск по каталогу';
+    if (!hasSearch) return 'поиск по каталогу';
     final query = _query.toLowerCase();
-    if (_loading) return 'ищем «$query»';
+    if (_loading) return query.isEmpty ? 'подбираем аниме' : 'ищем «$query»';
     if (_error != null) return 'не удалось выполнить поиск';
+    if (query.isEmpty) return '${releasesLabel(_results.length)} по фильтрам';
     return '${releasesLabel(_results.length)} по запросу «$query»';
   }
 
-  /// Debounces a trimmed query; blank input clears and invalidates pending work.
+  /// Debounces a trimmed query while retaining the selected catalog filters.
   void changeQuery(String value) {
     final request = _beginQuery(value);
     if (request == null) return;
     _debounce = Timer(
       debounceDuration,
-      () => _run(request.query, request.generation),
+      () => _run(request.query, request.filters, request.generation),
     );
   }
 
   /// Searches immediately, cancelling typing delays and invalidating older work.
-  /// Blank input resets the page; disposed or superseded requests do nothing.
+  /// Blank input with no filters resets the page; older requests do nothing.
   Future<void> submit(String value) async {
     final request = _beginQuery(value);
     if (request == null) return;
-    await _run(request.query, request.generation);
+    await _run(request.query, request.filters, request.generation);
   }
+
+  Future<void> setFilters(AnimeSearchFilters filters) async {
+    if (isDisposed || filters == _filters) return;
+    _filters = filters;
+    await submit(_query);
+  }
+
+  Future<List<AnimeGenre>> loadGenres() => _repository.getSearchGenres();
 
   /// Shares state setup for typing and submission, then rechecks listener edits.
   /// A listener can clear or replace a query while loading is being announced.
-  ({String query, int generation})? _beginQuery(String value) {
+  ({String query, AnimeSearchFilters filters, int generation})? _beginQuery(
+    String value,
+  ) {
     if (isDisposed) return null;
     _debounce?.cancel();
     final query = value.trim();
-    if (query.isEmpty) {
+    if (query.isEmpty && _filters.isEmpty) {
       clear();
       return null;
     }
@@ -78,7 +93,7 @@ class SearchViewModel extends ViewModel {
     _error = null;
     notifyChanges();
     return isCurrentRequest(generation)
-        ? (query: query, generation: generation)
+        ? (query: query, filters: _filters, generation: generation)
         : null;
   }
 
@@ -88,6 +103,7 @@ class SearchViewModel extends ViewModel {
     _debounce?.cancel();
     beginRequest();
     _query = '';
+    _filters = const AnimeSearchFilters();
     _loading = false;
     _error = null;
     _results = const [];
@@ -95,16 +111,25 @@ class SearchViewModel extends ViewModel {
   }
 
   /// Publishes results and history only while this request still owns the page.
-  Future<void> _run(String query, int generation) async {
+  Future<void> _run(
+    String query,
+    AnimeSearchFilters filters,
+    int generation,
+  ) async {
     if (!isCurrentRequest(generation)) return;
     try {
-      final results = await _repository.searchShikimori(query);
+      final results = await _repository.searchShikimori(
+        query,
+        filters: filters,
+      );
       if (!isCurrentRequest(generation)) return;
       _results = List.unmodifiable(results);
       _loading = false;
       _error = null;
       notifyChanges();
-      if (isCurrentRequest(generation)) _history.addToHistory(query);
+      if (isCurrentRequest(generation) && query.isNotEmpty) {
+        _history.addToHistory(query);
+      }
     } catch (error) {
       if (!isCurrentRequest(generation)) return;
       _results = const [];

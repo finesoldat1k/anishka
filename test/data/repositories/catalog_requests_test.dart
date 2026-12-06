@@ -4,6 +4,7 @@ import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/poster_provider.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +202,37 @@ void main() {
     expect(cached.single.screenshots, ['still.jpg']);
     expect(provider.calls, 1);
   });
+
+  test('filtered search skips providers that cannot apply filters', () async {
+    final unfiltered = _Metadata('plain')..respond = () async => [_item(1)];
+    final filtered = _FilteredMetadata()..respond = () async => [_item(2)];
+    final repository = _repository([unfiltered, filtered]);
+    const filters = AnimeSearchFilters(kind: 'movie');
+
+    expect(_ids(await repository.search(query: 'anime', filters: filters)), [
+      2,
+    ]);
+    expect(unfiltered.calls, 0);
+    expect(filtered.receivedFilters, [filters]);
+  });
+
+  test(
+    'filtered provider failure does not return unfiltered results',
+    () async {
+      final unfiltered = _Metadata('plain')..respond = () async => [_item(1)];
+      const failure = ApiException('offline', statusCode: 503);
+      final filtered = _FilteredMetadata()..respond = () async => throw failure;
+      final repository = _repository([unfiltered, filtered]);
+      await expectLater(
+        repository.search(
+          query: 'anime',
+          filters: const AnimeSearchFilters(kind: 'movie'),
+        ),
+        throwsA(same(failure)),
+      );
+      expect(unfiltered.calls, 0);
+    },
+  );
 }
 
 UnifiedMetadata _item(int id) =>
@@ -305,4 +337,24 @@ class _Posters implements PosterProvider {
     requests.add(ids.toList());
     return response.future;
   }
+}
+
+class _FilteredMetadata extends _Metadata
+    implements FilteredSearchMetadataProvider {
+  _FilteredMetadata() : super('filtered');
+
+  final receivedFilters = <AnimeSearchFilters>[];
+
+  @override
+  Future<List<UnifiedMetadata>> searchFiltered({
+    required String query,
+    int limit = 50,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
+  }) {
+    receivedFilters.add(filters);
+    return _respond();
+  }
+
+  @override
+  Future<List<AnimeGenre>> getGenres() async => const [];
 }

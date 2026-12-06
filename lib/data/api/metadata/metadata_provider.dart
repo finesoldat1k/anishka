@@ -1,6 +1,7 @@
 // Core interfaces for metadata providers (catalog, search, details, images).
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
 import 'package:anishka/data/api/service_info.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 
 /// Common interface for all metadata providers.
 abstract interface class MetadataProvider implements ServiceInfo {
@@ -37,6 +38,18 @@ abstract interface class CatalogMetadataProvider implements MetadataProvider {
     String? status,
     String? kind,
   });
+}
+
+/// Providers that apply structured search filters to the entire catalog.
+abstract interface class FilteredSearchMetadataProvider
+    implements MetadataProvider {
+  Future<List<UnifiedMetadata>> searchFiltered({
+    required String query,
+    int limit = 50,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
+  });
+
+  Future<List<AnimeGenre>> getGenres();
 }
 
 /// Registry to manage enabled/disabled metadata providers with priority

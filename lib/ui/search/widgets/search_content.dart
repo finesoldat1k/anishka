@@ -1,3 +1,4 @@
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
@@ -15,6 +16,7 @@ class SearchContent extends StatelessWidget {
   const SearchContent({
     super.key,
     required this.query,
+    this.filters = const AnimeSearchFilters(),
     required this.loading,
     required this.error,
     required this.results,
@@ -33,6 +35,7 @@ class SearchContent extends StatelessWidget {
   });
 
   final String query;
+  final AnimeSearchFilters filters;
   final bool loading;
   final String? error;
   final List<ShikimoriAnime> results;
@@ -51,7 +54,7 @@ class SearchContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (query.isEmpty) {
+    if (query.isEmpty && filters.isEmpty) {
       return SearchStart(
         key: const ValueKey('start'),
         suggestions: suggestions,
@@ -82,13 +85,15 @@ class SearchContent extends StatelessWidget {
         key: const ValueKey('empty'),
         icon: AppIcons.magnifyingGlassMinus,
         title: 'ничего не нашлось',
-        message: 'попробуйте другое название или проверьте раскладку.',
-        actionLabel: 'очистить поиск',
+        message: filters.isEmpty
+            ? 'попробуйте другое название или проверьте раскладку.'
+            : 'попробуйте другое название или измените фильтры.',
+        actionLabel: 'сбросить поиск',
         onAction: onClear,
       );
     }
 
-    final resultsId = 'results-$query-${mode.name}';
+    final resultsId = 'results-$query-${filters.cacheKey}-${mode.name}';
     return AppWheelScroll(
       // The switcher keeps both result panes mounted during a transition.
       key: ValueKey(resultsId),

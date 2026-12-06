@@ -5,11 +5,13 @@ import 'package:anishka/config/shikimori_config.dart';
 import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/metadata_provider.dart';
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/utils/json_utils.dart';
 import 'package:dio/dio.dart';
 
-class Shikimori implements CatalogMetadataProvider {
+class Shikimori
+    implements CatalogMetadataProvider, FilteredSearchMetadataProvider {
   Shikimori({Dio? dio})
     : _dio =
           dio ??
@@ -38,17 +40,51 @@ class Shikimori implements CatalogMetadataProvider {
   Future<List<UnifiedMetadata>> search({
     required String query,
     int limit = 50,
+  }) => searchFiltered(query: query, limit: limit);
+
+  @override
+  Future<List<UnifiedMetadata>> searchFiltered({
+    required String query,
+    int limit = 50,
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
   }) async {
     try {
       final response = await _dio.get(
         '/animes',
         queryParameters: {
-          'search': query,
-          'limit': limit,
-          'order': 'popularity',
+          if (query.trim().isNotEmpty) 'search': query.trim(),
+          'limit': limit.clamp(1, 50),
+          ...filters.toQueryParameters(),
         },
       );
       return _animeList(response.data);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  @override
+  Future<List<AnimeGenre>> getGenres() async {
+    try {
+      final response = await _dio.get('/genres');
+      if (response.data is! List) {
+        throw const FormatException('Ответ Shikimori должен быть списком.');
+      }
+      final genres = <int, AnimeGenre>{};
+      for (final entry in response.data as List) {
+        if (entry is! Map || entry['entry_type'] != 'Anime') continue;
+        final id = asInt(entry['id']) ?? 0;
+        final russian = asString(entry['russian'])?.trim() ?? '';
+        final name = russian.isEmpty
+            ? asString(entry['name'])?.trim() ?? ''
+            : russian;
+        if (id > 0 && name.isNotEmpty) {
+          genres[id] = AnimeGenre(id: id, name: name.toLowerCase());
+        }
+      }
+      return List.unmodifiable(
+        genres.values.toList()..sort((a, b) => a.name.compareTo(b.name)),
+      );
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

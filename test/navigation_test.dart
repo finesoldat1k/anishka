@@ -5,6 +5,7 @@ import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
@@ -537,7 +538,140 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('catalog fills a tall window without a preliminary scroll', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    tester.view.physicalSize = const Size(1280, 6000);
+    fixture.repository.catalogPage = (page, limit) async =>
+        page == 1 ? _items.take(limit).toList() : [_items[30]];
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    expect(fixture.repository.catalogPages, [1, 2]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('catalog retries the failed page without clearing loaded anime', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    var failed = false;
+    fixture.repository.catalogPage = (page, limit) async {
+      if (page == 1) return _items.take(limit).toList();
+      if (!failed) {
+        failed = true;
+        throw StateError('offline');
+      }
+      return _items.skip(30).take(2).toList();
+    };
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final catalog = find.descendant(
+      of: find.byType(OngoingView),
+      matching: find.byType(CustomScrollView),
+    );
+    final position = _position(tester, catalog);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(fixture.repository.catalogPages, [1, 2]);
+    final retry = find.byKey(const ValueKey('catalog-load-more-retry'));
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(fixture.repository.catalogPages, [1, 2, 2]);
+    expect(retry, findsNothing);
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('32 релиза'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final grid in [true, false]) {
+    testWidgets('catalog loads successive pages on scroll, grid=$grid', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final fixture = await _Fixture.create(tester, grid: grid);
+      fixture.repository.catalogPage = (page, limit) async => page <= 4
+          ? List.generate(
+              limit,
+              (index) => ShikimoriAnime.fromJson({
+                'id': (page - 1) * limit + index + 1,
+                'name': 'anime ${(page - 1) * limit + index + 1}',
+              }),
+            )
+          : [];
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      final catalog = find.descendant(
+        of: find.byType(OngoingView),
+        matching: find.byType(CustomScrollView),
+      );
+      for (var page = 2; page <= 5; page++) {
+        _position(
+          tester,
+          catalog,
+        ).jumpTo(_position(tester, catalog).maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(fixture.repository.catalogPages.last, page);
+      }
+      _position(
+        tester,
+        catalog,
+      ).jumpTo(_position(tester, catalog).maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(fixture.repository.catalogPages, [1, 2, 3, 4, 5]);
+      expect(
+        fixture.repository.catalogStatuses.every((status) => status == null),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'search applies and resets filters without a title, grid=$grid',
+      (tester) async {
+        final fixture = await _Fixture.create(tester, grid: grid);
+        await tester.pumpWidget(fixture.app);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('открыть поиск'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-filters-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-filter-kind')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('фильм').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-filters-apply')));
+        await tester.pumpAndSettle();
+
+        expect(fixture.repository.searchRequests.last, (
+          '',
+          const AnimeSearchFilters(kind: 'movie'),
+        ));
+        expect(find.textContaining('по фильтрам'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SearchScreen),
+            matching: find.byType(CustomScrollView),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('search-filters-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-filters-reset')));
+        await tester.tap(find.byKey(const ValueKey('search-filters-apply')));
+        await tester.pumpAndSettle();
+        expect(fixture.repository.searchRequests, hasLength(1));
+        expect(find.text('поиск по каталогу'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets(
       'home and search scrollbars drag before wheel input, grid=$grid',
       (tester) async {
@@ -615,7 +749,7 @@ void main() {
         await tester.tap(find.byTooltip('назад'));
         await tester.pumpAndSettle();
         expect(_position(tester, library).pixels, closeTo(libraryOffset, 1));
-        await tester.tap(find.text('сейчас'));
+        await tester.tap(find.text('каталог'));
         await tester.pumpAndSettle();
         expect(_position(tester, catalog).pixels, closeTo(offset, 1));
         await tester.tap(find.text('избранное'));
@@ -787,6 +921,10 @@ class _Repository extends UnifiedRepository {
   final stream = Completer<ResolvedStream?>();
   AnimeSource? playbackSource;
   List<AnimeSource> additionalSources = [];
+  Future<List<ShikimoriAnime>> Function(int page, int limit)? catalogPage;
+  final catalogPages = <int>[];
+  final catalogStatuses = <String?>[];
+  final searchRequests = <(String, AnimeSearchFilters)>[];
 
   @override
   Future<AnimeRelease> release(int id, {bool refresh = false}) async =>
@@ -806,13 +944,27 @@ class _Repository extends UnifiedRepository {
     String order = 'popularity',
     String? status,
     String? kind,
-  }) async => page == 1 ? _items : [];
+  }) async {
+    catalogPages.add(page);
+    catalogStatuses.add(status);
+    return catalogPage?.call(page, limit) ?? (page == 1 ? _items : []);
+  }
 
   @override
   Future<List<ShikimoriAnime>> searchShikimori(
     String query, {
     bool refresh = false,
-  }) async => _items;
+    AnimeSearchFilters filters = const AnimeSearchFilters(),
+  }) async {
+    searchRequests.add((query, filters));
+    return _items;
+  }
+
+  @override
+  Future<List<AnimeGenre>> getSearchGenres() async => const [
+    AnimeGenre(id: 1, name: 'экшен'),
+    AnimeGenre(id: 4, name: 'комедия'),
+  ];
 
   @override
   Future<AnimeWithSources> getAnimeWithSources(
