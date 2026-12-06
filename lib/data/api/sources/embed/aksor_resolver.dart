@@ -60,15 +60,21 @@ class AksorResolver implements EmbedResolver {
       }
       if (urls.isEmpty) return null;
 
+      const headers = {'Referer': 'https://old.yummyani.me/'};
+      final streams = urls.map(
+        (key, streamUrl) => MapEntry(
+          key,
+          ResolvedStream(
+            url: streamUrl,
+            kind: StreamKind.fromUrl(streamUrl),
+            headers: headers,
+            quality: key,
+          ),
+        ),
+      );
       final key = pickQuality(urls.keys, requested: quality);
       if (key == null) return null;
-      final streamUrl = urls[key]!;
-      return ResolvedStream(
-        url: streamUrl,
-        kind: StreamKind.fromUrl(streamUrl),
-        headers: const {'Referer': 'https://old.yummyani.me/'},
-        quality: key,
-      );
+      return streams[key]!.copyWith(variants: streams);
     } catch (_) {
       return null;
     }

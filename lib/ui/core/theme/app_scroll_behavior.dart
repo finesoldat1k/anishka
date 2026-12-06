@@ -14,9 +14,6 @@ const _thumbPlatforms = {
   TargetPlatform.macOS,
 };
 
-// Keep a generous gap between desktop/Web content and the scrollbar thumb.
-const _thumbGutter = 32.0;
-
 bool _smoothWheelEnabled(TargetPlatform platform) =>
     !kIsWeb && _wheelPlatforms.contains(platform);
 
@@ -106,20 +103,238 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     if (controller != null &&
         !horizontal &&
         _thumbPlatforms.contains(platform)) {
-      // Keep overflowing desktop/Web content clear of the visible thumb.
-      final content = Padding(
-        padding: const EdgeInsets.only(right: _thumbGutter),
-        child: result,
-      );
+      final scrollbarScope = _RightEdgeScrollbarScopeState.maybeOf(context);
+      if (scrollbarScope != null) {
+        scrollbarScope.register(controller);
+        return result;
+      }
       result = Scrollbar(
         controller: controller,
         thumbVisibility: true,
         interactive: true,
-        child: content,
+        child: result,
       );
     }
     return result;
   }
+}
+
+/// Shows the active page scrollbar at the window edge without constraining the
+/// page's centered content.
+class RightEdgeScrollbarScope extends StatefulWidget {
+  const RightEdgeScrollbarScope({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<RightEdgeScrollbarScope> createState() =>
+      _RightEdgeScrollbarScopeState();
+}
+
+class _RightEdgeScrollbarScopeState extends State<RightEdgeScrollbarScope> {
+  ScrollPosition? _position;
+  double _minExtent = 0;
+  double _maxExtent = 0;
+  double _pixels = 0;
+  double _viewport = 0;
+  double? _dragStartY;
+  double _dragStartPixels = 0;
+  bool _hovered = false;
+  bool _capturePending = false;
+  ({
+    ScrollPosition? position,
+    double minExtent,
+    double maxExtent,
+    double pixels,
+    double viewport,
+  })?
+  _pendingCapture;
+
+  static _RightEdgeScrollbarScopeState? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_RightEdgeScrollbarScopeData>()
+      ?.state;
+
+  void register(ScrollController controller) {
+    if (!controller.hasClients || controller.positions.length != 1) return;
+    final position = controller.position;
+    if (identical(position, _position)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !controller.hasClients ||
+          controller.positions.length != 1) {
+        return;
+      }
+      final activePosition = controller.position;
+      if (!identical(activePosition, position)) return;
+      // Metrics draw the thumb; its position is also needed for the first drag.
+      _capture(activePosition, position: activePosition);
+    });
+  }
+
+  void _capture(ScrollMetrics metrics, {required ScrollPosition? position}) {
+    if (metrics.axis != Axis.vertical) return;
+    _pendingCapture = (
+      position: position,
+      minExtent: metrics.minScrollExtent,
+      maxExtent: metrics.maxScrollExtent,
+      pixels: metrics.pixels,
+      viewport: metrics.viewportDimension,
+    );
+    if (_capturePending) return;
+    _capturePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _capturePending = false;
+      final pending = _pendingCapture;
+      _pendingCapture = null;
+      if (!mounted || pending == null) return;
+      if (identical(pending.position, _position) &&
+          pending.minExtent == _minExtent &&
+          pending.maxExtent == _maxExtent &&
+          pending.pixels == _pixels &&
+          pending.viewport == _viewport) {
+        return;
+      }
+      setState(() {
+        _position = pending.position ?? _position;
+        _minExtent = pending.minExtent;
+        _maxExtent = pending.maxExtent;
+        _pixels = pending.pixels;
+        _viewport = pending.viewport;
+      });
+    });
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    final notificationContext = notification.context;
+    final position = notificationContext == null
+        ? null
+        : Scrollable.maybeOf(notificationContext)?.position;
+    _capture(notification.metrics, position: position);
+    return false;
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _dragStartY = details.globalPosition.dy;
+    _dragStartPixels = _pixels;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details, double trackHeight) {
+    final startY = _dragStartY;
+    final position = _position;
+    final range = _maxExtent - _minExtent;
+    final thumbHeight = _thumbHeight(trackHeight);
+    final travel = trackHeight - thumbHeight;
+    if (startY == null || position == null || range <= 0 || travel <= 0) {
+      return;
+    }
+    if (!position.hasContentDimensions) return;
+    final next =
+        _dragStartPixels +
+        (details.globalPosition.dy - startY) * range / travel;
+    position.jumpTo(next.clamp(_minExtent, _maxExtent));
+  }
+
+  double _thumbHeight(double trackHeight) {
+    final range = _maxExtent - _minExtent;
+    if (range <= 0 || trackHeight <= 0) return 0;
+    return (_viewport / (range + _viewport) * trackHeight).clamp(
+      32.0,
+      trackHeight,
+    );
+  }
+
+  double _thumbTop(double trackHeight, double thumbHeight) {
+    final range = _maxExtent - _minExtent;
+    final travel = trackHeight - thumbHeight;
+    if (range <= 0 || travel <= 0) return 0;
+    return ((_pixels - _minExtent) / range * travel).clamp(0.0, travel);
+  }
+
+  @override
+  Widget build(BuildContext context) => _RightEdgeScrollbarScopeData(
+    state: this,
+    child: NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          _capture(
+            notification.metrics,
+            position: Scrollable.maybeOf(notification.context)?.position,
+          );
+          return false;
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (_maxExtent > _minExtent &&
+                _thumbPlatforms.contains(Theme.of(context).platform))
+              Positioned(
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: 16,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final trackHeight = constraints.maxHeight;
+                    final thumbHeight = _thumbHeight(trackHeight);
+                    final top = _thumbTop(trackHeight, thumbHeight);
+                    final color =
+                        Theme.of(context).scrollbarTheme.thumbColor
+                            ?.resolve(const <WidgetState>{}) ??
+                        Theme.of(context).colorScheme.onSurfaceVariant;
+                    return MouseRegion(
+                      onEnter: (_) {
+                        if (!_hovered) setState(() => _hovered = true);
+                      },
+                      onExit: (_) {
+                        if (_hovered) setState(() => _hovered = false);
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onVerticalDragStart: _onDragStart,
+                        onVerticalDragUpdate: (details) =>
+                            _onDragUpdate(details, trackHeight),
+                        onVerticalDragEnd: (_) => _dragStartY = null,
+                        child: Align(
+                          alignment: Alignment.topRight,
+                          child: Padding(
+                            padding: EdgeInsets.only(top: top, right: 3),
+                            child: AnimatedContainer(
+                              key: const ValueKey('page-scrollbar-thumb'),
+                              duration: const Duration(milliseconds: 120),
+                              width: _hovered ? 8 : 5,
+                              height: thumbHeight,
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _RightEdgeScrollbarScopeData extends InheritedWidget {
+  const _RightEdgeScrollbarScopeData({
+    required this.state,
+    required super.child,
+  });
+
+  final _RightEdgeScrollbarScopeState state;
+
+  @override
+  bool updateShouldNotify(_RightEdgeScrollbarScopeData oldWidget) =>
+      !identical(state, oldWidget.state);
 }
 
 /// Opts an existing scroll controller into native desktop wheel animation.

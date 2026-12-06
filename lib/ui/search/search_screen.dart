@@ -1,6 +1,7 @@
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
+import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
 import 'package:anishka/ui/search/view_models/search_view_model.dart';
 import 'package:anishka/ui/search/widgets/search_content.dart';
@@ -86,37 +87,39 @@ class _SearchScreenState extends State<SearchScreen> {
       listenable: _model,
       builder: (context, _) => AppPage(
         onBack: _back,
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-              child: Column(
-                children: [
-                  SearchHeader(
-                    padding: padding,
-                    short: short,
-                    status: _model.statusText,
-                    mode: settings.viewMode,
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    loading: _model.loading,
-                    onChanged: _model.changeQuery,
-                    onSubmitted: _model.submit,
-                    onClear: _clear,
-                    onModeChanged: settings.setViewMode,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(padding, 0, padding, 0),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: _content(context, settings.viewMode),
+        child: RightEdgeScrollbarScope(
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+                child: Column(
+                  children: [
+                    SearchHeader(
+                      padding: padding,
+                      short: short,
+                      status: _model.statusText,
+                      mode: settings.viewMode,
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      loading: _model.loading,
+                      onChanged: _model.changeQuery,
+                      onSubmitted: _model.submit,
+                      onClear: _clear,
+                      onModeChanged: settings.setViewMode,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(padding, 0, padding, 0),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: _content(context, settings.viewMode),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

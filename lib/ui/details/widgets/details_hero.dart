@@ -87,11 +87,11 @@ class DetailsHero extends StatelessWidget {
               minHeight: compact ? 0 : 480,
             ),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                padding,
-                MediaQuery.paddingOf(context).top + (compact ? 78 : 104),
-                padding,
-                compact ? 32 : 48,
+              padding: pageInsets(
+                context,
+                horizontal: padding,
+                top: MediaQuery.paddingOf(context).top + (compact ? 78 : 104),
+                bottom: compact ? 32 : 48,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

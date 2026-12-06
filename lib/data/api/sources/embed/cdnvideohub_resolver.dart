@@ -126,27 +126,47 @@ class CdnVideoHubResolver implements EmbedResolver {
       'User-Agent': embedUserAgent,
       'Referer': 'https://animego.me/',
     };
-
-    if (quality == 'auto' && hls != null && hls.isNotEmpty) {
-      return ResolvedStream(url: hls, kind: StreamKind.hls, headers: headers);
-    }
-    if (mp4.isNotEmpty) {
-      final key = pickQuality(mp4.keys, requested: quality);
-      if (key != null) {
-        final url = mp4[key]!;
-        return ResolvedStream(
-          url: url,
-          kind: StreamKind.fromUrl(url),
+    final variants = mp4.map(
+      (key, value) => MapEntry(
+        key,
+        ResolvedStream(
+          url: value,
+          kind: StreamKind.fromUrl(value),
           headers: headers,
           quality: key,
-        );
+        ),
+      ),
+    );
+
+    if (quality == 'auto' && hls != null && hls.isNotEmpty) {
+      return ResolvedStream(
+        url: hls,
+        kind: StreamKind.hls,
+        headers: headers,
+        variants: variants,
+      );
+    }
+    if (variants.isNotEmpty) {
+      final key = pickQuality(variants.keys, requested: quality);
+      if (key != null) {
+        return variants[key]!.copyWith(variants: variants);
       }
     }
     if (hls != null && hls.isNotEmpty) {
-      return ResolvedStream(url: hls, kind: StreamKind.hls, headers: headers);
+      return ResolvedStream(
+        url: hls,
+        kind: StreamKind.hls,
+        headers: headers,
+        variants: variants,
+      );
     }
     if (dash != null && dash.isNotEmpty) {
-      return ResolvedStream(url: dash, kind: StreamKind.dash, headers: headers);
+      return ResolvedStream(
+        url: dash,
+        kind: StreamKind.dash,
+        headers: headers,
+        variants: variants,
+      );
     }
     return null;
   }

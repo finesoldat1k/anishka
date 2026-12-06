@@ -1,6 +1,7 @@
 import 'package:anishka/ui/core/widgets/anime_card.dart';
 import 'package:anishka/ui/core/widgets/anime_skeleton.dart';
 import 'package:anishka/ui/core/widgets/skeleton.dart';
+import 'package:anishka/utils/layout.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DetailsBodySkeleton extends StatelessWidget {
@@ -23,7 +24,12 @@ class DetailsBodySkeleton extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1280),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(padding, 28, padding, 32),
+          padding: pageInsets(
+            context,
+            horizontal: padding,
+            top: 28,
+            bottom: 32,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

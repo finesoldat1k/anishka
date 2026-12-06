@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/skeleton.dart';
+import 'package:anishka/utils/layout.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DetailsHeroSkeleton extends StatelessWidget {
@@ -82,11 +83,11 @@ class DetailsHeroSkeleton extends StatelessWidget {
             minHeight: compact ? 0 : 480,
           ),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              padding,
-              MediaQuery.paddingOf(context).top + (compact ? 78 : 104),
-              padding,
-              compact ? 32 : 48,
+            padding: pageInsets(
+              context,
+              horizontal: padding,
+              top: MediaQuery.paddingOf(context).top + (compact ? 78 : 104),
+              bottom: compact ? 32 : 48,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

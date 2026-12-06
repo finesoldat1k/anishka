@@ -270,6 +270,34 @@ void main() {
     expect(settings.themeId, AppThemeDefinition.graphite.id);
   });
 
+  testWidgets('settings scrollbar drags immediately after opening on Linux', (
+    tester,
+  ) async {
+    await _pumpSettings(
+      tester,
+      const Size(1280, 520),
+      platform: TargetPlatform.linux,
+    );
+
+    final position = Scrollable.of(
+      tester.element(find.text('вид каталога')),
+      axis: Axis.vertical,
+    ).position;
+    expect(position.pixels, 0);
+    expect(position.maxScrollExtent, greaterThan(0));
+
+    final thumb = find.byKey(const ValueKey('page-scrollbar-thumb'));
+    await tester.dragFrom(
+      tester.getCenter(thumb),
+      const Offset(0, 80),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+
+    expect(position.pixels, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('one Linux mouse notch animates the player settings page', (
     tester,
   ) async {

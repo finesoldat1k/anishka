@@ -59,7 +59,7 @@ class DetailsSections extends StatelessWidget {
         ),
         SliverToBoxAdapter(
           child: _SectionFrame(
-            padding: EdgeInsets.fromLTRB(padding, 28, padding, 0),
+            padding: pageInsets(context, horizontal: padding, top: 28),
             child: DetailsBody(
               anime: anime,
               compact: compact,
@@ -70,7 +70,7 @@ class DetailsSections extends StatelessWidget {
         if (anime.related.isNotEmpty || loadingDetails)
           SliverToBoxAdapter(
             child: _SectionFrame(
-              padding: EdgeInsets.fromLTRB(padding, 24, padding, 0),
+              padding: pageInsets(context, horizontal: padding, top: 24),
               child: RelatedReleases(
                 items: anime.related,
                 onOpen: onOpenRelated,
@@ -85,7 +85,7 @@ class DetailsSections extends StatelessWidget {
         if (trailerId?.isNotEmpty == true)
           SliverToBoxAdapter(
             child: _SectionFrame(
-              padding: EdgeInsets.fromLTRB(padding, 16, padding, 0),
+              padding: pageInsets(context, horizontal: padding, top: 16),
               child: TrailerSection(
                 trailerYoutubeId: trailerId,
                 trailerThumbnail: anime.shikimoriAnime.trailerThumbnail,
@@ -96,7 +96,7 @@ class DetailsSections extends StatelessWidget {
           ),
         SliverToBoxAdapter(
           child: _SectionFrame(
-            padding: EdgeInsets.symmetric(horizontal: padding),
+            padding: pageInsets(context, horizontal: padding),
             child: const SourceNote(),
           ),
         ),

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:anishka/data/api/sources/embed/aksor_resolver.dart';
 import 'package:anishka/data/api/sources/embed/aniboom_resolver.dart';
 import 'package:anishka/data/api/sources/embed/cdnvideohub_resolver.dart';
@@ -6,7 +9,10 @@ import 'package:anishka/data/api/sources/embed/kodik_resolver.dart';
 import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/api/sources/hdrezka.dart';
 import 'package:anishka/data/api/sources/sameband.dart';
+import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/services/playback/playback_stream_cache.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -220,6 +226,46 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'auto HLS playback still exposes its selectable MP4 qualities',
+      () async {
+        final dio = Dio()
+          ..httpClientAdapter = _JsonAdapter(
+            (_) => {
+              'sources': {
+                'hlsUrl': 'https://cdn.example/master.m3u8',
+                'mpegFullHdUrl': 'https://cdn.example/1080.mp4',
+                'mpegHighUrl': 'https://cdn.example/720.mp4',
+                'mpegMediumUrl': 'https://cdn.example/480.mp4',
+              },
+            },
+          );
+        addTearDown(dio.close);
+
+        final stream = await CdnVideoHubResolver(
+          dio: dio,
+        ).resolve('https://plapi.cdnvideohub.com/api/v1/player/sv/video/123');
+
+        expect(stream?.kind, StreamKind.hls);
+        expect(stream?.variants.keys, ['1080', '720', '480']);
+        final cache = PlaybackStreamCache();
+        cache.remember(_resolvableEpisode(), stream!);
+        expect(cache.menuOptions(_resolvableEpisode()), [
+          'auto',
+          '1080',
+          '720',
+          '480',
+        ]);
+        expect(
+          (await CdnVideoHubResolver(dio: dio).resolve(
+            'https://plapi.cdnvideohub.com/api/v1/player/sv/video/123',
+            quality: '720',
+          ))?.url,
+          'https://cdn.example/720.mp4',
+        );
+      },
+    );
   });
 
   group('Sibnet parsing', () {
@@ -241,5 +287,55 @@ void main() {
       );
       expect(AksorResolver.parseVideoId('https://player.aksor.tv/'), isNull);
     });
+
+    test('resolved videos expose all qualities for switching', () async {
+      final dio = Dio()
+        ..httpClientAdapter = _JsonAdapter(
+          (_) => {
+            'qualities': {
+              'q1080': 'https://cdn.example/1080.mp4',
+              'q720': 'https://cdn.example/720.mp4',
+              'q480': 'https://cdn.example/480.mp4',
+            },
+          },
+        );
+      addTearDown(dio.close);
+
+      final stream = await AksorResolver(dio: dio)
+          .resolve('https://player.aksor.tv/video/123');
+
+      expect(stream?.quality, '1080');
+      expect(stream?.variants.keys, ['1080', '720', '480']);
+      expect(stream?.variants['720']?.url, 'https://cdn.example/720.mp4');
+    });
   });
+}
+
+AnimeEpisode _resolvableEpisode() => AnimeEpisode.fromJson({
+  'id': 'quality-test',
+  'ordinal': 1,
+  'resolver_source': 'test',
+  'resolver_id': 'quality-test',
+});
+
+class _JsonAdapter implements HttpClientAdapter {
+  _JsonAdapter(this.body);
+
+  final Map<String, dynamic> Function(RequestOptions options) body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode(body(options)),
+    200,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
 }

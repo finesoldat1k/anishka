@@ -9,6 +9,23 @@ double pagePadding(double width) {
   return 16;
 }
 
+/// Keeps foreground content inside system gestures while allowing page
+/// backgrounds to extend edge-to-edge.
+EdgeInsets pageInsets(
+  BuildContext context, {
+  required double horizontal,
+  double top = 0,
+  double bottom = 0,
+}) {
+  final safeArea = MediaQuery.paddingOf(context);
+  return EdgeInsets.fromLTRB(
+    horizontal + safeArea.left,
+    top,
+    horizontal + safeArea.right,
+    bottom,
+  );
+}
+
 /// Insets for sliver lists whose header is centered in a constrained box.
 double pageGutter(double width, {required double maxWidth}) {
   final contentWidth = width.clamp(0.0, maxWidth);

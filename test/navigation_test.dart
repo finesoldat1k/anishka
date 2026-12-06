@@ -539,6 +539,45 @@ void main() {
 
   for (final grid in [true, false]) {
     testWidgets(
+      'home and search scrollbars drag before wheel input, grid=$grid',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final fixture = await _Fixture.create(tester, grid: grid);
+        await tester.pumpWidget(fixture.app);
+        await tester.pumpAndSettle();
+
+        final catalog = find.descendant(
+          of: find.byType(OngoingView),
+          matching: find.byType(CustomScrollView),
+        );
+        await _dragInitialPageThumb(tester, catalog);
+
+        await tester.tap(find.text('избранное'));
+        await tester.pumpAndSettle();
+        final library = find.descendant(
+          of: find.byType(LibraryView),
+          matching: find.byType(CustomScrollView),
+        );
+        await _dragInitialPageThumb(tester, library);
+
+        await tester.tap(find.byTooltip('открыть поиск'));
+        await tester.pumpAndSettle();
+        for (final query in ['первый', 'второй']) {
+          await tester.enterText(find.byType(TextField), query);
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+          final results = find.descendant(
+            of: find.byType(SearchScreen),
+            matching: find.byType(CustomScrollView),
+          );
+          await _dragInitialPageThumb(tester, results);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'catalog and library retain scroll after navigation, grid=$grid',
       (tester) async {
         final fixture = await _Fixture.create(tester, grid: grid);
@@ -620,6 +659,25 @@ void main() {
       },
     );
   }
+}
+
+Future<void> _dragInitialPageThumb(
+  WidgetTester tester,
+  Finder scrollView,
+) async {
+  final position = _position(tester, scrollView);
+  expect(position.pixels, 0);
+  expect(position.maxScrollExtent, greaterThan(0));
+  final thumb = find
+      .byKey(const ValueKey('page-scrollbar-thumb'))
+      .hitTestable();
+  await tester.dragFrom(
+    tester.getCenter(thumb),
+    const Offset(0, 80),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pumpAndSettle();
+  expect(position.pixels, greaterThan(0));
 }
 
 Future<void> _navigateBack(WidgetTester tester, String action) async {

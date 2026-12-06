@@ -250,7 +250,7 @@ ThemeData buildAppTheme({
             : 5;
       }),
       thumbColor: WidgetStateProperty.resolveWith(
-        (_) => AppColors.surface.withValues(alpha: 0.8),
+        (_) => AppColors.textMuted.withValues(alpha: 0.5),
       ),
       trackVisibility: const WidgetStatePropertyAll(false),
       crossAxisMargin: 3,

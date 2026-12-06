@@ -29,6 +29,8 @@ class DetailsContent extends StatelessWidget {
     child: SafeArea(
       top: false,
       bottom: false,
+      left: false,
+      right: false,
       child: Stack(
         children: [
           if (loading && child == null)
