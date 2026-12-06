@@ -43,7 +43,7 @@ void main() {
         library: library,
         search: search,
         playback: playback,
-        settings: AppSettingsStore(prefs),
+        settings: AppSettingsStore(prefs)..setHolidayDecorations(false),
       ),
     );
     await tester.pumpAndSettle();
@@ -72,7 +72,7 @@ void main() {
     final search = SearchStore(prefs);
     final playback = PlaybackSettingsStore(prefs);
     final services = _FakeServices(prefs: prefs, result: _result());
-    final settings = AppSettingsStore(prefs);
+    final settings = AppSettingsStore(prefs)..setHolidayDecorations(false);
 
     await tester.pumpWidget(
       AnishkaApp(

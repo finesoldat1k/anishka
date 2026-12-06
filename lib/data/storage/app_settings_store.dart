@@ -82,6 +82,7 @@ class AppSettingsStore extends ChangeNotifier {
       (value) => value.name == _prefs.getString(_densityKey),
       orElse: () => InterfaceDensity.standard,
     );
+    _holidayDecorations = _prefs.getBool(_holidayKey) ?? true;
     _customThemes = _readCustomThemes();
     final savedTheme = _prefs.getString(_themeKey);
     _themeId = _findTheme(savedTheme) == null
@@ -101,6 +102,7 @@ class AppSettingsStore extends ChangeNotifier {
   static const _iconSizeKey = 'anishka.appearance.icons.v1';
   static const _animeCardSizeKey = 'anishka.appearance.cards.v1';
   static const _densityKey = 'anishka.appearance.density.v1';
+  static const _holidayKey = 'anishka.appearance.holiday.v1';
   static const _themeKey = 'anishka.appearance.theme.v1';
   static const _customThemesKey = 'anishka.appearance.custom-themes.v1';
   static const _proxyKey = 'anishka.images.proxy.enabled.v1';
@@ -116,6 +118,7 @@ class AppSettingsStore extends ChangeNotifier {
   late AppIconSize _iconSize;
   late AnimeCardSize _animeCardSize;
   late InterfaceDensity _density;
+  late bool _holidayDecorations;
   late List<AppThemeDefinition> _customThemes;
   late String _themeId;
   late bool _proxyEnabled;
@@ -126,6 +129,7 @@ class AppSettingsStore extends ChangeNotifier {
   AppIconSize get iconSize => _iconSize;
   AnimeCardSize get animeCardSize => _animeCardSize;
   InterfaceDensity get density => _density;
+  bool get holidayDecorations => _holidayDecorations;
   String get themeId => _themeId;
   ThemePalette get themePalette => _previewPalette ?? selectedTheme.palette;
   AppThemeDefinition get selectedTheme => _findTheme(_themeId)!;
@@ -139,6 +143,7 @@ class AppSettingsStore extends ChangeNotifier {
       _iconSize == AppIconSize.standard &&
       _animeCardSize == AnimeCardSize.standard &&
       _density == InterfaceDensity.standard &&
+      _holidayDecorations &&
       _themeId == AppThemeDefinition.graphite.id;
   bool get proxyEnabled => _proxyEnabled;
   String? get preferredProxy => _preferredProxy;
@@ -178,12 +183,20 @@ class AppSettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setHolidayDecorations(bool value) {
+    if (_holidayDecorations == value) return;
+    _holidayDecorations = value;
+    unawaited(_prefs.setBool(_holidayKey, value));
+    notifyListeners();
+  }
+
   void resetAppearance() {
     setViewMode(AnimeViewMode.grid);
     setTextSize(AppTextSize.standard);
     setIconSize(AppIconSize.standard);
     setAnimeCardSize(AnimeCardSize.standard);
     setDensity(InterfaceDensity.standard);
+    setHolidayDecorations(true);
     selectTheme(AppThemeDefinition.graphite.id);
   }
 
@@ -293,6 +306,8 @@ class AppSettingsStore extends ChangeNotifier {
     final density = InterfaceDensity.values.firstWhere(
       (value) => value.name == appearance['density'],
     );
+    final holidayDecorations =
+        appearance['holidayDecorations'] as bool? ?? true;
     final themeId = appearance['themeId'] as String;
     final themes = (appearance['customThemes'] as List<dynamic>)
         .cast<Map<String, dynamic>>()
@@ -304,6 +319,7 @@ class AppSettingsStore extends ChangeNotifier {
     setIconSize(iconSize);
     setAnimeCardSize(cardSize);
     setDensity(density);
+    setHolidayDecorations(holidayDecorations);
     _customThemes = themes;
     await _persistCustomThemes();
     if (!selectTheme(themeId)) {
@@ -324,8 +340,12 @@ class AppSettingsStore extends ChangeNotifier {
       'themeId',
       'customThemes',
     };
-    if (appearance.length != keys.length ||
-        !keys.every(appearance.containsKey)) {
+    if (!keys.every(appearance.containsKey) ||
+        appearance.keys.any(
+          (key) => !keys.contains(key) && key != 'holidayDecorations',
+        ) ||
+        (appearance.containsKey('holidayDecorations') &&
+            appearance['holidayDecorations'] is! bool)) {
       throw const FormatException(
         'В резервной копии повреждены настройки внешнего вида.',
       );
@@ -379,6 +399,7 @@ class AppSettingsStore extends ChangeNotifier {
     'iconSize': _iconSize.name,
     'cardSize': _animeCardSize.name,
     'density': _density.name,
+    'holidayDecorations': _holidayDecorations,
     'themeId': _themeId,
     'customThemes': _customThemes.map(_themeToJson).toList(),
   };

@@ -106,6 +106,13 @@ final configFields = <String, ConfigField>{
     'standard',
     _density,
   ),
+  'anishka.appearance.holiday.v1': const ConfigField(
+    'appearance',
+    'holidayDecorations',
+    true,
+    _bool,
+    required: false,
+  ),
   'anishka.appearance.theme.v1': const ConfigField(
     'appearance',
     'themeId',

@@ -14,6 +14,7 @@ import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/theme/keyboard_scroll.dart';
 import 'package:anishka/ui/core/widgets/app_back_button.dart';
 import 'package:anishka/ui/core/widgets/app_background.dart';
+import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -40,6 +41,8 @@ class AnishkaApp extends StatefulWidget {
 
 class _AnishkaAppState extends State<AnishkaApp> {
   late final AppLifecycleListener _lifecycle;
+  final _playerVisible = ValueNotifier(false);
+  bool _routeUpdateScheduled = false;
   late final ModalRouteStack _modals = ModalRouteStack();
   late final GoRouter _router = createAppRouter(observers: [_modals]);
   late final PageNavigation _navigation = PageNavigation(
@@ -50,6 +53,7 @@ class _AnishkaAppState extends State<AnishkaApp> {
   @override
   void initState() {
     super.initState();
+    _router.routerDelegate.addListener(_updatePlayerVisibility);
     _lifecycle = AppLifecycleListener(
       onInactive: () => unawaited(_flushSettings()),
       onPause: () => unawaited(_flushSettings()),
@@ -58,6 +62,24 @@ class _AnishkaAppState extends State<AnishkaApp> {
         return AppExitResponse.exit;
       },
     );
+  }
+
+  void _updatePlayerVisibility() {
+    if (_routeUpdateScheduled) return;
+    _routeUpdateScheduled = true;
+    // The router also notifies while mounting its initial route. Update the
+    // overlay after layout so that notification never rebuilds an ancestor.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _routeUpdateScheduled = false;
+      if (!mounted) return;
+      final config = _router.routerDelegate.currentConfiguration;
+      final last = config.matches.lastOrNull;
+      final path = last is ImperativeRouteMatch
+          ? last.matches.uri.path
+          : config.uri.path;
+      _playerVisible.value = path.startsWith('/watch/');
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _flushSettings() async {
@@ -71,6 +93,8 @@ class _AnishkaAppState extends State<AnishkaApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _router.routerDelegate.removeListener(_updatePlayerVisibility);
+    _playerVisible.dispose();
     _navigation.dispose();
     _router.dispose();
     super.dispose();
@@ -128,7 +152,18 @@ class _AnishkaAppState extends State<AnishkaApp> {
                   child: AppKeyboardScope(
                     navigatorKey: _router.routerDelegate.navigatorKey,
                     child: AppBackground(
-                      child: child ?? const SizedBox.shrink(),
+                      child: ListenableBuilder(
+                        listenable: _playerVisible,
+                        child: child ?? const SizedBox.shrink(),
+                        builder: (context, child) {
+                          return HolidayOverlay(
+                            enabled:
+                                widget.settings.holidayDecorations &&
+                                !_playerVisible.value,
+                            child: child!,
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),

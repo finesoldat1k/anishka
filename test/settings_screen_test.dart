@@ -49,6 +49,16 @@ void main() {
         listen: false,
       );
 
+      final holidaySwitch = find.byKey(
+        const ValueKey('holiday-decorations-switch'),
+      );
+      expect(tester.widget<Switch>(holidaySwitch).value, isTrue);
+      await tester.ensureVisible(holidaySwitch);
+      await tester.tap(holidaySwitch);
+      await tester.pumpAndSettle();
+      expect(settings.holidayDecorations, isFalse);
+      expect(tester.widget<Switch>(holidaySwitch).value, isFalse);
+
       await tester.ensureVisible(find.text('маленькие'));
       await tester.tap(find.text('маленькие'));
       await tester.pumpAndSettle();
@@ -68,6 +78,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('settings-reset')));
       await tester.pumpAndSettle();
       expect(settings.isAppearanceDefault, isTrue);
+      expect(settings.holidayDecorations, isTrue);
 
       for (final section in [
         'темы',

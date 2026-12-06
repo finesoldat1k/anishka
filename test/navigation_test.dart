@@ -42,6 +42,74 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  for (final push in [false, true]) {
+    testWidgets(
+      'holiday decorations follow the preference and pause for playback, push=$push',
+      (tester) async {
+        final fixture = await _Fixture.create(tester, grid: true);
+        await tester.pumpWidget(fixture.app);
+        await tester.pumpAndSettle();
+        final settings = tester
+            .widget<AnishkaApp>(find.byType(AnishkaApp))
+            .settings;
+        final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+        final snow = find.byKey(const ValueKey('holiday-snow'));
+        expect(snow, findsNothing);
+        settings.setHolidayDecorations(true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(snow, findsOneWidget);
+
+        final source = AnimeSource(
+          id: 'test',
+          shikimoriAnime: _items.first.toDetailsPreview(),
+          release: AnimeRelease.fromJson({
+            'id': 42,
+            'episodes': [
+              {
+                'id': 'episode-1',
+                'ordinal': 1,
+                'resolver_source': 'test',
+                'resolver_id': '1',
+              },
+            ],
+          }),
+          voiceover: const GenericVoiceover(
+            id: 'test',
+            title: 'тест',
+            subtitle: '',
+            source: 'test',
+          ),
+          sourceType: 'test',
+        );
+        fixture.repository.playbackSource = source;
+        if (push) {
+          unawaited(router.push('/watch/42/1', extra: source));
+        } else {
+          router.go('/watch/42/1', extra: source);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        expect(find.byType(PlayerScreen), findsOneWidget);
+        expect(snow, findsNothing);
+
+        if (push) {
+          router.pop();
+        } else {
+          router.go('/');
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(snow, findsOneWidget);
+        settings.setHolidayDecorations(false);
+        await tester.pumpAndSettle();
+        expect(snow, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'actions have one tab stop, a visible ring and native activation',
     (tester) async {
@@ -848,6 +916,7 @@ class _Fixture {
     final prefs = await SharedPreferences.getInstance();
     final library = LibraryStore(prefs);
     final settings = AppSettingsStore(prefs)
+      ..setHolidayDecorations(false)
       ..setViewMode(grid ? AnimeViewMode.grid : AnimeViewMode.list);
     final search = SearchStore(prefs);
     final playback = PlaybackSettingsStore(prefs);

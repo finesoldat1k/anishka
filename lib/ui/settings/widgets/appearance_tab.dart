@@ -5,6 +5,7 @@ import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/core/widgets/preference_choices.dart';
 import 'package:anishka/ui/core/widgets/video_preferences.dart';
+import 'package:anishka/ui/settings/widgets/holiday_preferences.dart';
 import 'package:anishka/ui/settings/widgets/themes_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +50,11 @@ class AppearanceTab extends StatelessWidget {
           onRemove: onRemoveTheme,
         ),
       if (!showThemes) ...[
+        HolidayPreferences(
+          enabled: settings.holidayDecorations,
+          onChanged: settings.setHolidayDecorations,
+        ),
+        const SizedBox(height: 12),
         PreferenceCard(
           title: 'вид каталога',
           subtitle: 'единый вид для каталога, библиотеки и поиска',
