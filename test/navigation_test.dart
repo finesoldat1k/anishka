@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:anishka/app/anishka_app.dart';
 import 'package:anishka/data/api/service_registry.dart';
@@ -16,6 +18,8 @@ import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
+import 'package:anishka/ui/core/icons/app_icons.dart';
+import 'package:anishka/ui/core/navigation/app_transition_page.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/anime_card.dart';
 import 'package:anishka/ui/core/widgets/anime_list_tile.dart';
@@ -23,6 +27,7 @@ import 'package:anishka/ui/core/widgets/app_back_button.dart';
 import 'package:anishka/ui/core/widgets/app_ink_well.dart';
 import 'package:anishka/ui/core/widgets/episode_card.dart';
 import 'package:anishka/ui/core/widgets/gradient_button.dart';
+import 'package:anishka/ui/core/widgets/holiday_snow_painter.dart';
 import 'package:anishka/ui/details/details_screen.dart';
 import 'package:anishka/ui/details/widgets/stills_viewer.dart';
 import 'package:anishka/ui/episodes/episodes_screen.dart';
@@ -30,11 +35,15 @@ import 'package:anishka/ui/home/home_screen.dart';
 import 'package:anishka/ui/home/widgets/library_view.dart';
 import 'package:anishka/ui/home/widgets/ongoing_view.dart';
 import 'package:anishka/ui/player/player_screen.dart';
+import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
+import 'package:anishka/ui/search/widgets/search_field.dart';
+import 'package:anishka/ui/settings/settings_screen.dart';
 import 'package:anishka/ui/voices/voiceover_screen.dart';
 import 'package:anishka/utils/keyboard.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -42,6 +51,468 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('snow continues across page pushes, back and route replacement', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    (fixture.app as AnishkaApp).settings.setHolidayDecorations(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    Animation<double> snowClock() =>
+        (tester
+                    .widget<CustomPaint>(
+                      find.byKey(const ValueKey('holiday-snow')),
+                    )
+                    .painter!
+                as HolidaySnowPainter)
+            .clock;
+    final clock = snowClock();
+    final layer = find.byKey(const ValueKey('holiday-snow'));
+    final snowElement = tester.element(layer);
+    final snowBounds = tester.getRect(layer);
+    expect(clock.value, greaterThan(0));
+    for (final path in ['/search', '/settings', '/anime/shikimori/1']) {
+      final before = clock.value;
+      unawaited(router.push<void>(path));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.element(layer), same(snowElement));
+      expect(tester.getRect(layer), snowBounds);
+      expect(
+        find.ancestor(of: layer, matching: find.byType(FadeTransition)),
+        findsNothing,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(snowClock(), same(clock));
+      expect(tester.element(layer), same(snowElement));
+      expect(clock.value, greaterThan(before));
+      final beforeBack = clock.value;
+      router.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(snowClock(), same(clock));
+      expect(tester.element(layer), same(snowElement));
+      expect(clock.value, greaterThan(beforeBack));
+    }
+    final beforeReplacement = clock.value;
+    router.go('/settings');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(snowClock(), same(clock));
+    expect(tester.element(layer), same(snowElement));
+    expect(clock.value, greaterThan(beforeReplacement));
+    final settingsContext = tester.element(find.byType(SettingsScreen));
+    unawaited(
+      showDialog<void>(
+        context: settingsContext,
+        builder: (_) => const AlertDialog(content: Text('пауза')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final paused = clock.value;
+    await tester.pump(const Duration(seconds: 2));
+    expect(clock.value, paused);
+    Navigator.of(settingsContext).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(snowClock(), same(clock));
+    expect(clock.value, greaterThan(paused));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home and search stay aligned after a live text scale change', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final initial = tester.getRect(find.byTooltip('открыть поиск'));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    await tester.pumpAndSettle();
+    final enlarged = tester.getRect(find.byTooltip('открыть поиск'));
+    expect(enlarged.height, greaterThan(initial.height));
+    await tester.tap(find.byTooltip('открыть поиск'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(SearchField)), enlarged);
+    await tester.tap(find.byTooltip('назад'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byTooltip('открыть поиск')), enlarged);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byTooltip('открыть поиск')), initial);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search returns with one mouse click while editing text', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final fixture = await _Fixture.create(tester, grid: true);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('открыть поиск'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'аниме');
+    await tester.pump(const Duration(milliseconds: 600));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final back = tester.getCenter(find.byTooltip('назад'));
+    await mouse.addPointer(location: back);
+    await mouse.down(back);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+      isTrue,
+      reason: 'header actions must not dismiss input before handling the tap',
+    );
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await mouse.removePointer();
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('app routes choose motion for their destination', (tester) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    for (final (path, kind, screen) in [
+      ('/search', AppTransitionKind.search, SearchScreen),
+      ('/settings', AppTransitionKind.settings, SettingsScreen),
+      ('/anime/shikimori/1', AppTransitionKind.details, DetailsScreen),
+      ('/anime/shikimori/1/voices', AppTransitionKind.drillIn, VoiceoverScreen),
+      (
+        '/anime/shikimori/1/voices/test/episodes',
+        AppTransitionKind.drillIn,
+        EpisodesScreen,
+      ),
+      (
+        '/anime/shikimori/1/related',
+        AppTransitionKind.collection,
+        RelatedScreen,
+      ),
+    ]) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      final route = ModalRoute.of(tester.element(find.byType(screen)))!;
+      expect((route.settings as AppTransitionPage<void>).kind, kind);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  for (final (size, scale, holiday) in [
+    (const Size(320, 568), 1.0, false),
+    (const Size(390, 844), 1.0, true),
+    (const Size(390, 844), 1.8, true),
+    (const Size(1280, 900), 1.0, false),
+    (const Size(1920, 1080), 1.0, true),
+    (const Size(844, 390), 1.0, true),
+  ]) {
+    testWidgets(
+      'home and search keep the same field bounds at $size, scale=$scale, holiday=$holiday',
+      (tester) async {
+        final fixture = await _Fixture.create(tester, grid: true);
+        tester.view.physicalSize = size;
+        tester.view.padding = FakeViewPadding(
+          top: size.height > size.width ? 28 : 0,
+          left: size.width > size.height ? 24 : 0,
+          right: size.width > size.height ? 24 : 0,
+          bottom: 16,
+        );
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(fixture.app);
+        await tester.pumpAndSettle();
+        if (holiday) {
+          (fixture.app as AnishkaApp).settings.setHolidayDecorations(true);
+          await tester.pump();
+        }
+        final homeBounds = tester.getRect(find.byTooltip('открыть поиск'));
+        final homeLabel = tester.getTopLeft(find.text('поиск аниме'));
+        final labelSelection = TextSelection(
+          baseOffset: 0,
+          extentOffset: 'поиск аниме'.length,
+        );
+        final homeTextBoxes = tester
+            .renderObject<RenderParagraph>(find.text('поиск аниме'))
+            .getBoxesForSelection(labelSelection)
+            .map((box) => box.toRect())
+            .toList();
+        final magnifier = find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIcon && widget.icon == AppIcons.magnifyingGlass,
+        );
+        final homeIcon = tester.getRect(magnifier);
+        await tester.tap(find.byTooltip('открыть поиск'));
+        await tester.pump();
+        for (final milliseconds in [0, 80, 100, 300]) {
+          await tester.pump(Duration(milliseconds: milliseconds));
+          expect(
+            tester.getRect(find.byType(SearchField)),
+            homeBounds,
+            reason: 'the field must stay anchored throughout the transition',
+          );
+          final backBounds = tester.getRect(find.byTooltip('назад'));
+          expect(backBounds.left, tester.view.padding.left + 16);
+          expect(backBounds.top, homeBounds.top);
+          expect(backBounds.size, const Size(48, 48));
+          expect(backBounds.right, lessThanOrEqualTo(homeBounds.left - 12));
+          expect(
+            tester.getRect(
+              find.descendant(
+                of: find.byType(SearchField),
+                matching: magnifier,
+              ),
+            ),
+            homeIcon,
+          );
+          expect(
+            tester.getTopLeft(
+              find.descendant(
+                of: find.byType(SearchScreen),
+                matching: find.text('поиск аниме'),
+              ),
+            ),
+            homeLabel,
+          );
+          expect(
+            tester
+                .renderObject<RenderParagraph>(
+                  find.descendant(
+                    of: find.byType(SearchScreen),
+                    matching: find.text('поиск аниме'),
+                  ),
+                )
+                .getBoxesForSelection(labelSelection)
+                .map((box) => box.toRect())
+                .toList(),
+            homeTextBoxes,
+            reason: 'the hint glyphs must align with the home label',
+          );
+        }
+        final field = find.byType(TextField);
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: size.height < 500 ? 160 : 280,
+        );
+        await tester.pump();
+        await tester.enterText(field, 'зимнее аниме');
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.getRect(find.byType(SearchField)), homeBounds);
+        await tester.tap(find.byTooltip('очистить'));
+        await tester.pump();
+        expect(tester.getRect(find.byType(SearchField)), homeBounds);
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.tap(find.byTooltip('назад'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.getRect(find.byTooltip('открыть поиск')), homeBounds);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final size in [const Size(390, 844), const Size(1280, 900)]) {
+    testWidgets('holiday snow remains visible on real headers at $size', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      tester.view.physicalSize = size;
+      final capture = GlobalKey();
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(
+        RepaintBoundary(key: capture, child: fixture.app),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .widget<AnishkaApp>(find.byType(AnishkaApp))
+          .settings
+          .setHolidayDecorations(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+
+      Future<void> expectSnow(Finder header) async {
+        final region = tester.getRect(header).deflate(2);
+        var snowyFrames = 0;
+        for (final milliseconds in [500, 1000, 2000]) {
+          await tester.pump(Duration(milliseconds: milliseconds));
+          final withSnow = await _headerPixels(tester, capture, region);
+          // Keep the page, focus, layout and garland at the same time while
+          // removing just the snow through the reduced-motion setting.
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          await tester.pump();
+          final withoutSnow = await _headerPixels(tester, capture, region);
+          if (!listEquals(withSnow, withoutSnow)) snowyFrames++;
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+          await tester.pump();
+        }
+        expect(
+          snowyFrames,
+          greaterThan(0),
+          reason: 'snow must paint over the actual header at $size',
+        );
+      }
+
+      await expectSnow(find.byTooltip('открыть поиск'));
+      await tester.tap(find.byTooltip('открыть поиск'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      final field = find.byType(TextField);
+      await expectSnow(field);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const ValueKey('holiday-snow')), findsOneWidget);
+      await expectSnow(field);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      await tester.enterText(field, 'зимнее аниме');
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('зимнее аниме'), findsOneWidget);
+      expect(find.byKey(const ValueKey('holiday-snow')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (size, scale) in [
+    (const Size(320, 568), 1.0),
+    (const Size(390, 844), 1.8),
+    (const Size(768, 1024), 1.3),
+    (const Size(1280, 900), 1.0),
+    (const Size(844, 390), 1.0),
+  ]) {
+    testWidgets('holiday pages remain usable at $size and text scale $scale', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      tester.view.physicalSize = size;
+      tester.view.padding = FakeViewPadding(
+        top: size.height > size.width ? 28 : 0,
+        left: size.width > size.height ? 24 : 0,
+        right: size.width > size.height ? 24 : 0,
+        bottom: 16,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      final settings = tester
+          .widget<AnishkaApp>(find.byType(AnishkaApp))
+          .settings;
+      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+      settings.setHolidayDecorations(true);
+      await tester.pump();
+      await tester.pump();
+      final garland = find.byKey(const ValueKey('holiday-garland'));
+      final snow = find.byKey(const ValueKey('holiday-snow'));
+      expect(garland, findsOneWidget);
+      expect(
+        tester.getRect(garland).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('открыть поиск')).top),
+      );
+      expect(
+        tester.getRect(snow).top,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('открыть поиск')).top),
+      );
+      await tester.tap(find.byTooltip('открыть поиск'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(SearchScreen), findsOneWidget);
+      expect(
+        tester.getRect(garland).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('назад')).top),
+      );
+      expect(
+        tester.getRect(snow).top,
+        lessThanOrEqualTo(tester.getRect(find.byType(TextField)).top),
+      );
+      await tester.enterText(find.byType(TextField), 'зимнее аниме');
+      await tester.pump(const Duration(milliseconds: 600));
+      if (size.height > 600) {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+        await tester.pump();
+        expect(snow, findsOneWidget);
+        expect(garland, findsOneWidget);
+        expect(find.text('зимнее аниме'), findsOneWidget);
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pump();
+        expect(garland, findsOneWidget);
+      }
+      await tester.tap(find.byKey(const ValueKey('search-filters-button')));
+      await tester.pumpAndSettle();
+      expect(snow, findsNothing);
+      expect(garland, findsNothing);
+      await tester.tap(find.text('отмена'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(garland, findsOneWidget);
+
+      router.go('/anime/shikimori/1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.byType(DetailsScreen), findsOneWidget);
+      expect(garland, findsOneWidget);
+      expect(
+        tester.getRect(garland).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('назад')).top),
+      );
+      final navigator = Navigator.of(
+        tester.element(find.byType(DetailsScreen)),
+      );
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const StillsViewer(stills: [''], initialIndex: 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(StillsViewer), findsOneWidget);
+      expect(garland, findsNothing);
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(garland, findsOneWidget);
+
+      router.go('/settings');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(
+        tester.getRect(garland).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('назад')).top),
+      );
+      final toggle = find.byKey(const ValueKey('holiday-decorations-switch'));
+      await tester.ensureVisible(toggle);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(settings.holidayDecorations, isFalse);
+      expect(garland, findsNothing);
+      expect(snow, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final push in [false, true]) {
     testWidgets(
       'holiday decorations follow the preference and pause for playback, push=$push',
@@ -92,6 +563,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
         expect(find.byType(PlayerScreen), findsOneWidget);
+        expect(
+          (ModalRoute.of(tester.element(find.byType(PlayerScreen)))!.settings
+                  as AppTransitionPage<void>)
+              .kind,
+          AppTransitionKind.playback,
+        );
         expect(snow, findsNothing);
 
         if (push) {
@@ -898,6 +1375,32 @@ ScrollPosition _position(WidgetTester tester, Finder scrollView) => tester
       find.descendant(of: scrollView, matching: find.byType(Scrollable)).first,
     )
     .position;
+
+Future<Uint8List> _headerPixels(
+  WidgetTester tester,
+  GlobalKey capture,
+  Rect region,
+) async => (await tester.runAsync(() async {
+  final boundary =
+      capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = await boundary.toImage();
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final pixels = data!.buffer.asUint8List();
+    final result = BytesBuilder(copy: false);
+    for (var y = region.top.ceil(); y < region.bottom.floor(); y++) {
+      result.add(
+        pixels.sublist(
+          (y * image.width + region.left.ceil()) * 4,
+          (y * image.width + region.right.floor()) * 4,
+        ),
+      );
+    }
+    return result.takeBytes();
+  } finally {
+    image.dispose();
+  }
+}))!;
 
 class _Fixture {
   _Fixture(this.app, this.library, this.repository);

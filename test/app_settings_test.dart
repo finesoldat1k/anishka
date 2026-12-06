@@ -18,7 +18,7 @@ void main() {
     settings.setIconSize(AppIconSize.large);
     settings.setAnimeCardSize(AnimeCardSize.compact);
     settings.setDensity(InterfaceDensity.comfortable);
-    settings.setHolidayDecorations(false);
+    settings.setHolidayDecorations(true);
     settings.setPreferredProxy('images.weserv.nl');
     settings.setProxyEnabled(false);
     settings.dispose();
@@ -30,7 +30,7 @@ void main() {
     expect(restored.iconSize, AppIconSize.large);
     expect(restored.animeCardSize, AnimeCardSize.compact);
     expect(restored.density, InterfaceDensity.comfortable);
-    expect(restored.holidayDecorations, isFalse);
+    expect(restored.holidayDecorations, isTrue);
     expect(restored.proxyEnabled, isFalse);
     expect(restored.preferredProxy, 'images.weserv.nl');
     expect(ImageProxyConfig.enabled, isFalse);
@@ -93,7 +93,7 @@ void main() {
     expect(settings.iconSize, AppIconSize.standard);
     expect(settings.animeCardSize, AnimeCardSize.standard);
     expect(settings.density, InterfaceDensity.standard);
-    expect(settings.holidayDecorations, isTrue);
+    expect(settings.holidayDecorations, isFalse);
     expect(settings.preferredProxy, isNull);
     expect(ImageProxyConfig.preferredProxy, isNull);
   });
@@ -107,7 +107,7 @@ void main() {
       ..setIconSize(AppIconSize.small)
       ..setAnimeCardSize(AnimeCardSize.large)
       ..setDensity(InterfaceDensity.compact)
-      ..setHolidayDecorations(false);
+      ..setHolidayDecorations(true);
 
     settings.resetAppearance();
 
@@ -115,24 +115,24 @@ void main() {
     final restored = AppSettingsStore(await SharedPreferences.getInstance());
     addTearDown(restored.dispose);
     expect(restored.isAppearanceDefault, isTrue);
-    expect(restored.holidayDecorations, isTrue);
+    expect(restored.holidayDecorations, isFalse);
   });
 
   test(
     'holiday preference restores from backups and accepts older backups',
     () async {
       final prefs = await SharedPreferences.getInstance();
-      final settings = AppSettingsStore(prefs)..setHolidayDecorations(false);
+      final settings = AppSettingsStore(prefs)..setHolidayDecorations(true);
       addTearDown(settings.dispose);
       final backup = settings.toAppearanceJson();
-      final restored = AppSettingsStore(prefs)..setHolidayDecorations(true);
+      final restored = AppSettingsStore(prefs)..setHolidayDecorations(false);
       addTearDown(restored.dispose);
 
       await restored.restoreAppearance(backup);
-      expect(restored.holidayDecorations, isFalse);
+      expect(restored.holidayDecorations, isTrue);
       backup.remove('holidayDecorations');
       await restored.restoreAppearance(backup);
-      expect(restored.holidayDecorations, isTrue);
+      expect(restored.holidayDecorations, isFalse);
       backup['holidayDecorations'] = 'false';
       expect(
         () => AppSettingsStore.validateAppearanceBackup(backup),

@@ -1,6 +1,6 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
-import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/catalog_search_header.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Search input; its controller, focus, loading state, and actions belong to the page.
@@ -27,65 +27,11 @@ class SearchField extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: focusNode.requestFocus,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface.withValues(alpha: 0.88),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: focusNode.hasFocus
-                ? AppColors.planned.withValues(alpha: 0.55)
-                : AppColors.border,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: focusNode.hasFocus
-                  ? AppColors.planned.withValues(alpha: 0.14)
-                  : Colors.black.withValues(alpha: 0.22),
-              blurRadius: 26,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
+      child: SearchFieldSurface(
+        focused: focusNode.hasFocus,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(
-              AppIcons.magnifyingGlass,
-              size: 20,
-              color: AppColors.textMuted,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                cursorColor: AppColors.planned,
-                style: TextStyle(
-                  fontFamily: AppFonts.body,
-                  fontSize: 14,
-                  color: AppColors.text,
-                ),
-                decoration: InputDecoration(
-                  filled: false,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  hintText: 'название аниме',
-                  hintStyle: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 14,
-                    color: AppColors.textFaint,
-                  ),
-                ),
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-              ),
-            ),
             if (loading)
               const Padding(
                 padding: EdgeInsets.only(left: 8),
@@ -108,6 +54,29 @@ class SearchField extends StatelessWidget {
                 icon: AppIcon(AppIcons.x, size: 17, color: AppColors.textMuted),
               ),
           ],
+        ),
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          cursorColor: AppColors.planned,
+          style: SearchFieldSurface.textStyle,
+          decoration: InputDecoration(
+            filled: false,
+            isDense: true,
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            hintText: 'поиск аниме',
+            hintStyle: SearchFieldSurface.textStyle.copyWith(
+              color: AppColors.textMuted,
+            ),
+          ),
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
         ),
       ),
     );

@@ -77,6 +77,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
       final anime = _model.anime;
       return AppPage(
         onBack: _back,
+        extendBodyBehindGarland: true,
         child: DetailsContent(
           animeId: widget.shikimoriId,
           loading: _model.loading,

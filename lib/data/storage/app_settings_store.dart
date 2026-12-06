@@ -82,7 +82,7 @@ class AppSettingsStore extends ChangeNotifier {
       (value) => value.name == _prefs.getString(_densityKey),
       orElse: () => InterfaceDensity.standard,
     );
-    _holidayDecorations = _prefs.getBool(_holidayKey) ?? true;
+    _holidayDecorations = _prefs.getBool(_holidayKey) ?? false;
     _customThemes = _readCustomThemes();
     final savedTheme = _prefs.getString(_themeKey);
     _themeId = _findTheme(savedTheme) == null
@@ -143,7 +143,7 @@ class AppSettingsStore extends ChangeNotifier {
       _iconSize == AppIconSize.standard &&
       _animeCardSize == AnimeCardSize.standard &&
       _density == InterfaceDensity.standard &&
-      _holidayDecorations &&
+      !_holidayDecorations &&
       _themeId == AppThemeDefinition.graphite.id;
   bool get proxyEnabled => _proxyEnabled;
   String? get preferredProxy => _preferredProxy;
@@ -196,7 +196,7 @@ class AppSettingsStore extends ChangeNotifier {
     setIconSize(AppIconSize.standard);
     setAnimeCardSize(AnimeCardSize.standard);
     setDensity(InterfaceDensity.standard);
-    setHolidayDecorations(true);
+    setHolidayDecorations(false);
     selectTheme(AppThemeDefinition.graphite.id);
   }
 
@@ -307,7 +307,7 @@ class AppSettingsStore extends ChangeNotifier {
       (value) => value.name == appearance['density'],
     );
     final holidayDecorations =
-        appearance['holidayDecorations'] as bool? ?? true;
+        appearance['holidayDecorations'] as bool? ?? false;
     final themeId = appearance['themeId'] as String;
     final themes = (appearance['customThemes'] as List<dynamic>)
         .cast<Map<String, dynamic>>()

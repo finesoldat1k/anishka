@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:anishka/app/anishka_app.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
@@ -14,15 +18,170 @@ import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:anishka/ui/details/details_screen.dart';
+import 'package:anishka/ui/details/widgets/details_artwork.dart';
 import 'package:anishka/ui/details/widgets/details_body.dart';
 import 'package:anishka/ui/details/widgets/related_releases.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => Directory.systemTemp.path,
+        );
+  });
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+  });
+
+  for (final size in [const Size(390, 844), const Size(1280, 900)]) {
+    testWidgets('holiday snow covers loaded details artwork at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      if (size.width < 600) {
+        tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
+      }
+      addTearDown(tester.view.reset);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      const background = 'https://artwork.invalid/details-background.png';
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 320, 180),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset.zero,
+            const Offset(320, 180),
+            const [Color(0xFF48C8BB), Color(0xFF526EB8)],
+          ),
+      );
+      canvas.drawCircle(
+        const Offset(220, 60),
+        44,
+        Paint()..color = const Color(0xFFE9C493),
+      );
+      final picture = recorder.endRecording();
+      final artwork = picture.toImageSync(320, 180);
+      picture.dispose();
+      final provider = ResizeImage.resizeIfNeeded(
+        1900,
+        null,
+        const CachedNetworkImageProvider(background),
+      );
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      PaintingBinding.instance.imageCache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          Future.value(ImageInfo(image: artwork)),
+        ),
+      );
+      addTearDown(() => PaintingBinding.instance.imageCache.evict(key));
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final library = LibraryStore(prefs);
+      final search = SearchStore(prefs);
+      final services = _FakeServices(
+        prefs: prefs,
+        result: _result(background: background),
+      );
+      addTearDown(library.dispose);
+      addTearDown(search.dispose);
+      addTearDown(services.dispose);
+      final capture = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: capture,
+          child: MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AppServices>.value(value: services),
+              ChangeNotifierProvider<LibraryStore>.value(value: library),
+              ChangeNotifierProvider<SearchStore>.value(value: search),
+            ],
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              builder: (context, child) =>
+                  HolidayDecorations(enabled: true, child: child!),
+              home: const DetailsScreen(shikimoriId: 42),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+
+      final backdrop = find.byType(DetailsBackdrop);
+      expect(
+        tester
+            .widgetList<RawImage>(
+              find.descendant(of: backdrop, matching: find.byType(RawImage)),
+            )
+            .any((image) => image.image != null),
+        isTrue,
+        reason: 'the regression must use decoded artwork, not a placeholder',
+      );
+      final region = Rect.fromLTRB(32, 100, size.width - 32, 280);
+      final snowy = await _detailsPixels(tester, capture, region);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(
+        listEquals(snowy, await _detailsPixels(tester, capture, region)),
+        isFalse,
+        reason: 'snow must remain visible over the loaded banner',
+      );
+      expect(
+        tester.getRect(backdrop).top,
+        0,
+        reason: 'artwork must extend behind the garland without a black rail',
+      );
+      final garland = tester.getRect(
+        find.byKey(const ValueKey('holiday-garland')),
+      );
+      final railPixels = await _detailsPixels(tester, capture, garland);
+      var artworkPixels = 0;
+      for (var pixel = 0; pixel < railPixels.length; pixel += 4) {
+        if (railPixels[pixel + 1] > railPixels[pixel] + 10 &&
+            railPixels[pixel + 2] > railPixels[pixel] + 10) {
+          artworkPixels++;
+        }
+      }
+      expect(
+        artworkPixels / (railPixels.length / 4),
+        greaterThan(0.5),
+        reason: 'the artwork colors must show through the transparent garland',
+      );
+      expect(
+        tester.getRect(find.byTooltip('назад')).top,
+        greaterThanOrEqualTo(garland.bottom),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      // Finish the image cache's delayed cleanup outside the captured page.
+      await tester.pump(const Duration(seconds: 11));
+    });
+  }
+
   testWidgets('full app updates the details hero after a favourite tap', (
     tester,
   ) async {
@@ -277,7 +436,7 @@ class _FakeRepository extends UnifiedRepository {
   }
 }
 
-AnimeWithSources _result() {
+AnimeWithSources _result({String? background}) {
   final details = ShikimoriAnimeDetails(
     id: 42,
     name: 'test anime',
@@ -289,6 +448,7 @@ AnimeWithSources _result() {
     episodesAired: 5,
     image: const ShikimoriImage(),
     url: '/animes/42',
+    metadataBackground: background,
   );
   final release = AnimeRelease(
     id: 42,
@@ -352,3 +512,29 @@ AnimeWithSources _result() {
     ],
   );
 }
+
+Future<Uint8List> _detailsPixels(
+  WidgetTester tester,
+  GlobalKey capture,
+  Rect region,
+) async => (await tester.runAsync(() async {
+  final boundary =
+      capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = await boundary.toImage();
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final pixels = data!.buffer.asUint8List();
+    final result = BytesBuilder(copy: false);
+    for (var y = region.top.ceil(); y < region.bottom.floor(); y++) {
+      result.add(
+        pixels.sublist(
+          (y * image.width + region.left.ceil()) * 4,
+          (y * image.width + region.right.floor()) * 4,
+        ),
+      );
+    }
+    return result.takeBytes();
+  } finally {
+    image.dispose();
+  }
+}))!;

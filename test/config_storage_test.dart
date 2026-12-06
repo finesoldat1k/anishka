@@ -94,7 +94,7 @@ void main() {
       addTearDown(playback.dispose);
       addTearDown(services.dispose);
       settings.setTextSize(AppTextSize.large);
-      settings.setHolidayDecorations(false);
+      settings.setHolidayDecorations(true);
       settings.setProxyEnabled(false);
       playback.setVolume(37);
       playback.setSubtitles(SubtitlePreference.english);
@@ -104,7 +104,7 @@ void main() {
       final json = jsonDecode((await files.read('config.json'))!) as Map;
       expect(json['version'], 2);
       expect(json['settings']['appearance']['textSize'], 'large');
-      expect(json['settings']['appearance']['holidayDecorations'], isFalse);
+      expect(json['settings']['appearance']['holidayDecorations'], isTrue);
       expect(
         json['settings']['appearance'].containsKey('customThemes'),
         isFalse,
@@ -124,10 +124,7 @@ void main() {
       expect(restoredServices.sourceUsage, {'kodik': 1});
       expect(restoredServices.preferredSourceOrder.first, 'kodik');
       expect(restored.config.getValue('anishka.playback.volume.v1'), 37);
-      expect(
-        restored.config.getValue('anishka.appearance.holiday.v1'),
-        isFalse,
-      );
+      expect(restored.config.getValue('anishka.appearance.holiday.v1'), isTrue);
       expect(
         restored.config.getValue('anishka.playback.subtitles.v1'),
         'english',
@@ -162,7 +159,7 @@ void main() {
   );
 
   test(
-    'configs without holiday decorations import with the default enabled',
+    'configs without holiday decorations import with the default disabled',
     () async {
       final storage = await open();
       final root = jsonDecode(await storage.config.exportJson()) as Map;
@@ -171,13 +168,13 @@ void main() {
       expect(
         AppConfigPreview.parse(source)
             .settings['appearance']['holidayDecorations'],
-        isTrue,
+        isFalse,
       );
       await storage.config.importJson(
         source,
         themeIds: storage.themes.themeIds,
       );
-      expect(storage.config.getValue('anishka.appearance.holiday.v1'), isTrue);
+      expect(storage.config.getValue('anishka.appearance.holiday.v1'), isFalse);
     },
   );
 

@@ -26,6 +26,9 @@ class _StillsGalleryState extends State<StillsGallery> {
 
     final height = widget.compact ? 118.0 : 172.0;
     final width = height * 16 / 9;
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
 
     return SizedBox(
       height: height,
@@ -42,6 +45,7 @@ class _StillsGalleryState extends State<StillsGallery> {
             final isPressed = _pressedIndex == index;
 
             return MouseRegion(
+              cursor: SystemMouseCursors.click,
               onEnter: (_) => setState(() => _hoveredIndex = index),
               onExit: (_) => setState(() => _hoveredIndex = null),
               child: Material(
@@ -56,8 +60,16 @@ class _StillsGalleryState extends State<StillsGallery> {
                   },
                   onTapCancel: () => setState(() => _pressedIndex = null),
                   child: AnimatedScale(
-                    scale: isPressed ? 0.98 : 1.0,
-                    duration: const Duration(milliseconds: 160),
+                    scale: reducedMotion
+                        ? 1
+                        : isPressed
+                        ? 0.98
+                        : isHovered
+                        ? 1.02
+                        : 1,
+                    duration: reducedMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 190),
                     curve: Curves.easeOutCubic,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
@@ -70,10 +82,17 @@ class _StillsGalleryState extends State<StillsGallery> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: AppImage(
-                                url: url,
-                                fit: BoxFit.cover,
-                                memCacheWidth: 900,
+                              child: AnimatedScale(
+                                scale: isHovered && !reducedMotion ? 1.045 : 1,
+                                duration: reducedMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 420),
+                                curve: Curves.easeOutCubic,
+                                child: AppImage(
+                                  url: url,
+                                  fit: BoxFit.cover,
+                                  memCacheWidth: 900,
+                                ),
                               ),
                             ),
                             const DecoratedBox(

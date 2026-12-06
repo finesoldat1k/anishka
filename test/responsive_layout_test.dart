@@ -35,6 +35,7 @@ import 'package:anishka/ui/player/widgets/episode_picker_sheet.dart';
 import 'package:anishka/ui/player/widgets/player_bottom_controls.dart';
 import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
+import 'package:anishka/ui/search/widgets/search_field.dart';
 import 'package:anishka/ui/settings/settings_screen.dart';
 import 'package:anishka/ui/voices/voiceover_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -260,7 +261,10 @@ void main() {
         bottom: viewport.size.height < 500 ? 100 : 240,
       );
       await fixture.pump(tester, const SearchScreen());
+      final fieldBounds = tester.getRect(find.byType(SearchField));
+      final backBounds = tester.getRect(find.byTooltip('назад'));
       _expectBackAtTop(tester);
+      expect(backBounds.right, lessThanOrEqualTo(fieldBounds.left - 12));
       expect(tester.takeException(), isNull);
       expect(find.byType(TextField), findsOneWidget);
       await tester.drag(
@@ -269,7 +273,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      _expectBackAtTop(tester);
+      expect(tester.getRect(find.byTooltip('назад')), backBounds);
+      expect(tester.getRect(find.byType(SearchField)), fieldBounds);
     });
 
     testWidgets('settings choices fit and remain usable at $label', (

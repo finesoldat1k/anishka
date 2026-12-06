@@ -1,6 +1,7 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/catalog_search_header.dart';
 import 'package:anishka/ui/core/widgets/view_toggle.dart';
 import 'package:anishka/ui/search/widgets/search_field.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,22 +43,35 @@ class SearchHeader extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
+      TextFieldTapRegion(
+        child: CatalogSearchHeader(
+          field: SearchField(
+            controller: controller,
+            focusNode: focusNode,
+            loading: loading,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            onClear: onClear,
+          ),
+        ),
+      ),
       Padding(
-        padding: EdgeInsets.fromLTRB(padding, 12, padding, short ? 8 : 12),
+        padding: EdgeInsets.fromLTRB(padding, 0, padding, short ? 8 : 14),
         child: Row(
           children: [
-            const SizedBox(width: 60),
             Expanded(
-              child: SearchField(
-                controller: controller,
-                focusNode: focusNode,
-                loading: loading,
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-                onClear: onClear,
+              child: Text(
+                status,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppFonts.body,
+                  fontSize: 12,
+                  color: AppColors.textMuted,
+                ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             IconButton(
               key: const ValueKey('search-filters-button'),
               tooltip: 'фильтры поиска',
@@ -68,32 +82,13 @@ class SearchHeader extends StatelessWidget {
                 child: const AppIcon(AppIcons.funnel, size: 20),
               ),
             ),
+            if (!short) ...[
+              const SizedBox(width: 8),
+              ViewToggle(mode: mode, onChanged: onModeChanged),
+            ],
           ],
         ),
       ),
-      if (!short)
-        Padding(
-          padding: EdgeInsets.fromLTRB(padding, 4, padding, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppFonts.body,
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ViewToggle(mode: mode, onChanged: onModeChanged),
-            ],
-          ),
-        ),
-      if (!short) const SizedBox(height: 14),
     ],
   );
 }

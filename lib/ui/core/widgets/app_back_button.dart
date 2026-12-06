@@ -57,18 +57,20 @@ class AppBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'назад',
-    onPressed: onPressed,
-    style: IconButton.styleFrom(
-      fixedSize: const Size(48, 48),
-      backgroundColor: AppColors.backgroundLift.withValues(alpha: 0.94),
-      foregroundColor: AppColors.text,
-      focusColor: AppColors.accentBright.withValues(alpha: 0.24),
-      side: BorderSide(color: AppColors.borderStrong),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget build(BuildContext context) => TextFieldTapRegion(
+    child: IconButton(
+      tooltip: 'назад',
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(48, 48),
+        backgroundColor: AppColors.backgroundLift.withValues(alpha: 0.94),
+        foregroundColor: AppColors.text,
+        focusColor: AppColors.accentBright.withValues(alpha: 0.24),
+        side: BorderSide(color: AppColors.borderStrong),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      icon: const AppIcon(AppIcons.arrowLeft, size: 22),
     ),
-    icon: const AppIcon(AppIcons.arrowLeft, size: 22),
   );
 }
 

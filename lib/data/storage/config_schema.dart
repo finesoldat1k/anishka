@@ -109,7 +109,7 @@ final configFields = <String, ConfigField>{
   'anishka.appearance.holiday.v1': const ConfigField(
     'appearance',
     'holidayDecorations',
-    true,
+    false,
     _bool,
     required: false,
   ),
