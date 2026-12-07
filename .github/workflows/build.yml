@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # 3.50.1 fixes shifted Linux shader compositing (flutter/flutter#195885).
-  FLUTTER_VERSION: 3.50.1
+  # Keep the fix for shifted Linux shader compositing (flutter/flutter#195885).
+  FLUTTER_VERSION: 3.50.2
   FLUTTER_CHANNEL: stable
 
 jobs:
@@ -37,9 +37,15 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - run: flutter pub get
+      - run: python3 tool/check_flutter_version.py
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
+
+      - name: Check browser HLS playback and bundled library
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: python3 tool/check_browser_hls.py
 
       - name: Check Discord IPC transport
         run: |
@@ -64,7 +70,8 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - run: flutter pub get
+      - run: python3 tool/check_flutter_version.py
+      - run: flutter pub get --enforce-lockfile
 
       - name: Configure release signing
         env:
@@ -121,7 +128,8 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - run: flutter pub get
+      - run: python3 tool/check_flutter_version.py
+      - run: flutter pub get --enforce-lockfile
       - run: flutter build linux --release
 
       - name: Build self-contained AppImage
@@ -153,7 +161,8 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - run: flutter pub get
+      - run: python tool/check_flutter_version.py
+      - run: flutter pub get --enforce-lockfile
       - run: flutter build windows --release
 
       - name: Install Inno Setup
@@ -188,7 +197,8 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - run: flutter pub get
+      - run: python3 tool/check_flutter_version.py
+      - run: flutter pub get --enforce-lockfile
       - run: flutter build web --release
 
       - uses: actions/upload-artifact@v4

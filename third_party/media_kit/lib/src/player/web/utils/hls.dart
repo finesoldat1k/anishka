@@ -64,10 +64,11 @@ abstract class HLS {
     });
   }
 
+  static const String kHLSVersion = '1.7.4';
   static const String kHLSAsset =
-      'assets/packages/media_kit/assets/web/hls1.4.10.js';
+      'assets/packages/media_kit/assets/web/hls$kHLSVersion.js';
   static const String kHLSCDN =
-      'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.4.10/hls.js';
+      'https://cdn.jsdelivr.net/npm/hls.js@$kHLSVersion/dist/hls.min.js';
 
   static final Lock _lock = Lock();
   static bool _initialized = false;

@@ -63,7 +63,7 @@ cd anishka
 makepkg -si
 ```
 
-Рецепт использует подходящий Flutter из PATH, а при его отсутствии один раз
+Рецепт использует Flutter 3.50.2 из PATH, а при его отсутствии один раз
 подготавливает SDK в постоянном кэше. Повторная сборка использует этот SDK
 и скачанные зависимости. [Выбор SDK, кэши и обновление →](docs/installation.md#linux-пакет-arch)
 
@@ -135,13 +135,14 @@ makepkg -si
 
 ## Собрать из исходников
 
-Ограничения проекта: Flutter **3.50.1+**, Dart **3.14.x и новее в пределах 3.x**.
-CI использует Flutter **3.50.1**; этот же SDK рецепт Arch кэширует при отсутствии
-подходящего установленного Flutter.
+Проект использует строго **Flutter 3.50.2** с Dart **3.14.2**.
+Версия закреплена в `.fvmrc`, CI и рецепте Arch. Перед ручной сборкой
+проверьте SDK; рецепт Arch при необходимости подготовит эту версию в кэше.
 
 ```bash
 git clone https://github.com/finesoldat1k/anishka.git
 cd anishka
+python3 tool/check_flutter_version.py
 flutter pub get
 flutter run -d linux
 ```

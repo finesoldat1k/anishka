@@ -34,6 +34,11 @@ libmpv/LuaJIT при открытии HLS. Анишка использует с�
 Файлы: `lib/src/player/web/player/real.dart`,
 `lib/src/player/web/utils/hls.dart`.
 
+Встроенный hls.js обновлён до **1.7.4**: `assets/web/hls1.7.4.js` — официальный
+`dist/hls.min.js` из npm-пакета `hls.js@1.7.4`, без изменений. Версия ассета и
+резервного CDN задаётся `HLS.kHLSVersion`. Лицензия Apache-2.0 сохранена в
+`assets/web/hls.js.LICENSE`; обновление проверяется на настоящем браузерном плеере.
+
 - `Media.start` передаётся в `HlsOptions.startPosition`, включая миллисекунды.
   Повторное открытие и смена качества используют нужную позицию,
   а не начинают HLS заново.
@@ -54,7 +59,7 @@ libmpv/LuaJIT при открытии HLS. Анишка использует с�
 ## Проверить и обновить
 
 ```bash
-flutter test --platform chrome test/web_hls_playback_test.dart
+python3 tool/check_browser_hls.py
 ```
 
 Команда выполняется из корня анишки. Тест проверяет позицию,

@@ -8,9 +8,10 @@
 
 ## Окружение
 
-Ограничения [`pubspec.yaml`](../../pubspec.yaml): Dart `^3.14.0`,
-Flutter `>=3.50.1`. CI использует Flutter `3.50.1`. `PKGBUILD` переиспользует
-совместимый установленный SDK или один раз кэширует Flutter `3.50.1`.
+Ограничения [`pubspec.yaml`](../../pubspec.yaml): Dart `^3.14.2`,
+строго Flutter `3.50.2`. Версия закреплена также в [`.fvmrc`](../../.fvmrc),
+CI и `PKGBUILD`. Рецепт использует установленный SDK только этой версии
+или один раз кэширует Flutter `3.50.2`.
 Это требования данного проекта, а не утверждение о последнем доступном SDK.
 
 | Платформа | Дополнительное окружение |
@@ -33,6 +34,8 @@ sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev lib
 ```bash
 git clone https://github.com/finesoldat1k/anishka.git
 cd anishka
+flutter --version
+python3 tool/check_flutter_version.py
 flutter doctor
 flutter pub get
 flutter devices
@@ -46,6 +49,29 @@ flutter run -d chrome
 flutter run -d windows
 flutter run -d <android-device-id>
 ```
+
+`flutter --version` должна показывать Flutter `3.50.2` и Dart `3.14.2`.
+Обычная команда `flutter` использует SDK из PATH: файл `.fvmrc` сам по себе
+его не переключает. Если команда показывает Dart `3.14.0`, выбран старый
+Flutter SDK; обновите или переключите именно его.
+
+Для управления SDK можно использовать FVM с версией из `.fvmrc`:
+
+```bash
+fvm install
+fvm flutter --version
+python3 tool/check_flutter_version.py --flutter .fvm/flutter_sdk/bin/flutter
+fvm flutter pub get --enforce-lockfile
+fvm flutter run -d linux
+```
+
+В этом случае все Flutter-команды выполняются через `fvm flutter`.
+При выборе SDK вручную добавьте его `bin/` в PATH или передайте путь проверке:
+`python3 tool/check_flutter_version.py --flutter /путь/к/flutter/bin/flutter`.
+Параметр `--flutter` выбирает SDK только для проверки, а для сборки используется
+SDK, выбранный самой командой сборки.
+Проверка сравнивает полную версию SDK. Все задания CI выполняют её
+перед установкой зависимостей, чтобы сразу сообщить о неверно выбранном SDK.
 
 Windows запускается и собирается на Windows. Для свежего профиля приложение
 покажет мастер настройки. Не меняйте рабочие пользовательские данные ради
@@ -118,3 +144,26 @@ python3 tool/check_docs.py
 | Переснять документацию | [Скриншоты](interface.md#скриншоты-документации) |
 
 Правила сообщений об ошибках и вкладов: [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Обновление зависимостей
+
+Проверяйте новые стабильные версии вместе с транзитивными зависимостями:
+
+```bash
+flutter pub outdated
+flutter pub upgrade --major-versions
+flutter pub get --enforce-lockfile
+```
+
+После обновления поднимите нижние границы прямых зависимостей в `pubspec.yaml`,
+сохраните `pubspec.lock` и выполните [проверки](testing.md). CI и `PKGBUILD`
+собирают зависимости по lockfile. `cross_file` ограничивается совместимостью
+`file_picker`, а `material_color_utilities` и `test_api` закреплены Flutter SDK.
+Эти транзитивные пакеты обновляются вместе с требованиями родительских
+пакетов и SDK.
+
+Локальные `media_kit` и `media_kit_video` обновляйте с переносом патчей,
+описанных в [архитектуре](architecture.md#локальные-зависимости).
+Версия встроенного hls.js задаётся в
+[`HLS.kHLSVersion`](../../third_party/media_kit/lib/src/player/web/utils/hls.dart),
+сам файл и лицензия находятся в `third_party/media_kit/assets/web/`.
