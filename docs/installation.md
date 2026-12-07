@@ -113,6 +113,57 @@ makepkg -si
 Рецепт доступен прямо в репозитории; установка по этой инструкции
 не требует публикации пакета в AUR.
 
+## Linux: Nix и NixOS
+
+Для `x86_64-linux` в репозитории есть flake, который упаковывает опубликованный
+AppImage стабильного релиза **1.2.0**. Nix проверяет SHA-256 файла и подготавливает
+окружение запуска; Flutter SDK и FUSE для установки не нужны.
+Это упаковка готового бинарного релиза, а не сборка текущих исходников `main`
+и не окружение разработки Flutter.
+
+При включённых возможностях Nix `nix-command` и `flakes`:
+
+```bash
+# Запустить без установки в профиль
+nix run github:finesoldat1k/anishka
+
+# Установить команду anishka и пункт меню
+nix profile add github:finesoldat1k/anishka#anishka
+```
+
+В собственной конфигурации NixOS или Home Manager добавьте flake во входы:
+
+```nix
+inputs.anishka.url = "github:finesoldat1k/anishka";
+```
+
+Передайте `inputs` модулю своей конфигурации и добавьте
+`inputs.anishka.packages.x86_64-linux.anishka` в `environment.systemPackages`
+(NixOS) или `home.packages` (Home Manager).
+
+Для локальной проверки упаковки:
+
+```bash
+git clone https://github.com/finesoldat1k/anishka.git
+cd anishka
+nix build
+nix flake check
+./result/bin/anishka
+```
+
+Нужны графическая сессия, рабочие драйверы GPU и разрешённые пользовательские
+пространства имён Linux для окружения AppImage. Другие архитектуры flake
+не экспортирует. Проверка `nix flake check` проверяет упаковку и файл меню;
+воспроизведение видео и доступность сторонних источников проверяются отдельно.
+
+Версия AppImage и её хэш закреплены в `nix/package.nix`, зависимости Nixpkgs —
+в `flake.lock`. Обновление входа flake само по себе не меняет версию приложения:
+для следующего релиза нужно обновить рецепт и SHA-256. После изменения рецепта
+обновите вход в своей конфигурации или пакет профиля через `nix profile upgrade`.
+Для сопровождающих: [руководство Nixpkgs по Flutter](https://nixos.org/manual/nixpkgs/unstable/#ssec-dart-flutter)
+описывает отдельный путь сборки из исходников с версионным Flutter SDK;
+текущий рецепт использует `appimageTools.wrapType2`.
+
 ## Windows
 
 Для Windows 10 версии 1809 (сборка 17763) и новее скачайте
