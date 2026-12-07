@@ -36,7 +36,7 @@ class AppDocumentsProvider : DocumentsProvider() {
 
     override fun queryRoots(projection: Array<out String>?): Cursor =
         MatrixCursor(projection ?: ROOT_COLUMNS).apply {
-            val values = mapOf(
+            val values = mapOf<String, Any?>(
                 Root.COLUMN_ROOT_ID to ROOT_ID,
                 Root.COLUMN_DOCUMENT_ID to ROOT_ID,
                 Root.COLUMN_TITLE to "анишка",
@@ -184,7 +184,7 @@ class AppDocumentsProvider : DocumentsProvider() {
                 Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE
             else -> Document.FLAG_SUPPORTS_WRITE
         }
-        val values = mapOf(
+        val values = mapOf<String, Any?>(
             Document.COLUMN_DOCUMENT_ID to id,
             Document.COLUMN_DISPLAY_NAME to if (id == ROOT_ID) "анишка" else file.name,
             Document.COLUMN_MIME_TYPE to mimeType(file),
