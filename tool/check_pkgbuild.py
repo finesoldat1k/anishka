@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import urljoin
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,6 +104,18 @@ class RecipeTests(unittest.TestCase):
             file = source / 'anishka' / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('fixture')
+        config = source / 'anishka/.dart_tool/package_config.json'
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({
+            'configVersion': 2,
+            'packages': [
+                {'name': 'anishka', 'rootUri': '../', 'packageUri': 'lib/',
+                 'languageVersion': '3.14'},
+                {'name': 'dependency', 'rootUri': '/cached/dependency',
+                 'packageUri': 'lib/', 'languageVersion': '3.3'},
+            ],
+            'generator': 'pub',
+        }))
         return source
 
     def command(self, body, source=None):
@@ -219,6 +232,36 @@ error() { printf '%s\n' "$*" >&2; }
         args = [call['args'] for call in self.calls()]
         self.assertTrue(any('build' in call and '--no-pub' in call for call in args))
         self.assertFalse(any('pub' in call or 'precache' in call for call in args))
+
+    def test_registrant_uri_preserves_dependency_resolution(self):
+        config = self.source / 'anishka/.dart_tool/package_config.json'
+        original = json.loads(config.read_text())
+        self.run_recipe('cd "$srcdir/anishka"; _prepare_dart_registrant')
+        updated = json.loads(config.read_text())
+        self.assertEqual(updated['generator'], original['generator'])
+        self.assertEqual(updated['packages'][:-1], original['packages'])
+        registrant = updated['packages'][-1]
+        self.assertEqual(registrant['languageVersion'], original['packages'][0]['languageVersion'])
+        root = urljoin(config.as_uri(), registrant['rootUri'])
+        source = urljoin(root, registrant['packageUri'] + 'dart_plugin_registrant.dart')
+        self.assertEqual(source, (config.parent / 'flutter_build/dart_plugin_registrant.dart').as_uri())
+
+    def test_registrant_setup_is_idempotent_after_pub_get(self):
+        source = self.fixture('source with spaces')
+        config = source / 'anishka/.dart_tool/package_config.json'
+        body = 'cd "$srcdir/anishka"; _prepare_dart_registrant'
+        self.run_recipe(body, source=source)
+        first = config.read_bytes()
+        modified = config.stat().st_mtime_ns
+        self.run_recipe(body, source=source)
+        self.assertEqual(config.read_bytes(), first)
+        self.assertEqual(config.stat().st_mtime_ns, modified)
+        config.write_text(json.dumps({'configVersion': 2, 'packages': [
+            {'name': 'anishka', 'rootUri': '../', 'packageUri': 'lib/',
+             'languageVersion': '3.14'},
+        ]}))
+        self.run_recipe(body, source=source)
+        self.assertEqual(len(json.loads(config.read_text())['packages']), 2)
 
     def test_srcinfo_matches_makepkg(self):
         generated = subprocess.check_output(['makepkg', '--printsrcinfo'], cwd=ROOT, text=True)

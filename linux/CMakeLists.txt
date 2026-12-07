@@ -13,6 +13,10 @@ set(APPLICATION_ID "com.finesoldatik.anishka")
 # versions of CMake.
 cmake_policy(SET CMP0063 NEW)
 
+# Keep source locations in native diagnostics independent of the checkout.
+get_filename_component(ANISHKA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${ANISHKA_SOURCE_DIR}=.")
+
 # Load bundled libraries from the lib/ directory relative to the binary.
 set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
 
@@ -72,7 +76,18 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# media_kit_libs_linux builds mimalloc as an unused ALL target by default.
+set(MIMALLOC_USE_STATIC_LIBS OFF)
 include(flutter/generated_plugins.cmake)
+
+# Plugins are copied into the bundle without CMake's install-time RPATH fixup.
+# Load the Flutter engine from the same directory as each plugin.
+foreach(plugin ${FLUTTER_PLUGIN_LIST})
+  set_target_properties(${plugin}_plugin PROPERTIES
+    BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "$ORIGIN"
+  )
+endforeach()
 
 
 # === Installation ===

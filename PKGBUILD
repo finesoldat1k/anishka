@@ -1,13 +1,13 @@
 # Maintainer: finesoldat1k <https://github.com/finesoldat1k>
 pkgname=anishka-git
-pkgver=1.1.0.r63.g1ce3e60
-pkgrel=1
+pkgver=1.1.0.r65.g5e380b6
+pkgrel=2
 pkgdesc='anime search and streaming app that brings public sources into one player'
 arch=('x86_64')
 url='https://github.com/finesoldat1k/anishka'
 license=('GPL-3.0-only')
 depends=('gcc-libs' 'glibc' 'gtk3' 'libepoxy' 'libglvnd' 'mpv' 'gsettings-desktop-schemas' 'hicolor-icon-theme' 'desktop-file-utils' 'xdg-utils')
-makedepends=('clang' 'cmake' 'curl' 'git' 'glib2-devel' 'ninja' 'pkgconf' 'unzip' 'util-linux' 'xz')
+makedepends=('clang' 'cmake' 'curl' 'git' 'glib2-devel' 'ninja' 'pkgconf' 'python' 'unzip' 'util-linux' 'xz')
 provides=('anishka')
 conflicts=('anishka')
 options=('!strip' '!debug')
@@ -85,6 +85,30 @@ _run_flutter() {
   "$_flutter_bin" --suppress-analytics --no-version-check "$@"
 }
 
+_prepare_dart_registrant() {
+  # Give Flutter's generated registrant a package URI instead of a build path.
+  python - <<'PY'
+import json
+from pathlib import Path
+
+path = Path('.dart_tool/package_config.json')
+config = json.loads(path.read_text())
+packages = config['packages']
+app = next(package for package in packages if package['name'] == 'anishka')
+registrant = {
+    'name': '_anishka_build',
+    'rootUri': 'flutter_build/',
+    'packageUri': './',
+    'languageVersion': app['languageVersion'],
+}
+updated = [package for package in packages if package['name'] != registrant['name']]
+updated.append(registrant)
+if packages != updated:
+    config['packages'] = updated
+    path.write_text(json.dumps(config, indent=2) + '\n')
+PY
+}
+
 pkgver() {
   cd "$srcdir/anishka"
   local app_version
@@ -108,6 +132,7 @@ build() {
   # Also resolve the SDK for makepkg --noextract, which skips prepare().
   _setup_flutter
   cd "$srcdir/anishka"
+  _prepare_dart_registrant
   _run_flutter build linux --release --no-pub
 }
 
