@@ -490,9 +490,18 @@ class AppSettingsStore extends ChangeNotifier {
     }
   }
 
-  void previewTheme(ThemePalette? palette) {
+  /// Applies a temporary palette across the app without saving the selection.
+  /// Cleanup during widget disposal can defer notification until the tree unlocks.
+  void previewTheme(ThemePalette? palette, {bool deferNotification = false}) {
+    if (identical(_previewPalette, palette)) return;
     _previewPalette = palette;
-    notifyListeners();
+    if (deferNotification) {
+      scheduleMicrotask(() {
+        if (hasListeners) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
   }
 
   void _onConfigChanged() {

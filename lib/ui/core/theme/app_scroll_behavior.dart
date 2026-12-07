@@ -17,6 +17,24 @@ const _thumbPlatforms = {
 bool _smoothWheelEnabled(TargetPlatform platform) =>
     !kIsWeb && _wheelPlatforms.contains(platform);
 
+/// Forwards wheel input from page gutters with the same motion as the viewport.
+void scrollFromPointer(
+  ScrollPosition position,
+  double delta, {
+  required PointerDeviceKind kind,
+}) {
+  if (position is _WheelScrollPosition) {
+    final context = position.context.notificationContext;
+    final smooth =
+        context != null &&
+        _smoothWheelEnabled(
+          ScrollConfiguration.of(context).getPlatform(context),
+        );
+    position._markPointerScroll(smooth && kind == PointerDeviceKind.mouse);
+  }
+  position.pointerScroll(delta);
+}
+
 /// Mouse dragging, wheel scrolling, and overflow scrollbars for the app.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
@@ -448,7 +466,7 @@ class _WheelScrollPosition extends ScrollPositionWithSingleContext {
         current is _WheelScrollActivity && current.direction == direction
         ? current.target
         : pixels;
-    final target = _clamp(base + delta);
+    final target = _clamp(base + delta * 3);
     if (target == pixels) {
       if (current is _WheelScrollActivity) goIdle();
       return;
@@ -476,7 +494,7 @@ class _WheelScrollActivity extends DrivenScrollActivity {
     required super.vsync,
   }) : super(
          to: target,
-         duration: const Duration(milliseconds: 120),
+         duration: const Duration(milliseconds: 220),
          curve: Curves.easeOutCubic,
        );
 

@@ -4,8 +4,8 @@ import 'package:anishka/ui/core/widgets/catalog_search_header.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Search input; its controller, focus, loading state, and actions belong to the page.
-class SearchField extends StatelessWidget {
-  const SearchField({
+class CatalogSearchField extends StatelessWidget {
+  const CatalogSearchField({
     super.key,
     required this.controller,
     required this.focusNode,
@@ -13,6 +13,8 @@ class SearchField extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     required this.onClear,
+    this.hintText = 'поиск аниме',
+    this.autofocus = true,
   });
 
   final TextEditingController controller;
@@ -21,6 +23,8 @@ class SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClear;
+  final String hintText;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +62,7 @@ class SearchField extends StatelessWidget {
         child: TextField(
           controller: controller,
           focusNode: focusNode,
-          autofocus: true,
+          autofocus: autofocus,
           textInputAction: TextInputAction.search,
           cursorColor: AppColors.planned,
           style: SearchFieldSurface.textStyle,
@@ -70,7 +74,7 @@ class SearchField extends StatelessWidget {
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
-            hintText: 'поиск аниме',
+            hintText: hintText,
             hintStyle: SearchFieldSurface.textStyle.copyWith(
               color: AppColors.textMuted,
             ),

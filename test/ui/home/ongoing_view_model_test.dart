@@ -9,6 +9,151 @@ import '../../support/fake_anime_repository.dart';
 
 void main() {
   test(
+    'search keeps its query and airing filter through paging and refresh',
+    () async {
+      final repository = FakeAnimeRepository()
+        ..popular = (page, _) async => [animeCard(page)];
+      final model = OngoingViewModel(
+        repository: repository,
+        status: 'ongoing',
+        pageSize: 1,
+      );
+      addTearDown(model.dispose);
+      await model.submitQuery('  Фрирен  ');
+      await model.loadMore();
+      await model.load(refresh: true);
+      await model.submitQuery('');
+      expect(
+        repository.catalogRequests.map(
+          (request) => (request.query, request.page, request.status),
+        ),
+        [
+          ('Фрирен', 1, 'ongoing'),
+          ('Фрирен', 2, 'ongoing'),
+          ('Фрирен', 1, 'ongoing'),
+          ('', 1, 'ongoing'),
+        ],
+      );
+      expect(model.query, isEmpty);
+      expect(model.items.single.id, 1);
+    },
+  );
+
+  test(
+    'typing invalidates an older page before the search delay expires',
+    () async {
+      final oldPage = Completer<List<ShikimoriAnime>>();
+      final repository = FakeAnimeRepository()
+        ..popular = (page, _) async =>
+            page == 1 ? [animeCard(1)] : oldPage.future;
+      final model = OngoingViewModel(
+        repository: repository,
+        status: 'ongoing',
+        pageSize: 1,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      final loadingMore = model.loadMore();
+      model.changeQuery('new');
+      oldPage.complete([animeCard(2)]);
+      await loadingMore;
+      expect(model.items, isEmpty);
+      expect(model.loading, isTrue);
+      expect(model.loadingMore, isFalse);
+      repository.popular = (_, _) async => [animeCard(20)];
+      await model.submitQuery('new');
+      expect(model.items.single.id, 20);
+      expect(model.query, 'new');
+    },
+  );
+
+  test('an older search error cannot overwrite a newer query', () async {
+    final old = Completer<List<ShikimoriAnime>>();
+    final repository = FakeAnimeRepository();
+    repository.popular = (_, _) async =>
+        repository.catalogRequests.last.query == 'old'
+        ? old.future
+        : [animeCard(2)];
+    final model = OngoingViewModel(repository: repository, status: 'ongoing');
+    addTearDown(model.dispose);
+    final pending = model.submitQuery('old');
+    await model.submitQuery('new');
+    old.completeError(StateError('offline'));
+    await pending;
+    expect(model.items.single.id, 2);
+    expect(model.query, 'new');
+    expect(model.error, isNull);
+    expect(model.loading, isFalse);
+  });
+
+  testWidgets('typing debounces and Enter cancels the pending search timer', (
+    tester,
+  ) async {
+    final repository = FakeAnimeRepository()..popular = (_, _) async => [];
+    final model = OngoingViewModel(repository: repository, status: 'ongoing');
+    model.changeQuery('a');
+    await tester.pump(const Duration(milliseconds: 200));
+    model.changeQuery('ab');
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(repository.catalogRequests, isEmpty);
+    await model.submitQuery('ab');
+    await tester.pump(const Duration(seconds: 1));
+    expect(repository.catalogRequests.map((request) => request.query), ['ab']);
+    model.changeQuery('abc');
+    model.dispose();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repository.catalogRequests, hasLength(1));
+  });
+
+  test(
+    'failed first page waits for retry instead of requesting page two',
+    () async {
+      final repository = FakeAnimeRepository()
+        ..popular = (_, _) async => throw StateError('offline');
+      final model = OngoingViewModel(repository: repository);
+      addTearDown(model.dispose);
+      await model.load();
+      expect(model.error, isNotNull);
+      await model.loadMore();
+      expect(repository.catalogRequests.map((request) => request.page), [1]);
+      repository.popular = (_, _) async => [animeCard(1)];
+      await model.load();
+      expect(model.items.single.id, 1);
+      expect(model.error, isNull);
+      expect(repository.catalogRequests.map((request) => request.page), [1, 1]);
+    },
+  );
+
+  test(
+    'airing filter applies to initial load, pagination and refresh',
+    () async {
+      final repository = FakeAnimeRepository()
+        ..popular = (page, _) async => [animeCard(page)];
+      final model = OngoingViewModel(
+        repository: repository,
+        pageSize: 1,
+        status: 'ongoing',
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.loadMore();
+      await model.load(refresh: true);
+      expect(repository.catalogRequests.map((request) => request.page), [
+        1,
+        2,
+        1,
+      ]);
+      expect(
+        repository.catalogRequests.every(
+          (request) => request.status == 'ongoing',
+        ),
+        isTrue,
+      );
+      expect(model.items.single.id, 1);
+    },
+  );
+
+  test(
     'refresh invalidates a page still loading from the old catalog',
     () async {
       final oldPage = Completer<List<ShikimoriAnime>>();

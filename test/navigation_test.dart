@@ -11,11 +11,13 @@ import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/data/models/voiceover.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
@@ -24,7 +26,9 @@ import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/anime_card.dart';
 import 'package:anishka/ui/core/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/core/widgets/app_back_button.dart';
+import 'package:anishka/ui/core/widgets/app_background.dart';
 import 'package:anishka/ui/core/widgets/app_ink_well.dart';
+import 'package:anishka/ui/core/widgets/catalog_search_field.dart';
 import 'package:anishka/ui/core/widgets/episode_card.dart';
 import 'package:anishka/ui/core/widgets/gradient_button.dart';
 import 'package:anishka/ui/core/widgets/holiday_snow_painter.dart';
@@ -32,15 +36,18 @@ import 'package:anishka/ui/details/details_screen.dart';
 import 'package:anishka/ui/details/widgets/stills_viewer.dart';
 import 'package:anishka/ui/episodes/episodes_screen.dart';
 import 'package:anishka/ui/home/home_screen.dart';
+import 'package:anishka/ui/home/ongoing_screen.dart';
 import 'package:anishka/ui/home/widgets/library_view.dart';
+import 'package:anishka/ui/home/widgets/ongoing_section.dart';
 import 'package:anishka/ui/home/widgets/ongoing_view.dart';
+import 'package:anishka/ui/onboarding/onboarding_screen.dart';
 import 'package:anishka/ui/player/player_screen.dart';
 import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
-import 'package:anishka/ui/search/widgets/search_field.dart';
 import 'package:anishka/ui/settings/settings_screen.dart';
 import 'package:anishka/ui/voices/voiceover_screen.dart';
 import 'package:anishka/utils/keyboard.dart';
+import 'package:anishka/utils/layout.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -51,6 +58,223 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'first launch applies setup and subsequent launches open the app',
+    (tester) async {
+      final fixture = await _Fixture.create(
+        tester,
+        grid: true,
+        firstLaunch: true,
+      );
+      final app = fixture.app as AnishkaApp;
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(fixture.repository.catalogPages, isEmpty);
+      expect(find.byType(AppBackButton), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+      await _welcomeChoice(tester, 'theme-choice-ocean');
+      _expectAppPalette(tester, ThemePalette.ocean);
+      await _welcomeChoice(tester, 'welcome-next');
+      await _welcomeChoice(tester, 'catalog-view-list');
+      await _welcomeChoice(
+        tester,
+        'appearance-scale-AppTextSize-AppTextSize.large',
+      );
+      expect(app.settings.themeId, 'graphite');
+      _expectAppPalette(tester, ThemePalette.ocean);
+      await _welcomeChoice(tester, 'welcome-next');
+      await _welcomeChoice(tester, 'preferred-quality-q720');
+      await _welcomeChoice(tester, 'preferred-audio-japanese');
+      await _welcomeChoice(tester, 'preferred-subtitles-english');
+      await _welcomeChoice(tester, 'welcome-next');
+      await _welcomeChoice(tester, 'welcome-next');
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(app.settings.themeId, 'ocean');
+      _expectAppPalette(tester, ThemePalette.ocean);
+      expect(app.settings.viewMode, AnimeViewMode.list);
+      expect(app.settings.textSize, AppTextSize.large);
+      expect(app.playback.quality, VideoQualityPreference.q720);
+      expect(app.playback.audioLanguage, AudioLanguagePreference.japanese);
+      expect(app.playback.subtitles, SubtitlePreference.english);
+      expect(app.onboarding!.completed, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      final restored = OnboardingStore(await SharedPreferences.getInstance());
+      addTearDown(restored.dispose);
+      await tester.pumpWidget(
+        AnishkaApp(
+          services: app.services,
+          library: app.library,
+          search: app.search,
+          playback: app.playback,
+          settings: app.settings,
+          onboarding: restored,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('setup reopened from settings can discard or save its draft', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(
+      tester,
+      grid: true,
+      firstLaunch: true,
+    );
+    final app = fixture.app as AnishkaApp;
+    await app.onboarding!.complete();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('настройки'));
+    await tester.pumpAndSettle();
+    final backButtonBounds = tester.getRect(find.byType(AppBackButton));
+    await _welcomeChoice(tester, 'open-basic-setup');
+    expect(find.byType(AppBackButton), findsOneWidget);
+    expect(tester.getRect(find.byType(AppBackButton)), backButtonBounds);
+    await _welcomeChoice(tester, 'theme-choice-ocean');
+    _expectAppPalette(tester, ThemePalette.ocean);
+    await tester.tap(find.byTooltip('назад'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(app.settings.themeId, 'graphite');
+    _expectAppPalette(tester, ThemePalette.defaultPalette);
+    await _welcomeChoice(tester, 'open-basic-setup');
+    await _welcomeChoice(tester, 'theme-choice-ocean');
+    await _welcomeChoice(tester, 'welcome-next');
+    await _welcomeChoice(tester, 'welcome-next');
+    await _welcomeChoice(tester, 'welcome-next');
+    await _welcomeChoice(tester, 'welcome-next');
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(app.settings.themeId, 'ocean');
+    _expectAppPalette(tester, ThemePalette.ocean);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final initiallyEnabled in [false, true]) {
+    testWidgets(
+      'quick setup previews holiday effects, cancels and saves from $initiallyEnabled',
+      (tester) async {
+        final fixture = await _Fixture.create(tester, grid: true);
+        final app = fixture.app as AnishkaApp;
+        await tester.pumpWidget(app);
+        await tester.pumpAndSettle();
+        app.settings.setHolidayDecorations(initiallyEnabled);
+        await _settleWelcome(tester);
+        await tester.tap(find.byTooltip('настройки'));
+        await _settleWelcome(tester);
+        final snow = find.byKey(const ValueKey('holiday-snow'));
+        final garland = find.byKey(const ValueKey('holiday-garland'));
+        void expectEffects(bool enabled) {
+          expect(snow, enabled ? findsOneWidget : findsNothing);
+          expect(garland, enabled ? findsOneWidget : findsNothing);
+        }
+
+        expectEffects(initiallyEnabled);
+        await _welcomeChoice(tester, 'open-basic-setup');
+        await _welcomeChoice(tester, 'welcome-go-1');
+        expectEffects(initiallyEnabled);
+        await _welcomeChoice(tester, 'holiday-decorations-switch');
+        expectEffects(!initiallyEnabled);
+        expect(app.settings.holidayDecorations, initiallyEnabled);
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(OnboardingScreen),
+                matching: find.byType(AppBackButton),
+              )
+              .last,
+        );
+        await _settleWelcome(tester);
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.byType(OnboardingScreen), findsNothing);
+        expectEffects(initiallyEnabled);
+        expect(app.settings.holidayDecorations, initiallyEnabled);
+
+        await _welcomeChoice(tester, 'open-basic-setup');
+        await _welcomeChoice(tester, 'welcome-go-1');
+        expect(
+          tester
+              .widget<Switch>(
+                find.byKey(const ValueKey('holiday-decorations-switch')),
+              )
+              .value,
+          initiallyEnabled,
+        );
+        await _welcomeChoice(tester, 'holiday-decorations-switch');
+        await _welcomeChoice(tester, 'welcome-go-3');
+        expectEffects(!initiallyEnabled);
+        await _welcomeChoice(tester, 'welcome-next');
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.byType(OnboardingScreen), findsNothing);
+        expect(app.settings.holidayDecorations, !initiallyEnabled);
+        expectEffects(!initiallyEnabled);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final action in ['Escape', 'system back', 'route replacement']) {
+    testWidgets('leaving quick setup via $action restores the app theme', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      final app = fixture.app as AnishkaApp;
+      app.settings.selectTheme('forest');
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('настройки'));
+      await tester.pumpAndSettle();
+      await _welcomeChoice(tester, 'open-basic-setup');
+      await _welcomeChoice(tester, 'theme-choice-ocean');
+      await _welcomeChoice(tester, 'welcome-next');
+      _expectAppPalette(tester, ThemePalette.ocean);
+      if (action == 'route replacement') {
+        GoRouter.of(tester.element(find.byType(OnboardingScreen)))
+            .go('/settings');
+      } else {
+        await _navigateBack(tester, action);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(app.settings.themeId, 'forest');
+      _expectAppPalette(tester, ThemePalette.forest);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('first launch keeps the requested deep link after quick start', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(
+      tester,
+      grid: true,
+      firstLaunch: true,
+    );
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(OnboardingScreen)));
+    router.go('/anime/shikimori/17');
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await _welcomeChoice(tester, 'welcome-secondary');
+    expect(find.byType(DetailsScreen), findsOneWidget);
+    expect(router.state.uri.path, '/anime/shikimori/17');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('snow continues across page pushes, back and route replacement', (
     tester,
   ) async {
@@ -142,7 +366,15 @@ void main() {
     expect(enlarged.height, greaterThan(initial.height));
     await tester.tap(find.byTooltip('открыть поиск'));
     await tester.pumpAndSettle();
-    expect(tester.getRect(find.byType(SearchField)), enlarged);
+    expect(
+      tester.getRect(find.byType(CatalogSearchField)),
+      Rect.fromLTRB(
+        enlarged.left + 60,
+        enlarged.top,
+        enlarged.right,
+        enlarged.bottom,
+      ),
+    );
     await tester.tap(find.byTooltip('назад'));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byTooltip('открыть поиск')), enlarged);
@@ -220,7 +452,7 @@ void main() {
     (const Size(844, 390), 1.0, true),
   ]) {
     testWidgets(
-      'home and search keep the same field bounds at $size, scale=$scale, holiday=$holiday',
+      'home search uses the left gutter and search reserves back space at $size, scale=$scale, holiday=$holiday',
       (tester) async {
         final fixture = await _Fixture.create(tester, grid: true);
         tester.view.physicalSize = size;
@@ -239,11 +471,26 @@ void main() {
           await tester.pump();
         }
         final homeBounds = tester.getRect(find.byTooltip('открыть поиск'));
-        final homeLabel = tester.getTopLeft(find.text('поиск аниме'));
-        final labelSelection = TextSelection(
-          baseOffset: 0,
-          extentOffset: 'поиск аниме'.length,
+        final settingsBounds = tester.getRect(find.byTooltip('настройки'));
+        expect(
+          homeBounds.left,
+          tester.view.padding.left +
+              pageGutter(
+                size.width -
+                    tester.view.padding.left -
+                    tester.view.padding.right,
+                maxWidth: kMaxContentWidth,
+              ),
         );
+        expect(settingsBounds.left, homeBounds.right + 10);
+        final searchBounds = Rect.fromLTRB(
+          homeBounds.left + 60,
+          homeBounds.top,
+          homeBounds.right,
+          homeBounds.bottom,
+        );
+        final homeLabel = tester.getTopLeft(find.text('поиск аниме'));
+        final labelSelection = TextSelection(baseOffset: 0, extentOffset: 3);
         final homeTextBoxes = tester
             .renderObject<RenderParagraph>(find.text('поиск аниме'))
             .getBoxesForSelection(labelSelection)
@@ -259,23 +506,32 @@ void main() {
         for (final milliseconds in [0, 80, 100, 300]) {
           await tester.pump(Duration(milliseconds: milliseconds));
           expect(
-            tester.getRect(find.byType(SearchField)),
-            homeBounds,
-            reason: 'the field must stay anchored throughout the transition',
+            tester.getRect(find.byType(CatalogSearchField)),
+            searchBounds,
+            reason: 'only the search page reserves space for back navigation',
           );
           final backBounds = tester.getRect(find.byTooltip('назад'));
           expect(backBounds.left, tester.view.padding.left + 16);
           expect(backBounds.top, homeBounds.top);
           expect(backBounds.size, const Size(48, 48));
-          expect(backBounds.right, lessThanOrEqualTo(homeBounds.left - 12));
+          expect(backBounds.right, lessThanOrEqualTo(searchBounds.left - 12));
           expect(
             tester.getRect(
               find.descendant(
-                of: find.byType(SearchField),
+                of: find.byType(SearchScreen),
+                matching: find.byTooltip('настройки'),
+              ),
+            ),
+            settingsBounds,
+          );
+          expect(
+            tester.getRect(
+              find.descendant(
+                of: find.byType(CatalogSearchField),
                 matching: magnifier,
               ),
             ),
-            homeIcon,
+            homeIcon.shift(const Offset(60, 0)),
           );
           expect(
             tester.getTopLeft(
@@ -284,7 +540,7 @@ void main() {
                 matching: find.text('поиск аниме'),
               ),
             ),
-            homeLabel,
+            homeLabel + const Offset(60, 0),
           );
           expect(
             tester
@@ -298,7 +554,7 @@ void main() {
                 .map((box) => box.toRect())
                 .toList(),
             homeTextBoxes,
-            reason: 'the hint glyphs must align with the home label',
+            reason: 'the hint glyphs keep the same typography',
           );
         }
         final field = find.byType(TextField);
@@ -309,10 +565,10 @@ void main() {
         await tester.pump();
         await tester.enterText(field, 'зимнее аниме');
         await tester.pump(const Duration(milliseconds: 600));
-        expect(tester.getRect(find.byType(SearchField)), homeBounds);
+        expect(tester.getRect(find.byType(CatalogSearchField)), searchBounds);
         await tester.tap(find.byTooltip('очистить'));
         await tester.pump();
-        expect(tester.getRect(find.byType(SearchField)), homeBounds);
+        expect(tester.getRect(find.byType(CatalogSearchField)), searchBounds);
         expect(tester.widget<TextField>(field).controller!.text, isEmpty);
         expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
         tester.view.viewInsets = FakeViewPadding.zero;
@@ -1096,6 +1352,215 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final grid in [true, false]) {
+    testWidgets('airing selection opens all ongoing anime, grid=$grid', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(tester, grid: grid);
+      fixture.repository.ongoingPage = (page, limit) async =>
+          _items.skip((page - 1) * limit).take(limit).toList();
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      expect(find.text('онгоинги'), findsOneWidget);
+      expect(fixture.repository.ongoingPages, [1]);
+      expect(fixture.repository.catalogPages, [1]);
+      final homeCatalog = find.descendant(
+        of: find.byType(HomeScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      final initialOffset = _position(tester, homeCatalog).pixels;
+      await tester.scrollUntilVisible(
+        find.text('каталог аниме'),
+        400,
+        scrollable: find
+            .descendant(of: homeCatalog, matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(find.text('каталог аниме').hitTestable(), findsOneWidget);
+      _position(tester, homeCatalog).jumpTo(initialOffset);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ongoing-see-all')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OngoingScreen), findsOneWidget);
+      expect(find.text('все аниме, которые выходят сейчас'), findsOneWidget);
+      final ongoing = find.descendant(
+        of: find.byType(OngoingScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      for (var page = 2; page <= 3; page++) {
+        final position = _position(tester, ongoing);
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(fixture.repository.ongoingPages.last, page);
+      }
+      expect(fixture.repository.catalogPages, [1]);
+      await tester.tap(find.byTooltip('назад'));
+      await tester.pumpAndSettle();
+      expect(find.byType(OngoingScreen), findsNothing);
+      expect(_position(tester, homeCatalog).pixels, initialOffset);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'ongoing search pages remote results, preserves navigation and clears, grid=$grid',
+      (tester) async {
+        final fixture = await _Fixture.create(tester, grid: grid);
+        fixture.repository.ongoingSearch = (query, page, limit) async =>
+            query == 'нет' || page > 1
+            ? []
+            : _items.skip(30).take(limit).toList();
+        await tester.pumpWidget(fixture.app);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('ongoing-see-all')));
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField);
+        await tester.enterText(field, 'аниме');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(
+          fixture.repository.ongoingQueries.where((query) => query == 'аниме'),
+          hasLength(1),
+        );
+        final cards = grid
+            ? find.byType(AnimeCard)
+            : find.byType(AnimeListTile);
+        final first = grid
+            ? tester.widget<AnimeCard>(cards.first).anime
+            : tester.widget<AnimeListTile>(cards.first).anime;
+        expect((first as ShikimoriAnime).id, 31);
+        final scroll = find.descendant(
+          of: find.byType(OngoingScreen),
+          matching: find.byType(CustomScrollView),
+        );
+        final position = _position(tester, scroll);
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(fixture.repository.ongoingPages.last, 2);
+        expect(fixture.repository.ongoingQueries.last, 'аниме');
+        final offset = position.pixels;
+        await tester.tap(cards.hitTestable().first);
+        await tester.pumpAndSettle();
+        expect(find.byType(DetailsScreen), findsOneWidget);
+        await tester.tap(find.byTooltip('назад'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, 'аниме');
+        expect(_position(tester, scroll).pixels, closeTo(offset, 1));
+        await tester.enterText(field, 'нет');
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.text('ничего не найдено'), findsOneWidget);
+        expect(_position(tester, scroll).pixels, 0);
+        await tester.tap(find.byTooltip('очистить'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        expect(fixture.repository.ongoingQueries.last, '');
+        expect(find.text('все аниме, которые выходят сейчас'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'refresh next to see all reloads only ongoing and blocks duplicate clicks',
+    (tester) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      final refreshed = Completer<List<ShikimoriAnime>>();
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      fixture.repository.ongoingPage = (_, _) => refreshed.future;
+      final refresh = find.byKey(const ValueKey('ongoing-refresh'));
+      await tester.tap(refresh);
+      await tester.pump();
+      await tester.tap(refresh);
+      await tester.pump();
+      expect(fixture.repository.ongoingPages, [1, 1]);
+      expect(fixture.repository.catalogPages, [1]);
+      final previewCards = find.descendant(
+        of: find.byType(OngoingSection),
+        matching: find.byType(AnimeCard),
+      );
+      expect(
+        (tester.widget<AnimeCard>(previewCards.first).anime as ShikimoriAnime)
+            .id,
+        1,
+      );
+      refreshed.complete(_items.reversed.take(50).toList());
+      await tester.pumpAndSettle();
+      expect(
+        (tester.widget<AnimeCard>(previewCards.first).anime as ShikimoriAnime)
+            .id,
+        60,
+      );
+      expect(fixture.repository.ongoingRefreshes, [false, true]);
+      expect(fixture.repository.catalogRefreshes, [false]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('ongoing failure does not block the full catalog and can retry', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    var failed = true;
+    fixture.repository.ongoingPage = (_, _) async {
+      if (failed) throw StateError('offline');
+      return _items.take(12).toList();
+    };
+    await tester.pumpWidget(fixture.app);
+    await tester.pumpAndSettle();
+    expect(find.text('каталог аниме'), findsOneWidget);
+    expect(find.byType(AnimeCard), findsWidgets);
+    expect(fixture.repository.catalogPages, [1]);
+    failed = false;
+    final retry = find.descendant(
+      of: find.byType(OngoingSection),
+      matching: find.text('попробовать снова'),
+    );
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(fixture.repository.ongoingPages, [1, 1]);
+    expect(fixture.repository.catalogPages, [1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'catalog failure leaves ongoing selection and refresh reloads both',
+    (tester) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      var failed = true;
+      fixture.repository.catalogPage = (_, limit) async {
+        if (failed) throw StateError('offline');
+        return _items.take(limit).toList();
+      };
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      expect(find.text('онгоинги'), findsOneWidget);
+      expect(find.byType(AnimeCard).hitTestable(), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('попробовать снова'),
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byType(OngoingView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      failed = false;
+      await tester.ensureVisible(find.byTooltip('обновить'));
+      await tester.tap(find.byTooltip('обновить'));
+      await tester.pumpAndSettle();
+      expect(find.text('попробовать снова'), findsNothing);
+      expect(fixture.repository.catalogPages, [1, 1]);
+      expect(fixture.repository.ongoingPages, [1, 1]);
+      expect(fixture.repository.catalogRefreshes, [false, true]);
+      expect(fixture.repository.ongoingRefreshes, [false, true]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('catalog retries the failed page without clearing loaded anime', (
     tester,
   ) async {
@@ -1129,6 +1594,13 @@ void main() {
     expect(retry, findsNothing);
     position.jumpTo(position.minScrollExtent);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('32 релиза'),
+      400,
+      scrollable: find
+          .descendant(of: catalog, matching: find.byType(Scrollable))
+          .first,
+    );
     expect(find.textContaining('32 релиза'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1162,6 +1634,7 @@ void main() {
         ).jumpTo(_position(tester, catalog).maxScrollExtent);
         await tester.pumpAndSettle();
         expect(fixture.repository.catalogPages.last, page);
+        expect(_position(tester, catalog).pixels, greaterThan(0));
       }
       _position(
         tester,
@@ -1411,6 +1884,7 @@ class _Fixture {
   static Future<_Fixture> create(
     WidgetTester tester, {
     required bool grid,
+    bool firstLaunch = false,
   }) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
@@ -1424,6 +1898,8 @@ class _Fixture {
     final search = SearchStore(prefs);
     final playback = PlaybackSettingsStore(prefs);
     final services = _Services(prefs);
+    final onboarding = firstLaunch ? OnboardingStore(prefs) : null;
+    if (onboarding != null) addTearDown(onboarding.dispose);
     for (final anime in _items.take(45)) {
       library.toggleFavorite(
         AnimeRelease.fromShikimoriDetails(anime.toDetailsPreview()),
@@ -1441,11 +1917,46 @@ class _Fixture {
         search: search,
         playback: playback,
         settings: settings,
+        onboarding: onboarding,
       ),
       library,
       services._repository,
     );
   }
+}
+
+Future<void> _welcomeChoice(WidgetTester tester, String key) async {
+  final choice = find.byKey(ValueKey(key));
+  await tester.ensureVisible(choice);
+  await tester.tap(choice);
+  await _settleWelcome(tester);
+}
+
+Future<void> _settleWelcome(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
+  if (find.byKey(const ValueKey('holiday-snow')).evaluate().isEmpty) {
+    await tester.pumpAndSettle();
+  }
+}
+
+void _expectAppPalette(WidgetTester tester, ThemePalette palette) {
+  final background = find.byType(AppBackground);
+  expect(
+    Theme.of(tester.element(background)).colorScheme.surface,
+    Color(palette['surface']),
+  );
+  expect(
+    tester
+        .widget<ColoredBox>(
+          find
+              .descendant(of: background, matching: find.byType(ColoredBox))
+              .first,
+        )
+        .color,
+    Color(palette['background']),
+  );
 }
 
 final _items = List.generate(
@@ -1494,8 +2005,15 @@ class _Repository extends UnifiedRepository {
   AnimeSource? playbackSource;
   List<AnimeSource> additionalSources = [];
   Future<List<ShikimoriAnime>> Function(int page, int limit)? catalogPage;
+  Future<List<ShikimoriAnime>> Function(int page, int limit)? ongoingPage;
   final catalogPages = <int>[];
   final catalogStatuses = <String?>[];
+  final ongoingPages = <int>[];
+  final catalogRefreshes = <bool>[];
+  final ongoingRefreshes = <bool>[];
+  final ongoingQueries = <String>[];
+  Future<List<ShikimoriAnime>> Function(String query, int page, int limit)?
+  ongoingSearch;
   final searchRequests = <(String, AnimeSearchFilters)>[];
 
   @override
@@ -1516,8 +2034,20 @@ class _Repository extends UnifiedRepository {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) async {
+    if (status == 'ongoing') {
+      ongoingPages.add(page);
+      ongoingRefreshes.add(refresh);
+      ongoingQueries.add(query);
+      if (query.isNotEmpty && ongoingSearch != null) {
+        return ongoingSearch!(query, page, limit);
+      }
+      return ongoingPage?.call(page, limit) ??
+          (page == 1 ? _items.take(limit).toList() : []);
+    }
     catalogPages.add(page);
+    catalogRefreshes.add(refresh);
     catalogStatuses.add(status);
     return catalogPage?.call(page, limit) ?? (page == 1 ? _items : []);
   }

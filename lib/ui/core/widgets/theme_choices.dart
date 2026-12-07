@@ -2,9 +2,10 @@ import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/app_ink_well.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
-import 'package:anishka/ui/settings/widgets/theme_artwork.dart';
+import 'package:anishka/ui/core/widgets/theme_artwork.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The settings palette grid, also used during first-launch setup.
 class ThemeChoices extends StatelessWidget {
   const ThemeChoices({
     super.key,

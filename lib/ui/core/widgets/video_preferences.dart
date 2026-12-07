@@ -2,6 +2,7 @@ import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/core/widgets/preference_choices.dart';
+import 'package:anishka/ui/core/widgets/quality_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,7 +23,10 @@ class VideoPreferences extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (showQuality) ...[
-        _QualityPreference(settings: settings),
+        QualityPreferences(
+          value: settings.quality,
+          onChanged: settings.setQuality,
+        ),
         const SizedBox(height: 16),
       ],
       PreferenceCard(
@@ -79,28 +83,5 @@ class VideoPreferences extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-class _QualityPreference extends StatelessWidget {
-  const _QualityPreference({required this.settings});
-  final PlaybackSettingsStore settings;
-  @override
-  Widget build(BuildContext context) => PreferenceCard(
-    title: 'предпочитаемое качество',
-    subtitle: 'для следующих серий · с учётом доступного у источника',
-    icon: AppIcons.highDefinition,
-    child: PreferenceChoices<VideoQualityPreference>(
-      value: settings.quality,
-      options: [
-        for (final preset in VideoQualityPreference.values)
-          PreferenceOption(
-            value: preset,
-            title: preset.label,
-            subtitle: preset.description,
-          ),
-      ],
-      onChanged: settings.setQuality,
-    ),
   );
 }

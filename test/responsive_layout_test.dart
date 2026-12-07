@@ -21,6 +21,7 @@ import 'package:anishka/ui/core/widgets/anime_grid.dart';
 import 'package:anishka/ui/core/widgets/anime_list_tile.dart';
 import 'package:anishka/ui/core/widgets/app_image.dart';
 import 'package:anishka/ui/core/widgets/app_ink_well.dart';
+import 'package:anishka/ui/core/widgets/catalog_search_field.dart';
 import 'package:anishka/ui/core/widgets/episode_card.dart';
 import 'package:anishka/ui/core/widgets/gradient_button.dart';
 import 'package:anishka/ui/core/widgets/selection_card.dart';
@@ -30,12 +31,12 @@ import 'package:anishka/ui/details/widgets/related_releases.dart';
 import 'package:anishka/ui/details/widgets/trailer_section.dart';
 import 'package:anishka/ui/episodes/episodes_screen.dart';
 import 'package:anishka/ui/home/home_screen.dart';
+import 'package:anishka/ui/home/ongoing_screen.dart';
 import 'package:anishka/ui/player/player_screen.dart';
 import 'package:anishka/ui/player/widgets/episode_picker_sheet.dart';
 import 'package:anishka/ui/player/widgets/player_bottom_controls.dart';
 import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
-import 'package:anishka/ui/search/widgets/search_field.dart';
 import 'package:anishka/ui/settings/settings_screen.dart';
 import 'package:anishka/ui/voices/voiceover_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -73,6 +74,50 @@ void main() {
     final label =
         '${viewport.size.width}×${viewport.size.height}, '
         'text ${viewport.scale}';
+
+    testWidgets('ongoing refresh and search remain usable at $label', (
+      tester,
+    ) async {
+      final fixture = await _Fixture.create(
+        tester,
+        viewport.size,
+        viewport.scale,
+      );
+      await fixture.pump(tester, const HomeScreen());
+      for (final key in ['ongoing-see-all', 'ongoing-refresh']) {
+        final action = find.byKey(ValueKey(key));
+        expect(action.hitTestable(), findsOneWidget);
+        final bounds = tester.getRect(action);
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(viewport.size.width));
+      }
+      await tester.tap(find.byKey(const ValueKey('ongoing-refresh')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await fixture.pump(tester, const OngoingScreen());
+      _expectBackAtTop(tester);
+      final input = find.byType(TextField);
+      expect(input.hitTestable(), findsOneWidget);
+      await tester.enterText(input, 'Фрирен');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: viewport.size.height * .45,
+      );
+      await tester.pumpAndSettle();
+      expect(input.hitTestable(), findsOneWidget);
+      final clear = find.byTooltip('очистить');
+      expect(clear.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(clear).right,
+        lessThanOrEqualTo(viewport.size.width),
+      );
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'related releases align the action and clip the rail at $label',
@@ -261,7 +306,7 @@ void main() {
         bottom: viewport.size.height < 500 ? 100 : 240,
       );
       await fixture.pump(tester, const SearchScreen());
-      final fieldBounds = tester.getRect(find.byType(SearchField));
+      final fieldBounds = tester.getRect(find.byType(CatalogSearchField));
       final backBounds = tester.getRect(find.byTooltip('назад'));
       _expectBackAtTop(tester);
       expect(backBounds.right, lessThanOrEqualTo(fieldBounds.left - 12));
@@ -274,7 +319,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(tester.getRect(find.byTooltip('назад')), backBounds);
-      expect(tester.getRect(find.byType(SearchField)), fieldBounds);
+      expect(tester.getRect(find.byType(CatalogSearchField)), fieldBounds);
     });
 
     testWidgets('settings choices fit and remain usable at $label', (
@@ -932,6 +977,7 @@ class _Repository extends UnifiedRepository {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) async => [
     ShikimoriAnime(
       id: _details.id,

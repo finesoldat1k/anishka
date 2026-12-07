@@ -161,6 +161,7 @@ class Shikimori
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) async {
     try {
       final queryParams = <String, dynamic>{
@@ -170,6 +171,7 @@ class Shikimori
       };
       if (status != null) queryParams['status'] = status;
       if (kind != null) queryParams['kind'] = kind;
+      if (query.trim().isNotEmpty) queryParams['search'] = query.trim();
 
       final response = await _dio.get('/animes', queryParameters: queryParams);
       return _animeList(response.data);

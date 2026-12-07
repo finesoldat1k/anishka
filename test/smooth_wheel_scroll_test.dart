@@ -21,16 +21,16 @@ void main() {
       expect(controller.position.userScrollDirection, ScrollDirection.reverse);
       await _nextFrame(tester);
       final firstFrame = controller.offset;
-      expect(firstFrame, allOf(greaterThan(0), lessThan(53)));
+      expect(firstFrame, allOf(greaterThan(0), lessThan(159)));
 
       await _wheel(tester, 27);
       await _wheel(tester, 40);
       expect(controller.offset, firstFrame);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
-      expect(controller.offset, 120);
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(controller.offset, 360);
       await tester.pumpAndSettle();
-      expect(controller.offset, 120);
+      expect(controller.offset, 360);
       expect(controller.position.userScrollDirection, ScrollDirection.idle);
     }, skip: kIsWeb);
   }
@@ -43,7 +43,7 @@ void main() {
     await _wheel(tester, 100);
     await _nextFrame(tester);
     final live = controller.offset;
-    expect(live, allOf(greaterThan(200), lessThan(300)));
+    expect(live, allOf(greaterThan(200), lessThan(500)));
 
     await _wheel(tester, -45);
     expect(controller.offset, live);
@@ -51,7 +51,7 @@ void main() {
     await _nextFrame(tester);
     expect(controller.offset, lessThan(live));
     await tester.pumpAndSettle();
-    expect(controller.offset, closeTo(live - 45, 0.0001));
+    expect(controller.offset, closeTo(live - 135, 0.0001));
   }, skip: kIsWeb);
 
   for (final shifted in [false, true]) {
@@ -92,7 +92,7 @@ void main() {
         final viewport = previous.viewportDimension;
         expect(previous.maxScrollExtent, greaterThan(300));
 
-        await _wheel(tester, 300);
+        await _wheel(tester, 100);
         await _nextFrame(tester);
         final live = controller.offset;
         expect(live, allOf(greaterThan(0), lessThan(edge)));
@@ -164,7 +164,7 @@ void main() {
     await _wheel(tester, 70);
     await _nextFrame(tester);
     final live = controller.offset;
-    expect(live, allOf(greaterThan(200), lessThan(270)));
+    expect(live, allOf(greaterThan(200), lessThan(410)));
     final afterWheel = await flingTravel();
 
     controller.jumpTo(live);
@@ -203,7 +203,7 @@ void main() {
 
     await _wheel(tester, 60);
     await _nextFrame(tester);
-    expect(controller.offset, allOf(greaterThan(0), lessThan(60)));
+    expect(controller.offset, allOf(greaterThan(0), lessThan(180)));
     await tester.tap(find.text('item'));
     expect(taps, 1);
   }, skip: kIsWeb);
@@ -215,7 +215,7 @@ void main() {
     await _pumpApp(tester, _longScroll(controller));
     await _wheel(tester, 100);
     await _nextFrame(tester);
-    expect(controller.offset, allOf(greaterThan(0), lessThan(100)));
+    expect(controller.offset, allOf(greaterThan(0), lessThan(300)));
 
     controller.jumpTo(260);
     expect(controller.offset, 260);
@@ -223,7 +223,7 @@ void main() {
     expect(controller.offset, 260);
     await _wheel(tester, 40);
     await tester.pumpAndSettle();
-    expect(controller.offset, 300);
+    expect(controller.offset, 380);
   }, skip: kIsWeb);
 
   testWidgets('a scroll inertia cancel signal stops the wheel in place', (
@@ -234,7 +234,7 @@ void main() {
     await _wheel(tester, 100);
     await _nextFrame(tester);
     final live = controller.offset;
-    expect(live, allOf(greaterThan(0), lessThan(100)));
+    expect(live, allOf(greaterThan(0), lessThan(300)));
 
     await tester.sendEventToBinding(
       const PointerScrollInertiaCancelEvent(position: _point),
@@ -266,7 +266,7 @@ void main() {
         await _wheel(tester, 60);
         expect(page.offset, 0);
         await tester.pumpAndSettle();
-        expect(page.offset, 60);
+        expect(page.offset, 180);
         expect(inner.offset, start);
       },
       skip: kIsWeb,
@@ -294,7 +294,7 @@ void main() {
       expect(page.offset, 0);
       await tester.pumpAndSettle();
       expect(inner.offset, edge - 30);
-      expect(page.offset, 60);
+      expect(page.offset, 180);
     },
     skip: kIsWeb,
   );
@@ -313,7 +313,7 @@ void main() {
     inner.position.pointerScroll(-25);
     expect(inner.offset, edge - 25);
     await tester.pumpAndSettle();
-    expect(page.offset, 60);
+    expect(page.offset, 180);
     expect(inner.offset, edge - 25);
   }, skip: kIsWeb);
 
@@ -323,22 +323,22 @@ void main() {
     final page = _controller();
     await _pumpApp(tester, _nestedPage(page, horizontal: true, reverse: true));
     final rail = _implicitPosition(tester, Axis.horizontal);
-    rail.jumpTo(200);
+    rail.jumpTo(400);
     await tester.pump();
 
     await _wheel(tester, 60);
-    expect(rail.pixels, 200);
+    expect(rail.pixels, 400);
     await _nextFrame(tester);
-    expect(rail.pixels, allOf(greaterThan(140), lessThan(200)));
+    expect(rail.pixels, allOf(greaterThan(220), lessThan(400)));
     await _wheel(tester, 55);
     await tester.pumpAndSettle();
-    expect(rail.pixels, 85);
+    expect(rail.pixels, 55);
     expect(page.offset, 0);
 
-    await _wheel(tester, 0, dx: 70);
-    expect(rail.pixels, 85);
+    await _wheel(tester, 0, dx: 10);
+    expect(rail.pixels, 55);
     await tester.pumpAndSettle();
-    expect(rail.pixels, 15);
+    expect(rail.pixels, 25);
     await _wheel(tester, 53);
     await _wheel(tester, 53);
     await tester.pumpAndSettle();
@@ -362,7 +362,7 @@ void main() {
     await _wheel(tester, 60);
     expect(page.offset, 0);
     await tester.pumpAndSettle();
-    expect(page.offset, 60);
+    expect(page.offset, 180);
     expect(rail.pixels, 0);
   }, skip: kIsWeb);
 

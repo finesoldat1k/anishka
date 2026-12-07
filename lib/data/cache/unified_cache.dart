@@ -314,10 +314,12 @@ class CacheKeys {
     String? kind,
     int limit, [
     int page = 1,
+    String query = '',
   ]) =>
       'shikimori:popular:${Uri.encodeComponent(order)}|'
       '${_optionalKeyPart(status)}|'
-      '${_optionalKeyPart(kind)}|$limit|p$page';
+      '${_optionalKeyPart(kind)}|$limit|p$page'
+      '${query.trim().isEmpty ? '' : '|q${Uri.encodeComponent(query.trim().toLowerCase())}'}';
 
   static String _optionalKeyPart(String? value) =>
       value == null ? 'n' : 'v${Uri.encodeComponent(value)}';

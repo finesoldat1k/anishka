@@ -1,7 +1,6 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
-import 'package:anishka/ui/core/theme/app_colors.dart';
-import 'package:anishka/ui/core/widgets/app_ink_well.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
+import 'package:anishka/ui/core/widgets/preference_navigation_tile.dart';
 import 'package:anishka/ui/settings/widgets/settings_sections.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,67 +45,12 @@ class SettingsSidebar extends StatelessWidget {
                   ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Semantics(
+                  child: PreferenceNavigationTile(
+                    key: ValueKey('settings-tab-${sections[index].$2}'),
+                    title: sections[index].$2,
+                    leading: AppIcon(sections[index].$1, size: 19),
                     selected: index == value,
-                    button: true,
-                    child: Material(
-                      color: index == value
-                          ? AppColors.planned.withValues(alpha: .1)
-                          : Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: index == value
-                              ? AppColors.planned.withValues(alpha: .18)
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: AppInkWell(
-                        key: ValueKey('settings-tab-${sections[index].$2}'),
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => onSelected(index),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
-                          ),
-                          child: Row(
-                            children: [
-                              AppIcon(
-                                sections[index].$1,
-                                size: 19,
-                                color: index == value
-                                    ? AppColors.planned
-                                    : AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  sections[index].$2,
-                                  style: TextStyle(
-                                    color: index == value
-                                        ? AppColors.text
-                                        : AppColors.textMuted,
-                                    fontSize: 13,
-                                    fontWeight: index == value
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                              if (index == value) ...[
-                                const SizedBox(width: 6),
-                                AppIcon(
-                                  AppIcons.caretRight,
-                                  size: 14,
-                                  color: AppColors.planned,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                    onPressed: () => onSelected(index),
                   ),
                 ),
               ],

@@ -273,6 +273,68 @@ class HolidayOverlay extends StatelessWidget {
   }
 }
 
+/// A still miniature of the page decorations, without a timeline or ticker.
+class HolidayDecorationPreview extends StatelessWidget {
+  const HolidayDecorationPreview({super.key, required this.child});
+
+  final Widget child;
+  static const _stillFrame = AlwaysStoppedAnimation<double>(.18);
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(11),
+    child: Stack(
+      children: [
+        Padding(padding: const EdgeInsets.only(top: 12), child: child),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  key: const ValueKey('holiday-preview-snow'),
+                  painter: _HolidayPreviewSnowPainter(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 12,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  key: const ValueKey('holiday-preview-garland'),
+                  painter: _GarlandPainter(_stillFrame),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _HolidayPreviewSnowPainter extends CustomPainter {
+  final _snow = HolidaySnowPainter(HolidayDecorationPreview._stillFrame);
+  static const _scale = .4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(_scale);
+    _snow.paint(canvas, Size(size.width / _scale, size.height / _scale));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HolidayPreviewSnowPainter oldDelegate) => false;
+}
+
 class _HolidayScene extends StatefulWidget {
   const _HolidayScene({
     super.key,

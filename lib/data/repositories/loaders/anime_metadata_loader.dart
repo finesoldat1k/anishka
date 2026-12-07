@@ -17,6 +17,7 @@ class AnimeMetadataLoader {
     required String order,
     String? status,
     String? kind,
+    String query = '',
   }) async {
     if (provider is CatalogMetadataProvider) {
       final items = await _requests.run(
@@ -26,6 +27,7 @@ class AnimeMetadataLoader {
           order: order,
           status: status,
           kind: kind,
+          query: query,
         ),
         timeout: timeout,
       );
@@ -34,6 +36,9 @@ class AnimeMetadataLoader {
       );
     }
 
+    if (query.trim().isNotEmpty) {
+      throw const ApiException('источник не поддерживает поиск по каталогу.');
+    }
     try {
       return List.unmodifiable(
         await provider.search(query: 'popular', limit: limit).timeout(timeout),

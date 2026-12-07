@@ -398,6 +398,7 @@ class _FakeRepository extends UnifiedRepository {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) async {
     return [
       ShikimoriAnime(

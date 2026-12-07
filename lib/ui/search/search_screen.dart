@@ -127,6 +127,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       onModeChanged: settings.setViewMode,
                       filtersCount: _model.filters.activeCount,
                       onFilters: _showFilters,
+                      onSettings: () => context.push('/settings'),
                     ),
                     Expanded(
                       child: Padding(

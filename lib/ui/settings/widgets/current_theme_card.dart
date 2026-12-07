@@ -3,7 +3,7 @@ import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
-import 'package:anishka/ui/settings/widgets/theme_artwork.dart';
+import 'package:anishka/ui/core/widgets/theme_artwork.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CurrentThemeCard extends StatelessWidget {

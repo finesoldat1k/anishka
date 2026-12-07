@@ -84,6 +84,58 @@ void main() {
     },
   );
 
+  testWidgets('miniature decorations stay static and never start a timeline', (
+    tester,
+  ) async {
+    final capture = GlobalKey();
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: HolidayDecorations(
+              enabled: true,
+              child: RepaintBoundary(
+                key: capture,
+                child: HolidayDecorationPreview(
+                  child: SizedBox(
+                    width: 220,
+                    height: 110,
+                    child: ColoredBox(
+                      color: const Color(0xFF10151D),
+                      child: Center(
+                        child: TextButton(
+                          onPressed: () => taps++,
+                          child: const Text('предпросмотр'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('holiday-preview-snow')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('holiday-preview-garland')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('holiday-snow')), findsNothing);
+    expect(find.byKey(const ValueKey('holiday-garland')), findsNothing);
+    final first = await _pixels(tester, capture);
+    await tester.pump(const Duration(seconds: 2));
+    expect(await _pixels(tester, capture), orderedEquals(first));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.tap(find.text('предпросмотр'));
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'reduced motion keeps decorations still and schedules no animation',
     (tester) async {

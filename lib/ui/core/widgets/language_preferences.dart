@@ -23,44 +23,79 @@ class LanguagePreferences extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showAudio)
-          PreferenceCard(
-            icon: AppIcons.speakerHigh,
-            title: 'язык аудио',
-            subtitle: 'предпочтительная озвучка будет предложена первой',
-            child: PreferenceChoices<AudioLanguagePreference>(
-              value: settings.audioLanguage,
-              options: [
-                for (final option in AudioLanguagePreference.values)
-                  PreferenceOption(
-                    key: ValueKey('preferred-audio-${option.name}'),
-                    value: option,
-                    title: option.label,
-                  ),
-              ],
-              onChanged: settings.setAudioLanguage,
-            ),
+          AudioLanguagePreferences(
+            value: settings.audioLanguage,
+            onChanged: settings.setAudioLanguage,
           ),
         if (showAudio && showSubtitles) const SizedBox(height: 12),
         if (showSubtitles)
-          PreferenceCard(
-            icon: AppIcons.subtitles,
-            title: 'язык субтитров',
-            subtitle:
-                'авто — язык выбранного перевода; можно отключить полностью',
-            child: PreferenceChoices<SubtitlePreference>(
-              value: settings.subtitles,
-              options: [
-                for (final option in SubtitlePreference.values)
-                  PreferenceOption(
-                    key: ValueKey('preferred-subtitles-${option.name}'),
-                    value: option,
-                    title: option.label,
-                  ),
-              ],
-              onChanged: settings.setSubtitles,
-            ),
+          SubtitleLanguagePreferences(
+            value: settings.subtitles,
+            onChanged: settings.setSubtitles,
           ),
       ],
+    ),
+  );
+}
+
+/// Shared audio choices; the caller owns persistence or a setup draft.
+class AudioLanguagePreferences extends StatelessWidget {
+  const AudioLanguagePreferences({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final AudioLanguagePreference value;
+  final ValueChanged<AudioLanguagePreference> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PreferenceCard(
+    icon: AppIcons.speakerHigh,
+    title: 'язык аудио',
+    subtitle: 'предпочтительная озвучка будет предложена первой',
+    child: PreferenceChoices<AudioLanguagePreference>(
+      value: value,
+      options: [
+        for (final option in AudioLanguagePreference.values)
+          PreferenceOption(
+            key: ValueKey('preferred-audio-${option.name}'),
+            value: option,
+            title: option.label,
+          ),
+      ],
+      onChanged: onChanged,
+    ),
+  );
+}
+
+/// Shared subtitle choices, including automatic selection and disabling them.
+class SubtitleLanguagePreferences extends StatelessWidget {
+  const SubtitleLanguagePreferences({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final SubtitlePreference value;
+  final ValueChanged<SubtitlePreference> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PreferenceCard(
+    icon: AppIcons.subtitles,
+    title: 'язык субтитров',
+    subtitle: 'авто — язык выбранного перевода; можно отключить полностью',
+    child: PreferenceChoices<SubtitlePreference>(
+      value: value,
+      options: [
+        for (final option in SubtitlePreference.values)
+          PreferenceOption(
+            key: ValueKey('preferred-subtitles-${option.name}'),
+            value: option,
+            title: option.label,
+          ),
+      ],
+      onChanged: onChanged,
     ),
   );
 }

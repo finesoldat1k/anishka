@@ -37,6 +37,7 @@ abstract interface class CatalogMetadataProvider implements MetadataProvider {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   });
 }
 

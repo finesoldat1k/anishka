@@ -1,9 +1,9 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/catalog_search_field.dart';
 import 'package:anishka/ui/core/widgets/catalog_search_header.dart';
 import 'package:anishka/ui/core/widgets/view_toggle.dart';
-import 'package:anishka/ui/search/widgets/search_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Search controls and result summary; state and query actions stay in page.
@@ -23,6 +23,7 @@ class SearchHeader extends StatelessWidget {
     required this.onModeChanged,
     required this.filtersCount,
     required this.onFilters,
+    required this.onSettings,
   });
 
   final double padding;
@@ -38,6 +39,7 @@ class SearchHeader extends StatelessWidget {
   final ValueChanged<AnimeViewMode> onModeChanged;
   final int filtersCount;
   final VoidCallback onFilters;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -45,7 +47,7 @@ class SearchHeader extends StatelessWidget {
     children: [
       TextFieldTapRegion(
         child: CatalogSearchHeader(
-          field: SearchField(
+          field: CatalogSearchField(
             controller: controller,
             focusNode: focusNode,
             loading: loading,
@@ -53,6 +55,7 @@ class SearchHeader extends StatelessWidget {
             onSubmitted: onSubmitted,
             onClear: onClear,
           ),
+          action: CatalogSettingsButton(onPressed: onSettings),
         ),
       ),
       Padding(

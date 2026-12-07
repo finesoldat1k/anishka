@@ -1,5 +1,6 @@
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/navigation/app_transition_page.dart';
 import 'package:anishka/ui/core/navigation/related_route_args.dart';
@@ -11,6 +12,8 @@ import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:anishka/ui/details/details_screen.dart';
 import 'package:anishka/ui/episodes/episodes_screen.dart';
 import 'package:anishka/ui/home/home_screen.dart';
+import 'package:anishka/ui/home/ongoing_screen.dart';
+import 'package:anishka/ui/onboarding/onboarding_screen.dart';
 import 'package:anishka/ui/player/player_screen.dart';
 import 'package:anishka/ui/related/related_screen.dart';
 import 'package:anishka/ui/search/search_screen.dart';
@@ -19,16 +22,53 @@ import 'package:anishka/ui/voices/voiceover_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
+GoRouter createAppRouter({
+  List<NavigatorObserver> observers = const [],
+  OnboardingStore? onboarding,
+}) {
   return GoRouter(
     initialLocation: '/',
     observers: observers,
+    refreshListenable: onboarding,
+    redirect: (context, state) {
+      if (onboarding?.completed != false || state.uri.path == '/welcome') {
+        return null;
+      }
+      return Uri(
+        path: '/welcome',
+        queryParameters: {'next': state.uri.toString()},
+      ).toString();
+    },
     routes: [
+      GoRoute(
+        path: '/welcome',
+        name: 'welcome',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          AppTransitionKind.settings,
+          OnboardingScreen(
+            onboarding: onboarding,
+            canExit: onboarding?.completed ?? true,
+            nextLocation: _setupDestination(state.uri.queryParameters['next']),
+          ),
+        ),
+      ),
       GoRoute(
         path: '/',
         name: 'home',
         pageBuilder: (context, state) =>
             _page(context, state, AppTransitionKind.fade, const HomeScreen()),
+      ),
+      GoRoute(
+        path: '/ongoing',
+        name: 'ongoing',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          AppTransitionKind.collection,
+          const OngoingScreen(),
+        ),
       ),
       GoRoute(
         path: '/search',
@@ -178,6 +218,18 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) {
     errorPageBuilder: (context, state) =>
         const _RouteError().asPage(context, state),
   );
+}
+
+String _setupDestination(String? location) {
+  final uri = Uri.tryParse(location ?? '/');
+  if (uri == null ||
+      uri.hasScheme ||
+      uri.hasAuthority ||
+      !uri.path.startsWith('/') ||
+      uri.path == '/welcome') {
+    return '/';
+  }
+  return uri.toString();
 }
 
 AppTransitionPage<void> _page(

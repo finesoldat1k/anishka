@@ -26,13 +26,18 @@ class SliverAnimeList<T extends Object> extends StatelessWidget {
           context,
           constraints.crossAxisExtent,
         );
-        return SliverList.separated(
+        // Keep each gap with its row so an offscreen section does not estimate
+        // separator children as full-height tiles before it enters the viewport.
+        return SliverList.builder(
           itemCount: items.length,
-          separatorBuilder: (context, index) =>
-              SizedBox(height: metrics.spacing),
           itemBuilder: (context, index) {
             final anime = items[index];
-            return AnimeListTile(anime: anime, onTap: () => onTap(anime));
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: index == items.length - 1 ? 0 : metrics.spacing,
+              ),
+              child: AnimeListTile(anime: anime, onTap: () => onTap(anime)),
+            );
           },
         );
       },

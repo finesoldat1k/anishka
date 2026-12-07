@@ -12,6 +12,7 @@ import 'package:anishka/ui/settings/widgets/config_preview_dialog.dart';
 import 'package:anishka/ui/settings/widgets/settings_content.dart';
 import 'package:anishka/ui/settings/widgets/settings_layout.dart';
 import 'package:anishka/ui/settings/widgets/settings_sections.dart';
+import 'package:anishka/ui/settings/widgets/setup_shortcut.dart';
 import 'package:anishka/ui/settings/widgets/theme_editor.dart';
 import 'package:anishka/ui/settings/widgets/theme_import_preview_dialog.dart';
 import 'package:go_router/go_router.dart';
@@ -234,28 +235,37 @@ class _SettingsScreenState extends State<SettingsScreen>
             onReset: reset.$1,
             resetLabel: reset.$2,
             resetEnabled: resetEnabled,
-            child: SettingsContent(
-              index: _selectedIndex,
-              settings: settings,
-              playback: playback,
-              services: services,
-              stats: _model.stats,
-              loadingStats: _model.loadingStats,
-              clearing: _model.clearing,
-              transferringData: _model.transferringData,
-              transferringConfig: _model.transferringConfig,
-              transferringTheme: _model.transferringTheme,
-              onClearCache: _model.clearCache,
-              onExportBackup: _model.exportBackup,
-              onImportBackup: _importBackup,
-              onImportConfig: _importConfig,
-              onExportConfig: _model.exportConfig,
-              onImportTheme: _importTheme,
-              onExportTheme: _model.exportTheme,
-              onRemoveTheme: _removeSelectedTheme,
-              onCreateTheme: () => _editTheme(create: true),
-              onCloneTheme: _editTheme,
-              onEditTheme: () => _editTheme(edit: true),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_selectedIndex == 0) ...[
+                  SetupShortcut(onPressed: () => context.push('/welcome')),
+                  const SizedBox(height: 12),
+                ],
+                SettingsContent(
+                  index: _selectedIndex,
+                  settings: settings,
+                  playback: playback,
+                  services: services,
+                  stats: _model.stats,
+                  loadingStats: _model.loadingStats,
+                  clearing: _model.clearing,
+                  transferringData: _model.transferringData,
+                  transferringConfig: _model.transferringConfig,
+                  transferringTheme: _model.transferringTheme,
+                  onClearCache: _model.clearCache,
+                  onExportBackup: _model.exportBackup,
+                  onImportBackup: _importBackup,
+                  onImportConfig: _importConfig,
+                  onExportConfig: _model.exportConfig,
+                  onImportTheme: _importTheme,
+                  onExportTheme: _model.exportTheme,
+                  onRemoveTheme: _removeSelectedTheme,
+                  onCreateTheme: () => _editTheme(create: true),
+                  onCloneTheme: _editTheme,
+                  onEditTheme: () => _editTheme(edit: true),
+                ),
+              ],
             ),
           ),
         ),

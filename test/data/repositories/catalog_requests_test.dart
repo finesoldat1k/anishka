@@ -309,6 +309,7 @@ class _Metadata implements CatalogMetadataProvider {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) => _respond();
 
   @override

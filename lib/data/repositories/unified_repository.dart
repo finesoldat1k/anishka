@@ -77,6 +77,7 @@ class UnifiedRepository implements AnimeRepository {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) async {
     if (limit <= 0 || page <= 0) return const [];
     final cacheKey = CacheKeys.shikimoriPopular(
@@ -85,6 +86,7 @@ class UnifiedRepository implements AnimeRepository {
       kind,
       limit,
       page,
+      query,
     );
     return _loadMetadataList<ShikimoriAnime>(
       cacheKey: cacheKey,
@@ -98,6 +100,7 @@ class UnifiedRepository implements AnimeRepository {
         order: order,
         status: status,
         kind: kind,
+        query: query.trim(),
       ),
       prepare: (items) =>
           _posters.enrichCards(items.map(_mapper.toAnime).toList()),

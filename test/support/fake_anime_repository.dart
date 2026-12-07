@@ -12,7 +12,8 @@ class FakeAnimeRepository implements AnimeRepository {
     AnimeSearchFilters filters,
   )?
   filteredSearch;
-  final catalogRequests = <({int page, int limit, String? status})>[];
+  final catalogRequests =
+      <({int page, int limit, String? status, String query})>[];
   Future<AnimeWithSources> Function(
     int id,
     bool refresh,
@@ -36,8 +37,14 @@ class FakeAnimeRepository implements AnimeRepository {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) {
-    catalogRequests.add((page: page, limit: limit, status: status));
+    catalogRequests.add((
+      page: page,
+      limit: limit,
+      status: status,
+      query: query,
+    ));
     return popular!(page, refresh);
   }
 

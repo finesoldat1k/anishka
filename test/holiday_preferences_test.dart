@@ -1,12 +1,42 @@
 import 'dart:ui' show Tristate;
 
 import 'package:anishka/ui/core/theme/app_theme.dart';
-import 'package:anishka/ui/settings/widgets/holiday_preferences.dart';
+import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
+import 'package:anishka/ui/core/widgets/holiday_preference_artwork.dart';
+import 'package:anishka/ui/core/widgets/holiday_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets(
+    'disabled atmosphere keeps its artwork without enabling page effects',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: HolidayDecorations(
+              enabled: false,
+              child: HolidayOverlay(
+                child: SingleChildScrollView(
+                  child: HolidayPreferences(enabled: false, onChanged: (_) {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('новогодняя атмосфера'), findsOneWidget);
+      expect(find.byType(HolidayPreferenceArtwork), findsOneWidget);
+      expect(find.byKey(const ValueKey('holiday-snow')), findsNothing);
+      expect(find.byKey(const ValueKey('holiday-garland')), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final width in [320.0, 390.0, 1280.0]) {
     for (final scale in [1.0, 2.0, 3.0]) {
       testWidgets('holiday control fits width $width with text scale $scale', (

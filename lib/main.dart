@@ -3,6 +3,7 @@ import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
 import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
       search: search,
       playback: playback,
       settings: settings,
+      onboarding: OnboardingStore(preferences),
     ),
   );
 }

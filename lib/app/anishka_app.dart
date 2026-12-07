@@ -6,6 +6,7 @@ import 'package:anishka/data/repositories/anime_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
+import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/navigation/page_navigation.dart';
@@ -27,6 +28,7 @@ class AnishkaApp extends StatefulWidget {
     required this.search,
     required this.playback,
     required this.settings,
+    this.onboarding,
   });
 
   final AppServices services;
@@ -34,6 +36,7 @@ class AnishkaApp extends StatefulWidget {
   final SearchStore search;
   final PlaybackSettingsStore playback;
   final AppSettingsStore settings;
+  final OnboardingStore? onboarding;
 
   @override
   State<AnishkaApp> createState() => _AnishkaAppState();
@@ -42,7 +45,10 @@ class AnishkaApp extends StatefulWidget {
 class _AnishkaAppState extends State<AnishkaApp> {
   late final AppLifecycleListener _lifecycle;
   late final ModalRouteStack _modals = ModalRouteStack();
-  late final GoRouter _router = createAppRouter(observers: [_modals]);
+  late final GoRouter _router = createAppRouter(
+    observers: [_modals],
+    onboarding: widget.onboarding,
+  );
   late final PageNavigation _navigation = PageNavigation(
     router: _router,
     modals: _modals,

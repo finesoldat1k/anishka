@@ -39,32 +39,42 @@ class SliverAnimeGrid<T extends Object> extends StatelessWidget {
     required this.onTap,
     this.dense = false,
     this.maxColumns = 8,
-  });
+    this.maxRows,
+  }) : assert(maxRows == null || maxRows > 0);
 
   final List<T> items;
   final void Function(T anime) onTap;
   final bool dense;
   final int maxColumns;
 
+  /// Limits a preview using the same adaptive columns as the full grid.
+  final int? maxRows;
+
   @override
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
+        final layout = _gridDelegate(
+          context,
+          constraints.crossAxisExtent,
+          dense: dense,
+          maxColumns: maxColumns,
+        );
         return SliverGrid(
-          gridDelegate: _gridDelegate(
-            context,
-            constraints.crossAxisExtent,
-            dense: dense,
-            maxColumns: maxColumns,
+          gridDelegate: layout,
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final anime = items[index];
+              return AnimeCard(
+                anime: anime,
+                onTap: () => onTap(anime),
+                dense: dense,
+              );
+            },
+            childCount: maxRows == null
+                ? items.length
+                : items.length.clamp(0, maxRows! * layout.crossAxisCount),
           ),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final anime = items[index];
-            return AnimeCard(
-              anime: anime,
-              onTap: () => onTap(anime),
-              dense: dense,
-            );
-          }, childCount: items.length),
         );
       },
     );
@@ -77,11 +87,13 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
     this.count,
     this.dense = false,
     this.maxColumns = 8,
+    this.rows,
   });
 
   final int? count;
   final bool dense;
   final int maxColumns;
+  final int? rows;
 
   @override
   Widget build(BuildContext context) {
@@ -94,16 +106,18 @@ class SliverAnimeGridSkeleton extends StatelessWidget {
             dense: dense,
             maxColumns: maxColumns,
           );
-          final rows = skeletonItemCount(
-            constraints.remainingPaintExtent,
-            delegate.mainAxisExtent!,
-            spacing: delegate.mainAxisSpacing,
-          );
+          final rowCount =
+              rows ??
+              skeletonItemCount(
+                constraints.remainingPaintExtent,
+                delegate.mainAxisExtent!,
+                spacing: delegate.mainAxisSpacing,
+              );
           return SliverGrid(
             gridDelegate: delegate,
             delegate: SliverChildBuilderDelegate(
               (context, index) => AnimeCardSkeleton(dense: dense),
-              childCount: count ?? rows * delegate.crossAxisCount,
+              childCount: count ?? rowCount * delegate.crossAxisCount,
             ),
           );
         },

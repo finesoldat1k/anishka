@@ -327,7 +327,7 @@ void main() {
       axis: Axis.vertical,
     ).position;
     final start = position.pixels;
-    expect(position.maxScrollExtent - start, greaterThan(53));
+    expect(position.maxScrollExtent - start, greaterThan(159));
 
     await tester.sendEventToBinding(
       PointerScrollEvent(
@@ -340,9 +340,9 @@ void main() {
 
     await tester.pump(); // Start the ticker before advancing one frame.
     await tester.pump(const Duration(milliseconds: 16));
-    expect(position.pixels, allOf(greaterThan(start), lessThan(start + 53)));
+    expect(position.pixels, allOf(greaterThan(start), lessThan(start + 159)));
     await tester.pumpAndSettle();
-    expect(position.pixels, start + 53);
+    expect(position.pixels, start + 159);
   }, skip: kIsWeb);
 
   for (final width in [360.0, 1280.0]) {

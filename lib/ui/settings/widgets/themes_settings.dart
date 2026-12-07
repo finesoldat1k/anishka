@@ -3,8 +3,8 @@ import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
+import 'package:anishka/ui/core/widgets/theme_choices.dart';
 import 'package:anishka/ui/settings/widgets/current_theme_card.dart';
-import 'package:anishka/ui/settings/widgets/theme_choices.dart';
 import 'package:anishka/ui/settings/widgets/theme_files.dart';
 import 'package:material_ui/material_ui.dart';
 

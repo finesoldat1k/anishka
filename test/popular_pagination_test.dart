@@ -10,25 +10,34 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('popular pagination', () {
+    test('airing title searches pass query and page to the API and cache each separately', () async {
+      final adapter = _PagingAdapter();
+      final repository = _repository(adapter);
+      await repository.getPopular(
+        query: '  Фрирен  ',
+        status: 'ongoing',
+        page: 1,
+      );
+      await repository.getPopular(query: 'Фрирен', status: 'ongoing', page: 2);
+      await repository.getPopular(query: 'Магия', status: 'ongoing', page: 1);
+      await repository.getPopular(query: 'фрирен', status: 'ongoing', page: 1);
+      expect(adapter.pages, [1, 2, 1]);
+      expect(adapter.requests.map((request) => request['search']), [
+        'Фрирен',
+        'Фрирен',
+        'Магия',
+      ]);
+      expect(
+        adapter.requests.every((request) => request['status'] == 'ongoing'),
+        isTrue,
+      );
+    });
+
     test(
       'repository requests each page once and caches it separately',
       () async {
         final adapter = _PagingAdapter();
-        final dio = Dio(BaseOptions(baseUrl: 'https://shikimori.one/api'))
-          ..httpClientAdapter = adapter;
-        final repository = UnifiedRepository(
-          registry: ApiServiceRegistry(
-            metadata: MetadataProviderRegistry.create(
-              providers: [Shikimori(dio: dio)],
-              enabledIds: {'shikimori'},
-            ),
-            sources: SourceProviderRegistry.create(
-              providers: const [],
-              enabledIds: const {},
-            ),
-          ),
-          cache: UnifiedCache(),
-        );
+        final repository = _repository(adapter);
 
         final first = await repository.getPopular(
           limit: 2,
@@ -98,6 +107,7 @@ void main() {
 
 class _PagingAdapter implements HttpClientAdapter {
   final List<int> pages = [];
+  final requests = <Map<String, dynamic>>[];
   bool includeMalformedRows = false;
 
   @override
@@ -108,6 +118,7 @@ class _PagingAdapter implements HttpClientAdapter {
   ) async {
     final page = options.queryParameters['page'] as int? ?? 1;
     pages.add(page);
+    requests.add(Map.of(options.queryParameters));
     final id = page * 100 + page;
     return ResponseBody.fromString(
       jsonEncode([
@@ -143,4 +154,22 @@ class _PagingAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+UnifiedRepository _repository(_PagingAdapter adapter) {
+  final dio = Dio(BaseOptions(baseUrl: 'https://shikimori.one/api'))
+    ..httpClientAdapter = adapter;
+  return UnifiedRepository(
+    registry: ApiServiceRegistry(
+      metadata: MetadataProviderRegistry.create(
+        providers: [Shikimori(dio: dio)],
+        enabledIds: {'shikimori'},
+      ),
+      sources: SourceProviderRegistry.create(
+        providers: const [],
+        enabledIds: const {},
+      ),
+    ),
+    cache: UnifiedCache(),
+  );
 }

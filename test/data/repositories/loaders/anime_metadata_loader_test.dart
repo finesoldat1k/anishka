@@ -241,6 +241,7 @@ class _Catalog extends _Metadata implements CatalogMetadataProvider {
     String order = 'popularity',
     String? status,
     String? kind,
+    String query = '',
   }) {
     requests.add((limit, page, order, status, kind));
     return onPopular();

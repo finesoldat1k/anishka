@@ -155,6 +155,15 @@ class AppConfigStore extends ChangeNotifier {
     if (_saveError case final error?) throw error;
   }
 
+  /// Retries persisting the current snapshot after a save failure. Waits for an
+  /// active import and throws if the new write also fails.
+  Future<void> retrySave() async {
+    await _importDone?.future;
+    if (_disposed) throw StateError('Хранилище настроек закрыто.');
+    await _save();
+    await flush();
+  }
+
   /// Copies parsed or migrated collections before the store takes ownership.
   static Map<String, dynamic> _snapshotSettings(
     Map<String, dynamic> settings,

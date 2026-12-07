@@ -1,15 +1,22 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/app_ink_well.dart';
 import 'package:anishka/utils/layout.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Keeps the search entry aligned beside the leading navigation control.
+/// Search and settings, with optional space for the page's back button.
 class CatalogSearchHeader extends StatelessWidget {
-  const CatalogSearchHeader({super.key, required this.field, this.action});
+  const CatalogSearchHeader({
+    super.key,
+    required this.field,
+    this.action,
+    this.reserveBackButtonSpace = true,
+  });
 
   final Widget field;
   final Widget? action;
+  final bool reserveBackButtonSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -19,13 +26,42 @@ class CatalogSearchHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(padding, 12, padding, 10),
       child: Row(
         children: [
-          SizedBox(width: 48, height: 48, child: action),
-          const SizedBox(width: 12),
+          if (reserveBackButtonSpace) const SizedBox(width: 60),
           Expanded(child: field),
+          const SizedBox(width: 10),
+          SizedBox(width: 48, height: 48, child: action),
         ],
       ),
     );
   }
+}
+
+/// Shared settings action for the home and editable search headers.
+class CatalogSettingsButton extends StatelessWidget {
+  const CatalogSettingsButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'настройки',
+    child: Material(
+      color: AppColors.surface.withValues(alpha: 0.74),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.border),
+      ),
+      child: AppInkWell(
+        label: 'настройки',
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox.square(
+          dimension: 48,
+          child: AppIcon(AppIcons.gear, size: 20, color: AppColors.textSoft),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Shared geometry for the home search entry and the editable search field.

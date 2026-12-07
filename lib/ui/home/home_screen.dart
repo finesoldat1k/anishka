@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       if (!position.hasContentDimensions) return;
-      position.pointerScroll(delta);
+      scrollFromPointer(position, delta, kind: event.kind);
       event.respond(allowPlatformDefault: false);
     });
   }
