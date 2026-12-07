@@ -1,5 +1,6 @@
 import 'package:anishka/app/anishka_app.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/services/discord/discord_presence_service.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
 import 'package:anishka/data/storage/library_store.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
       playback: playback,
       settings: settings,
       onboarding: OnboardingStore(preferences),
+      discord: DiscordPresenceService(preferences),
     ),
   );
 }

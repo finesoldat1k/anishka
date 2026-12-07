@@ -1,8 +1,10 @@
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/episodes/view_models/episodes_view_model.dart';
 import 'package:anishka/ui/episodes/widgets/episode_catalog.dart';
 import 'package:go_router/go_router.dart';
@@ -92,22 +94,32 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
       listenable: _model,
       builder: (context, _) {
         final source = _model.source;
-        return AppPage(
-          onBack: _back,
-          child: EpisodeCatalog(
-            title: _model.anime?.displayTitle,
-            voice: source?.voiceover,
-            episodes: _model.episodes,
-            currentEpisode: source == null
-                ? null
-                : library.progressFor(source.release.id)?.episode,
-            loading: _model.loading,
-            error: _model.error,
-            animeId: widget.shikimoriId,
-            voiceId: widget.voiceId,
-            initialEpisodeOrdinal: widget.initialEpisodeOrdinal,
-            onRetry: _model.load,
-            onPlay: source == null ? null : _play,
+        final anime = _model.anime;
+        return DiscordActivityScope(
+          activity: anime == null
+              ? null
+              : DiscordActivity.anime(
+                  title: anime.displayTitle,
+                  posterUrl: anime.posterUrl,
+                  action: DiscordAnimeAction.episodes,
+                ),
+          child: AppPage(
+            onBack: _back,
+            child: EpisodeCatalog(
+              title: _model.anime?.displayTitle,
+              voice: source?.voiceover,
+              episodes: _model.episodes,
+              currentEpisode: source == null
+                  ? null
+                  : library.progressFor(source.release.id)?.episode,
+              loading: _model.loading,
+              error: _model.error,
+              animeId: widget.shikimoriId,
+              voiceId: widget.voiceId,
+              initialEpisodeOrdinal: widget.initialEpisodeOrdinal,
+              onRetry: _model.load,
+              onPlay: source == null ? null : _play,
+            ),
           ),
         );
       },

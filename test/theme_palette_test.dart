@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/theme_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,9 +26,16 @@ void main() {
   });
 
   test('documented example theme is importable', () {
-    final css = File('docs/example-theme.css').readAsStringSync();
-    final palette = ThemePalette.parseCss(css);
+    const path = 'docs/examples/forest-night.css';
+    final css = File(path).readAsStringSync();
+    final theme = ThemeRepository.fromFile(path, css);
+    final palette = theme.palette;
+    expect(theme.id, 'custom-forest-night');
+    expect(theme.name, 'Лесная ночь');
+    expect(theme.builtIn, isFalse);
     expect(palette.colors.keys, containsAll(ThemePalette.tokens));
+    expect(palette['accent-glow'], 0x26ffffff);
+    expect(palette['border'], 0x14ffffff);
   });
 
   test('CSS parser accepts transparency and reports invalid values', () {

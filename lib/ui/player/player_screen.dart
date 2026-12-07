@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/widgets/app_sheet.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/embed_frame.dart';
 import 'package:anishka/ui/player/view_models/player_view_model.dart';
 import 'package:anishka/ui/player/widgets/episode_picker_sheet.dart';
@@ -444,7 +446,29 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
-    builder: (context, _) => _buildPage(context),
+    builder: (context, _) {
+      final release = _model.release;
+      return DiscordActivityScope(
+        activity: release == null
+            ? null
+            : DiscordActivity.playback(
+                title: release.displayTitle,
+                posterUrl:
+                    widget.source?.shikimoriAnime.posterUrl ??
+                    release.posterUrl,
+                episode: _model.episode?.ordinal,
+                voice: _model.voice?.title,
+                paused: !_model.shouldPlay,
+                buffering:
+                    _model.buffering ||
+                    _model.openingStream ||
+                    _model.recovering,
+                completed: _model.completed,
+                embed: _model.isEmbedPlayback,
+              ),
+        child: _buildPage(context),
+      );
+    },
   );
 
   Widget _buildPage(BuildContext context) {

@@ -130,6 +130,7 @@ abstract final class AppIcons {
   static const gavel = IconData(0xea32, fontFamily: _family);
   static const plugs = IconData(0xeb56, fontFamily: _family);
   static const broadcast = IconData(0xe0f2, fontFamily: _family);
+  static const discordLogo = IconData(0xe61a, fontFamily: _family);
   static const highDefinition = IconData(0xea8e, fontFamily: _family);
   static const cloudSlash = IconData(0xe1b6, fontFamily: _family);
 }

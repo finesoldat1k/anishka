@@ -3,6 +3,7 @@ import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/settings/widgets/about_brand.dart';
+import 'package:anishka/ui/settings/widgets/discord_settings_card.dart';
 import 'package:anishka/ui/settings/widgets/settings_source_grid.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,13 +17,16 @@ class AboutTab extends StatelessWidget {
     children: [
       const AboutBrand(),
       const SizedBox(height: 12),
+      const DiscordSettingsCard(),
+      const SizedBox(height: 12),
       PreferenceCard(
         title: 'что это',
         icon: AppIcons.sparkle,
         child: Text(
-          'анишка — спокойный клиент для аниме. каталог и поиск работают '
-          'через shikimori, серии воспроизводятся с открытых источников, '
-          'а библиотека хранится на вашем устройстве.',
+          'анишка — приложение для поиска и просмотра аниме из открытых '
+          'источников. оно собирает каталог, находит варианты перевода '
+          'и серии, открывает плеер и сохраняет прогресс на устройстве. '
+          'меньше ручного поиска — больше удобного просмотра.',
           style: _bodyStyle,
         ),
       ),
@@ -45,7 +49,7 @@ class AboutTab extends StatelessWidget {
                 ),
                 (
                   name: 'anilist',
-                  role: 'постеры и метаданные',
+                  role: 'недостающие постеры',
                   url: 'https://anilist.co',
                 ),
               ],
@@ -106,7 +110,9 @@ class AboutTab extends StatelessWidget {
         icon: AppIcons.lock,
         child: Text(
           'избранное, закладки и прогресс просмотра хранятся локально. '
-          'аккаунт не нужен, аналитика не собирается.',
+          'аккаунт не нужен, собственной аналитики и рекламы нет. '
+          'запросы к каталогу, изображениям и видео получают сторонние сервисы. '
+          'библиотеку и настройки можно перенести резервной копией.',
           style: _bodyStyle,
         ),
       ),
@@ -115,9 +121,11 @@ class AboutTab extends StatelessWidget {
         title: 'дисклеймер',
         icon: AppIcons.gavel,
         child: Text(
-          'приложение не хранит и не распространяет видео. серии, постеры '
-          'и описания принадлежат их авторам и правообладателям. '
-          'все видеобиблиотеки доступны сразу, а часто выбранные поднимаются выше в списке озвучек.',
+          'открытые источники — общедоступные сторонние сервисы. '
+          'анишка не размещает видео на своём сервере; доступность серий, '
+          'языков и качества зависит от источника. серии, постеры и описания '
+          'принадлежат их авторам и правообладателям. все видеобиблиотеки '
+          'подключены сразу, а часто выбранные поднимаются выше в списке переводов.',
           style: _bodyStyle,
         ),
       ),

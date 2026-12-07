@@ -1,0 +1,38 @@
+{
+  "format": "anishka-config",
+  "version": 2,
+  "updatedAt": "2026-12-07T00:00:00.000Z",
+  "settings": {
+    "appearance": {
+      "view": "grid",
+      "textSize": "standard",
+      "iconSize": "standard",
+      "cardSize": "standard",
+      "density": "standard",
+      "holidayDecorations": false,
+      "themeId": "graphite"
+    },
+    "playback": {
+      "decoder": "auto",
+      "buffer": "standard",
+      "quality": "auto",
+      "volume": 100.0,
+      "skipSeconds": 90,
+      "autoNextEpisode": false,
+      "episodeActionLeadSeconds": 120,
+      "audioLanguage": "auto",
+      "subtitles": "auto"
+    },
+    "sources": {
+      "metadataEnabled": ["shikimori"],
+      "videoEnabled": ["anilibria", "yani", "kodik", "hdrezka", "animevost", "sameband", "anilibme", "sibnet"],
+      "metadataOrder": [],
+      "videoOrder": [],
+      "videoUsage": {}
+    },
+    "images": {
+      "proxyEnabled": true,
+      "preferredProxy": null
+    }
+  }
+}

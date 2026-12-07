@@ -1,9 +1,11 @@
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:anishka/ui/home/models/home_tab.dart';
 import 'package:anishka/ui/home/view_models/home_view_model.dart';
@@ -133,69 +135,85 @@ class _HomeScreenState extends State<HomeScreen> {
       onBrowse: () => _selectTab(HomeTab.airing),
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: HolidayOverlay(
-        child: RightEdgeScrollbarScope(
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerSignal: _forwardWheelFromGaps,
-            child: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-                  child: Column(
-                    children: [
-                      HomeHeader(
-                        compact: compact,
-                        onSearchTap: () => context.push('/search'),
-                        onAboutTap: () => context.push('/settings'),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: padding),
-                        child: HomeNavigation(
+    return DiscordActivityScope(
+      activity: _model.tab == HomeTab.airing
+          ? DiscordActivity.catalog()
+          : DiscordActivity.library(_model.tab.label),
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: HolidayOverlay(
+          child: RightEdgeScrollbarScope(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerSignal: _forwardWheelFromGaps,
+              child: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: kMaxContentWidth,
+                    ),
+                    child: Column(
+                      children: [
+                        HomeHeader(
                           compact: compact,
-                          short: short,
-                          selected: _model.tab,
-                          onSelected: _selectTab,
-                          counts: _model.counts,
-                          mode: mode,
-                          onModeChanged: _model.setMode,
+                          onSearchTap: () => context.push('/search'),
+                          onAboutTap: () => context.push('/settings'),
                         ),
-                      ),
-                      SizedBox(height: short ? 8 : 16),
-                      Expanded(
-                        child: Padding(
+                        Padding(
                           padding: EdgeInsets.symmetric(horizontal: padding),
-                          child:
-                              NotificationListener<ScrollMetricsNotification>(
-                                onNotification: _rememberScrollMetrics,
-                                child: NotificationListener<ScrollNotification>(
-                                  key: _contentViewportKey,
-                                  onNotification: _rememberScrollPosition,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 230),
-                                    switchInCurve: Curves.easeOutCubic,
-                                    switchOutCurve: Curves.easeInCubic,
-                                    transitionBuilder: (child, animation) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: SlideTransition(
-                                          position: Tween<Offset>(
-                                            begin: const Offset(0, 0.015),
-                                            end: Offset.zero,
-                                          ).animate(animation),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: SizedBox.expand(child: content),
-                                  ),
-                                ),
-                              ),
+                          child: HomeNavigation(
+                            compact: compact,
+                            short: short,
+                            selected: _model.tab,
+                            onSelected: _selectTab,
+                            counts: _model.counts,
+                            mode: mode,
+                            onModeChanged: _model.setMode,
+                          ),
                         ),
-                      ),
-                    ],
+                        SizedBox(height: short ? 8 : 16),
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: padding),
+                            child:
+                                NotificationListener<ScrollMetricsNotification>(
+                                  onNotification: _rememberScrollMetrics,
+                                  child:
+                                      NotificationListener<ScrollNotification>(
+                                        key: _contentViewportKey,
+                                        onNotification: _rememberScrollPosition,
+                                        child: AnimatedSwitcher(
+                                          duration: const Duration(
+                                            milliseconds: 230,
+                                          ),
+                                          switchInCurve: Curves.easeOutCubic,
+                                          switchOutCurve: Curves.easeInCubic,
+                                          transitionBuilder:
+                                              (child, animation) {
+                                                return FadeTransition(
+                                                  opacity: animation,
+                                                  child: SlideTransition(
+                                                    position: Tween<Offset>(
+                                                      begin: const Offset(
+                                                        0,
+                                                        0.015,
+                                                      ),
+                                                      end: Offset.zero,
+                                                    ).animate(animation),
+                                                    child: child,
+                                                  ),
+                                                );
+                                              },
+                                          child: SizedBox.expand(
+                                            child: content,
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -26,6 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check documentation
+        run: |
+          python3 tool/check_docs.py
+          node --check tool/capture_screenshots.mjs
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -35,6 +40,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+
+      - name: Check Discord IPC transport
+        run: |
+          discord_probe_dir="$(mktemp -d "$RUNNER_TEMP/anishka-discord.XXXXXX")"
+          ANISHKA_DISCORD_IPC_TEST=1 XDG_RUNTIME_DIR="$discord_probe_dir" flutter test tool/discord_ipc_probe_test.dart
 
   android:
     name: android

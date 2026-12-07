@@ -51,6 +51,16 @@ void main() {
     return storage;
   }
 
+  test('documented config imports with the shipped default settings', () async {
+    final storage = await open();
+    final source = File('docs/examples/config.json').readAsStringSync();
+    final preview = AppConfigPreview.parse(source);
+    final defaults = jsonDecode(await storage.config.exportJson()) as Map;
+    expect(preview.settings, defaults['settings']);
+    await storage.config.importJson(source, themeIds: storage.themes.themeIds);
+    expect(jsonDecode(await storage.config.exportJson()), jsonDecode(source));
+  });
+
   test('external atomic CSS replacement is loaded automatically', () async {
     final storage = await open();
     final loaded = Completer<void>();

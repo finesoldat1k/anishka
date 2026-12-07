@@ -1,7 +1,9 @@
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
 import 'package:anishka/ui/core/widgets/app_refresh.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/skeleton.dart';
 import 'package:anishka/ui/related/view_models/related_view_model.dart';
 import 'package:anishka/ui/related/widgets/related_catalog.dart';
@@ -68,25 +70,33 @@ class _RelatedScreenState extends State<RelatedScreen> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
-    builder: (context, _) => AppPage(
-      onBack: _back,
-      child: SkeletonRegion(
-        child: SafeArea(
-          bottom: false,
-          child: AppRefresh(
-            onRefresh: () => _model.load(refresh: true),
-            child: RelatedCatalog(
-              animeId: widget.shikimoriId,
-              title: _model.title,
-              items: _model.items,
-              loading: _model.loading,
-              error: _model.error,
-              onRetry: () => _model.load(refresh: true),
-              onOpen: (anime) =>
-                  context.push('/anime/shikimori/${anime.id}', extra: anime),
-              descriptionFor: _model.descriptionFor,
-              descriptionLoadingFor: _model.descriptionLoadingFor,
-              onLoadDescription: _model.loadDescription,
+    builder: (context, _) => DiscordActivityScope(
+      activity: _model.title == null
+          ? null
+          : DiscordActivity.anime(
+              title: _model.title!,
+              action: DiscordAnimeAction.related,
+            ),
+      child: AppPage(
+        onBack: _back,
+        child: SkeletonRegion(
+          child: SafeArea(
+            bottom: false,
+            child: AppRefresh(
+              onRefresh: () => _model.load(refresh: true),
+              child: RelatedCatalog(
+                animeId: widget.shikimoriId,
+                title: _model.title,
+                items: _model.items,
+                loading: _model.loading,
+                error: _model.error,
+                onRetry: () => _model.load(refresh: true),
+                onOpen: (anime) =>
+                    context.push('/anime/shikimori/${anime.id}', extra: anime),
+                descriptionFor: _model.descriptionFor,
+                descriptionLoadingFor: _model.descriptionLoadingFor,
+                onLoadDescription: _model.loadDescription,
+              ),
             ),
           ),
         ),

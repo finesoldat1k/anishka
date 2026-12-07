@@ -1,9 +1,11 @@
 import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
 import 'package:anishka/ui/core/widgets/app_refresh.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/skeleton.dart';
 import 'package:anishka/ui/voices/view_models/voiceover_view_model.dart';
 import 'package:anishka/ui/voices/widgets/voice_catalog.dart';
@@ -92,48 +94,57 @@ class _VoiceoverScreenState extends State<VoiceoverScreen> {
       final anime = _model.anime;
       final catalog = _model.catalog;
       final library = context.read<LibraryStore>();
-      return AppPage(
-        onBack: _back,
-        child: SkeletonRegion(
-          child: SafeArea(
-            bottom: false,
-            child: AppRefresh(
-              onRefresh: () => _model.load(refresh: true),
-              child: VoiceCatalog(
-                animeId: _model.animeId,
-                title: anime?.displayTitle ?? 'выбор перевода',
-                posterUrl: anime?.posterUrl,
-                showHeaderLoading: _model.loading && anime == null,
-                loading: _model.loading,
-                error: _model.error,
-                sources: catalog.sources,
-                filteredSources: catalog.filteredSources,
-                groups: catalog.groups,
-                language: _model.language,
-                kind: _model.kind,
-                searchController: _searchController,
-                expandedLibraries: _model.expandedLibraries,
-                onLanguageChanged: _model.setLanguage,
-                onKindChanged: _model.setKind,
-                onQueryChanged: _model.setQuery,
-                onResetFilters: () {
-                  _searchController.clear();
-                  _model.resetFilters();
-                },
-                onRetry: () => _model.load(refresh: true),
-                onToggleLibrary: _model.toggleLibrary,
-                voiceBuilder: (group, source, compact) {
-                  final progress = library.progressFor(source.release.id);
-                  final current = progress?.voice == source.voiceover.id;
-                  return VoiceOptionTile(
-                    key: ValueKey('voice-${group.id}-${source.voiceover.id}'),
-                    source: source,
-                    current: current,
-                    lastEpisode: current ? progress!.episode : null,
-                    compact: compact,
-                    onTap: () => _openVoice(source),
-                  );
-                },
+      return DiscordActivityScope(
+        activity: anime == null
+            ? null
+            : DiscordActivity.anime(
+                title: anime.displayTitle,
+                posterUrl: anime.posterUrl,
+                action: DiscordAnimeAction.voices,
+              ),
+        child: AppPage(
+          onBack: _back,
+          child: SkeletonRegion(
+            child: SafeArea(
+              bottom: false,
+              child: AppRefresh(
+                onRefresh: () => _model.load(refresh: true),
+                child: VoiceCatalog(
+                  animeId: _model.animeId,
+                  title: anime?.displayTitle ?? 'выбор перевода',
+                  posterUrl: anime?.posterUrl,
+                  showHeaderLoading: _model.loading && anime == null,
+                  loading: _model.loading,
+                  error: _model.error,
+                  sources: catalog.sources,
+                  filteredSources: catalog.filteredSources,
+                  groups: catalog.groups,
+                  language: _model.language,
+                  kind: _model.kind,
+                  searchController: _searchController,
+                  expandedLibraries: _model.expandedLibraries,
+                  onLanguageChanged: _model.setLanguage,
+                  onKindChanged: _model.setKind,
+                  onQueryChanged: _model.setQuery,
+                  onResetFilters: () {
+                    _searchController.clear();
+                    _model.resetFilters();
+                  },
+                  onRetry: () => _model.load(refresh: true),
+                  onToggleLibrary: _model.toggleLibrary,
+                  voiceBuilder: (group, source, compact) {
+                    final progress = library.progressFor(source.release.id);
+                    final current = progress?.voice == source.voiceover.id;
+                    return VoiceOptionTile(
+                      key: ValueKey('voice-${group.id}-${source.voiceover.id}'),
+                      source: source,
+                      current: current,
+                      lastEpisode: current ? progress!.episode : null,
+                      compact: compact,
+                      onTap: () => _openVoice(source),
+                    );
+                  },
+                ),
               ),
             ),
           ),

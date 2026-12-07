@@ -1,9 +1,11 @@
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/ui/core/navigation/related_route_args.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/details/view_models/details_view_model.dart';
 import 'package:anishka/ui/details/widgets/details_content.dart';
 import 'package:anishka/ui/details/widgets/details_sections.dart';
@@ -75,41 +77,49 @@ class _DetailsScreenState extends State<DetailsScreen> {
     listenable: _model,
     builder: (context, _) {
       final anime = _model.anime;
-      return AppPage(
-        onBack: _back,
-        extendBodyBehindGarland: true,
-        child: DetailsContent(
-          animeId: widget.shikimoriId,
-          loading: _model.loading,
-          refreshing: _model.refreshing,
-          error: _model.error,
-          onRefresh: () => _model.load(refresh: true),
-          child: anime == null
-              ? null
-              : DetailsSections(
-                  anime: anime,
-                  librarySnapshot: _model.librarySnapshot,
-                  loadingDetails: _model.loadingDetails,
-                  shikimoriId: widget.shikimoriId,
-                  onPlay: () => context.push(
-                    '/anime/shikimori/${widget.shikimoriId}/voices',
-                    extra: anime,
-                  ),
-                  onToggleFavorite: _model.toggleFavorite,
-                  onSelectStatus: _model.selectStatus,
-                  onRemoveStatus: () => _model.selectStatus(null),
-                  onOpenRelated: (anime) => context.push(
-                    '/anime/shikimori/${anime.id}',
-                    extra: anime,
-                  ),
-                  onViewAllRelated: () => context.push(
-                    '/anime/shikimori/${widget.shikimoriId}/related',
-                    extra: RelatedRouteArgs(
-                      items: anime.related,
-                      title: anime.displayTitle,
+      return DiscordActivityScope(
+        activity: anime == null
+            ? null
+            : DiscordActivity.anime(
+                title: anime.displayTitle,
+                posterUrl: anime.posterUrl,
+              ),
+        child: AppPage(
+          onBack: _back,
+          extendBodyBehindGarland: true,
+          child: DetailsContent(
+            animeId: widget.shikimoriId,
+            loading: _model.loading,
+            refreshing: _model.refreshing,
+            error: _model.error,
+            onRefresh: () => _model.load(refresh: true),
+            child: anime == null
+                ? null
+                : DetailsSections(
+                    anime: anime,
+                    librarySnapshot: _model.librarySnapshot,
+                    loadingDetails: _model.loadingDetails,
+                    shikimoriId: widget.shikimoriId,
+                    onPlay: () => context.push(
+                      '/anime/shikimori/${widget.shikimoriId}/voices',
+                      extra: anime,
+                    ),
+                    onToggleFavorite: _model.toggleFavorite,
+                    onSelectStatus: _model.selectStatus,
+                    onRemoveStatus: () => _model.selectStatus(null),
+                    onOpenRelated: (anime) => context.push(
+                      '/anime/shikimori/${anime.id}',
+                      extra: anime,
+                    ),
+                    onViewAllRelated: () => context.push(
+                      '/anime/shikimori/${widget.shikimoriId}/related',
+                      extra: RelatedRouteArgs(
+                        items: anime.related,
+                        title: anime.displayTitle,
+                      ),
                     ),
                   ),
-                ),
+          ),
         ),
       );
     },

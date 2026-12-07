@@ -1,4 +1,5 @@
 import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
@@ -7,6 +8,7 @@ import 'package:anishka/ui/core/navigation/related_route_args.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/app_back_button.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/gradient_button.dart';
 import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:anishka/ui/details/details_screen.dart';
@@ -241,7 +243,10 @@ AppTransitionPage<void> _page(
   context: context,
   state: state,
   kind: kind,
-  child: child,
+  child: DiscordPresencePage(
+    activity: DiscordActivity.forRoute(state.uri),
+    child: child,
+  ),
 );
 
 class _RouteError extends StatelessWidget {

@@ -1,0 +1,28 @@
+/* anishka-theme: {"id":"custom-forest-night","name":"Лесная ночь"} */
+/* Пример темы анишки. Альфа-канал в HEX указан последним. */
+:root {
+  --background: #0A120E;
+  --background-lift: #101A14;
+  --surface: #142019;
+  --surface-high: #1C2A22;
+  --surface-soft: #273A2F;
+  --accent: #CFE8D8;
+  --accent-bright: #FFFFFF;
+  --accent-deep: #9DB8A7;
+  --accent-glow: #FFFFFF26;
+  --text: #F2F7F3;
+  --text-soft: #C2CEC6;
+  --text-muted: #87968C;
+  --text-faint: #5D6B62;
+  --border: #FFFFFF14;
+  --border-strong: #FFFFFF24;
+  --favorite: #F5C84C;
+  --planned: #7DD3FC;
+  --watching: #6EE7B7;
+  --completed: #93C5FD;
+  --trailer: #F87171;
+  --danger: #F87171;
+  --success: #6EE7B7;
+  --gold: #F5C84C;
+  --info: #7DD3FC;
+}

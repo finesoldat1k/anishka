@@ -56,3 +56,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Screenshot capture reports and failure diagnostics
+/docs/screenshots/.capture/

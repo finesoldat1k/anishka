@@ -1,21 +1,89 @@
 # Maintainer: finesoldat1k <https://github.com/finesoldat1k>
 pkgname=anishka-git
 pkgver=1.0.0.r24.gc8b8cbd
-pkgrel=2
-pkgdesc='Anime client with multiple streaming sources and a built-in player'
+pkgrel=3
+pkgdesc='Anime search and streaming app that brings public sources into one player'
 arch=('x86_64')
 url='https://github.com/finesoldat1k/anishka'
-license=('MIT')
+license=('GPL-3.0-only')
 depends=('gcc-libs' 'glibc' 'gtk3' 'libepoxy' 'libglvnd' 'mpv' 'gsettings-desktop-schemas' 'hicolor-icon-theme' 'desktop-file-utils' 'xdg-utils')
-makedepends=('clang' 'cmake' 'curl' 'git' 'glib2-devel' 'ninja' 'pkgconf' 'unzip' 'xz')
+makedepends=('clang' 'cmake' 'curl' 'git' 'glib2-devel' 'ninja' 'pkgconf' 'unzip' 'util-linux' 'xz')
 provides=('anishka')
 conflicts=('anishka')
 options=('!strip' '!debug')
-source=(
-  'anishka::git+https://github.com/finesoldat1k/anishka.git#branch=main'
-  'flutter-sdk::git+https://github.com/flutter/flutter.git#tag=3.50.1'
+source=('anishka::git+https://github.com/finesoldat1k/anishka.git#branch=main')
+sha256sums=('SKIP')
+
+# Prefer an existing SDK. Bootstrap this version once only when needed.
+_flutter_version=3.50.1
+
+_supports_flutter() {
+  local info version dart_version
+  info=$("$1" --suppress-analytics --no-version-check --version) || return 1
+  version=$(sed -nE 's/^Flutter ([^[:space:]]+).*/\1/p' <<< "$info")
+  dart_version=$(sed -nE 's/.*Dart ([^[:space:]]+).*/\1/p' <<< "$info")
+  [[ -n "$version" && -n "$dart_version" ]] || return 1
+  (( $(vercmp "$version" "$_flutter_version") >= 0 &&
+     $(vercmp "$dart_version" 3.14.0) >= 0 &&
+     $(vercmp "$dart_version" 4.0.0) < 0 ))
+}
+
+_cache_flutter() (
+  local cache_dir=$1 sdk_dir=$2 staging lock_fd
+  mkdir -p "$cache_dir" || return 1
+  # Publish a complete checkout atomically; concurrent makepkg runs share it.
+  exec {lock_fd}> "$cache_dir/flutter.lock" || return 1
+  flock "$lock_fd" || return 1
+  [[ -x "$sdk_dir/bin/flutter" ]] && return 0
+  if [[ -e "$sdk_dir" ]]; then
+    error 'Incomplete Flutter cache: %s. Select another SDK with ANISHKA_FLUTTER.' "$sdk_dir"
+    return 1
+  fi
+  msg2 'Caching Flutter %s in %s' "$_flutter_version" "$sdk_dir"
+  staging=$(mktemp -d "$cache_dir/flutter-$_flutter_version.XXXXXX") || return 1
+  if ! git clone --depth=1 --single-branch --branch "$_flutter_version" \
+      https://github.com/flutter/flutter.git "$staging/sdk"; then
+    rmdir "$staging" 2>/dev/null || true
+    return 1
+  fi
+  mv "$staging/sdk" "$sdk_dir" || return 1
+  rmdir "$staging"
 )
-sha256sums=('SKIP' 'SKIP')
+
+_setup_flutter() {
+  export FLUTTER_SUPPRESS_ANALYTICS=true
+  export DART_SUPPRESS_ANALYTICS=true
+  export CI=true
+
+  local candidate cache_dir sdk_dir
+  if [[ -n ${ANISHKA_FLUTTER:-} ]]; then
+    candidate=$(command -v -- "$ANISHKA_FLUTTER") || {
+      error 'Flutter executable not found: %s' "$ANISHKA_FLUTTER"
+      return 1
+    }
+    _flutter_bin=$(realpath -e "$candidate") || return 1
+    if ! _supports_flutter "$_flutter_bin"; then
+      error 'ANISHKA_FLUTTER requires Flutter >= %s with Dart >= 3.14.0 and < 4.0.0.' "$_flutter_version"
+      return 1
+    fi
+  elif candidate=$(command -v flutter) && _supports_flutter "$candidate"; then
+    _flutter_bin=$(realpath -e "$candidate") || return 1
+  else
+    cache_dir=$(realpath -m "${ANISHKA_BUILD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/anishka-build}") || return 1
+    sdk_dir="$cache_dir/flutter-$_flutter_version"
+    _cache_flutter "$cache_dir" "$sdk_dir" || return 1
+    _flutter_bin="$sdk_dir/bin/flutter"
+    if ! _supports_flutter "$_flutter_bin"; then
+      error 'Cached Flutter is unusable: %s. Select an SDK with ANISHKA_FLUTTER.' "$_flutter_bin"
+      return 1
+    fi
+  fi
+  msg2 'Using Flutter: %s' "$_flutter_bin"
+}
+
+_run_flutter() {
+  "$_flutter_bin" --suppress-analytics --no-version-check "$@"
+}
 
 pkgver() {
   cd "$srcdir/anishka"
@@ -25,23 +93,22 @@ pkgver() {
 }
 
 prepare() {
-  # All SDK downloads and pub dependencies stay in the makepkg build directory.
-  export PUB_CACHE="$srcdir/pub-cache"
-  export FLUTTER_SUPPRESS_ANALYTICS=true
-  export DART_SUPPRESS_ANALYTICS=true
-  export CI=true
-  "$srcdir/flutter-sdk/bin/flutter" precache --linux
+  _setup_flutter
   cd "$srcdir/anishka"
-  "$srcdir/flutter-sdk/bin/flutter" pub get
+  _run_flutter precache --linux
+  # Reuse the normal pub cache (or the caller's PUB_CACHE), even after -C.
+  # Respect the committed lockfile and avoid registry requests on warm builds.
+  if ! _run_flutter pub get --offline --enforce-lockfile; then
+    msg2 'Resolving dependencies online to populate the pub cache...'
+    _run_flutter pub get --enforce-lockfile
+  fi
 }
 
 build() {
-  export PUB_CACHE="$srcdir/pub-cache"
-  export FLUTTER_SUPPRESS_ANALYTICS=true
-  export DART_SUPPRESS_ANALYTICS=true
-  export CI=true
+  # Also resolve the SDK for makepkg --noextract, which skips prepare().
+  _setup_flutter
   cd "$srcdir/anishka"
-  "$srcdir/flutter-sdk/bin/flutter" build linux --release --no-pub
+  _run_flutter build linux --release --no-pub
 }
 
 package() {

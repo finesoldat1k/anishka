@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:anishka/app/routing/app_router.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/services/discord/discord_presence_service.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/onboarding_store.dart';
@@ -15,6 +16,7 @@ import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/theme/keyboard_scroll.dart';
 import 'package:anishka/ui/core/widgets/app_back_button.dart';
 import 'package:anishka/ui/core/widgets/app_background.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/core/widgets/holiday_overlay.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +31,7 @@ class AnishkaApp extends StatefulWidget {
     required this.playback,
     required this.settings,
     this.onboarding,
+    this.discord,
   });
 
   final AppServices services;
@@ -37,6 +40,7 @@ class AnishkaApp extends StatefulWidget {
   final PlaybackSettingsStore playback;
   final AppSettingsStore settings;
   final OnboardingStore? onboarding;
+  final DiscordPresenceService? discord;
 
   @override
   State<AnishkaApp> createState() => _AnishkaAppState();
@@ -45,8 +49,9 @@ class AnishkaApp extends StatefulWidget {
 class _AnishkaAppState extends State<AnishkaApp> {
   late final AppLifecycleListener _lifecycle;
   late final ModalRouteStack _modals = ModalRouteStack();
+  final _discordObserver = DiscordRouteObserver();
   late final GoRouter _router = createAppRouter(
-    observers: [_modals],
+    observers: [_modals, _discordObserver],
     onboarding: widget.onboarding,
   );
   late final PageNavigation _navigation = PageNavigation(
@@ -57,11 +62,13 @@ class _AnishkaAppState extends State<AnishkaApp> {
   @override
   void initState() {
     super.initState();
+    widget.discord?.start();
     _lifecycle = AppLifecycleListener(
       onInactive: () => unawaited(_flushSettings()),
       onPause: () => unawaited(_flushSettings()),
       onExitRequested: () async {
         await _flushSettings();
+        await widget.discord?.shutdown();
         return AppExitResponse.exit;
       },
     );
@@ -80,6 +87,8 @@ class _AnishkaAppState extends State<AnishkaApp> {
     _lifecycle.dispose();
     _navigation.dispose();
     _router.dispose();
+    _discordObserver.dispose();
+    widget.discord?.dispose();
     super.dispose();
   }
 
@@ -87,6 +96,11 @@ class _AnishkaAppState extends State<AnishkaApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        // Page scopes subscribe to the observer directly; route changes must
+        // not rebuild an ancestor provider while Navigator updates its stack.
+        InheritedProvider<DiscordRouteObserver>.value(value: _discordObserver),
+        if (widget.discord case final discord?)
+          ChangeNotifierProvider<DiscordPresenceService>.value(value: discord),
         ChangeNotifierProvider<AppServices>.value(value: widget.services),
         Provider<AnimeRepository>.value(value: widget.services.repository),
         ChangeNotifierProvider<LibraryStore>.value(value: widget.library),

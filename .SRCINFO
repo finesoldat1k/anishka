@@ -1,10 +1,10 @@
 pkgbase = anishka-git
-	pkgdesc = Anime client with multiple streaming sources and a built-in player
+	pkgdesc = Anime search and streaming app that brings public sources into one player
 	pkgver = 1.0.0.r24.gc8b8cbd
-	pkgrel = 2
+	pkgrel = 3
 	url = https://github.com/finesoldat1k/anishka
 	arch = x86_64
-	license = MIT
+	license = GPL-3.0-only
 	makedepends = clang
 	makedepends = cmake
 	makedepends = curl
@@ -13,6 +13,7 @@ pkgbase = anishka-git
 	makedepends = ninja
 	makedepends = pkgconf
 	makedepends = unzip
+	makedepends = util-linux
 	makedepends = xz
 	depends = gcc-libs
 	depends = glibc
@@ -29,8 +30,6 @@ pkgbase = anishka-git
 	options = !strip
 	options = !debug
 	source = anishka::git+https://github.com/finesoldat1k/anishka.git#branch=main
-	source = flutter-sdk::git+https://github.com/flutter/flutter.git#tag=3.50.1
-	sha256sums = SKIP
 	sha256sums = SKIP
 
 pkgname = anishka-git

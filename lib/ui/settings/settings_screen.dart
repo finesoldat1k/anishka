@@ -1,3 +1,4 @@
+import 'package:anishka/data/models/discord_activity.dart';
 import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_backup_service.dart';
@@ -6,6 +7,7 @@ import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/ui/core/widgets/app_page.dart';
+import 'package:anishka/ui/core/widgets/discord_activity_scope.dart';
 import 'package:anishka/ui/settings/view_models/settings_view_model.dart';
 import 'package:anishka/ui/settings/widgets/backup_preview_dialog.dart';
 import 'package:anishka/ui/settings/widgets/config_preview_dialog.dart';
@@ -223,49 +225,52 @@ class _SettingsScreenState extends State<SettingsScreen>
       5 => !playback.isPlaybackDefault,
       _ => false,
     };
-    return AppPage(
-      onBack: _back,
-      child: RightEdgeScrollbarScope(
-        child: SafeArea(
-          child: SettingsLayout(
-            sections: settingsSections,
-            index: _selectedIndex,
-            tabs: _tabController,
-            scroll: _scroll,
-            onReset: reset.$1,
-            resetLabel: reset.$2,
-            resetEnabled: resetEnabled,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_selectedIndex == 0) ...[
-                  SetupShortcut(onPressed: () => context.push('/welcome')),
-                  const SizedBox(height: 12),
+    return DiscordActivityScope(
+      activity: DiscordActivity.settings(settingsSections[_selectedIndex].$2),
+      child: AppPage(
+        onBack: _back,
+        child: RightEdgeScrollbarScope(
+          child: SafeArea(
+            child: SettingsLayout(
+              sections: settingsSections,
+              index: _selectedIndex,
+              tabs: _tabController,
+              scroll: _scroll,
+              onReset: reset.$1,
+              resetLabel: reset.$2,
+              resetEnabled: resetEnabled,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_selectedIndex == 0) ...[
+                    SetupShortcut(onPressed: () => context.push('/welcome')),
+                    const SizedBox(height: 12),
+                  ],
+                  SettingsContent(
+                    index: _selectedIndex,
+                    settings: settings,
+                    playback: playback,
+                    services: services,
+                    stats: _model.stats,
+                    loadingStats: _model.loadingStats,
+                    clearing: _model.clearing,
+                    transferringData: _model.transferringData,
+                    transferringConfig: _model.transferringConfig,
+                    transferringTheme: _model.transferringTheme,
+                    onClearCache: _model.clearCache,
+                    onExportBackup: _model.exportBackup,
+                    onImportBackup: _importBackup,
+                    onImportConfig: _importConfig,
+                    onExportConfig: _model.exportConfig,
+                    onImportTheme: _importTheme,
+                    onExportTheme: _model.exportTheme,
+                    onRemoveTheme: _removeSelectedTheme,
+                    onCreateTheme: () => _editTheme(create: true),
+                    onCloneTheme: _editTheme,
+                    onEditTheme: () => _editTheme(edit: true),
+                  ),
                 ],
-                SettingsContent(
-                  index: _selectedIndex,
-                  settings: settings,
-                  playback: playback,
-                  services: services,
-                  stats: _model.stats,
-                  loadingStats: _model.loadingStats,
-                  clearing: _model.clearing,
-                  transferringData: _model.transferringData,
-                  transferringConfig: _model.transferringConfig,
-                  transferringTheme: _model.transferringTheme,
-                  onClearCache: _model.clearCache,
-                  onExportBackup: _model.exportBackup,
-                  onImportBackup: _importBackup,
-                  onImportConfig: _importConfig,
-                  onExportConfig: _model.exportConfig,
-                  onImportTheme: _importTheme,
-                  onExportTheme: _model.exportTheme,
-                  onRemoveTheme: _removeSelectedTheme,
-                  onCreateTheme: () => _editTheme(create: true),
-                  onCloneTheme: _editTheme,
-                  onEditTheme: () => _editTheme(edit: true),
-                ),
-              ],
+              ),
             ),
           ),
         ),
