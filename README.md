@@ -44,7 +44,7 @@
 | Платформа | Что выбрать |
 | --- | --- |
 | Android | APK для архитектуры устройства; обычно `arm64-v8a` для современного телефона |
-| Linux x86_64 | `anishka-linux-x86_64.AppImage` или [пакет для Arch Linux](docs/installation.md#linux-пакет-arch) |
+| Linux x86_64 | `anishka-linux-x86_64.AppImage`, [пакет для Arch Linux](docs/installation.md#linux-пакет-arch) или [Nix flake](docs/installation.md#linux-nix-и-nixos) |
 | Windows x64 | `anishka-windows-x64-setup.exe` с библиотеками и ярлыком в меню |
 | Web | Сборка для собственного HTTP-сервера; готовый публичный адрес проект не задаёт |
 
