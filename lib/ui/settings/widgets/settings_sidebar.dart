@@ -57,7 +57,7 @@ class SettingsSidebar extends StatelessWidget {
             ),
           const SizedBox(height: 16),
           Text(
-            'анишка · 1.0.0',
+            'анишка · 1.1.0',
             textAlign: TextAlign.center,
             style: preferenceHintStyle,
           ),

@@ -56,7 +56,7 @@ class AboutBrand extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '1.0.0',
+                        '1.1.0',
                         style: preferenceHintStyle.copyWith(fontSize: 10.5),
                       ),
                     ),

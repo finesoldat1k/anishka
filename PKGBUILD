@@ -1,8 +1,8 @@
 # Maintainer: finesoldat1k <https://github.com/finesoldat1k>
 pkgname=anishka-git
-pkgver=1.0.0.r24.gc8b8cbd
-pkgrel=4
-pkgdesc='Anime search and streaming app that brings public sources into one player'
+pkgver=1.1.0.r63.g1ce3e60
+pkgrel=1
+pkgdesc='anime search and streaming app that brings public sources into one player'
 arch=('x86_64')
 url='https://github.com/finesoldat1k/anishka'
 license=('GPL-3.0-only')
@@ -115,7 +115,9 @@ package() {
   cd "$srcdir/anishka"
   local bundle=build/linux/x64/release/bundle
   install -dm755 "$pkgdir/usr/lib/anishka" "$pkgdir/usr/bin"
-  cp -a "$bundle/anishka" "$bundle/data" "$bundle/lib" "$pkgdir/usr/lib/anishka/"
+  # Let fakeroot assign package ownership; retain modes, links and timestamps.
+  cp -a --no-preserve=ownership "$bundle/anishka" "$bundle/data" "$bundle/lib" \
+    "$pkgdir/usr/lib/anishka/"
   ln -s ../lib/anishka/anishka "$pkgdir/usr/bin/anishka"
   install -Dm644 linux/com.finesoldatik.anishka.desktop \
     "$pkgdir/usr/share/applications/com.finesoldatik.anishka.desktop"
