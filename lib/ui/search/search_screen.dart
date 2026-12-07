@@ -98,6 +98,13 @@ class _SearchScreenState extends State<SearchScreen> {
     final settings = context.watch<AppSettingsStore>();
     final media = MediaQuery.of(context);
     final padding = pagePadding(media.size.width);
+    // The corner button needs 16 + 48 px, plus a 12 px gap to the search field.
+    final backBelowSearch =
+        pageGutter(
+          media.size.width - media.padding.horizontal,
+          maxWidth: kMaxContentWidth,
+        ) <
+        76;
     final short =
         media.size.height - media.viewInsets.bottom - media.padding.vertical <
         300;
@@ -106,6 +113,7 @@ class _SearchScreenState extends State<SearchScreen> {
       listenable: _model,
       builder: (context, _) => AppPage(
         onBack: _back,
+        showBackButton: !backBelowSearch,
         child: RightEdgeScrollbarScope(
           child: SafeArea(
             child: Center(
@@ -121,6 +129,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       controller: _controller,
                       focusNode: _focusNode,
                       loading: _model.loading,
+                      onBack: backBelowSearch ? _back : null,
                       onChanged: _model.changeQuery,
                       onSubmitted: _model.submit,
                       onClear: _clear,

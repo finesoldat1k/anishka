@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #error AppVersion is required. Run tool/package_windows.ps1 to read it from pubspec.yaml.
 #endif
 #ifndef BundleDirectory
   #define BundleDirectory "..\..\build\windows\x64\runner\Release"

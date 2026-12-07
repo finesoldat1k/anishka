@@ -2,6 +2,7 @@ import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
 import 'package:anishka/ui/core/widgets/brand_mark.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
+import 'package:flutter/services.dart' show appBuildName;
 import 'package:material_ui/material_ui.dart';
 
 class AboutBrand extends StatelessWidget {
@@ -56,7 +57,7 @@ class AboutBrand extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '1.1.0',
+                        appBuildName ?? '—',
                         style: preferenceHintStyle.copyWith(fontSize: 10.5),
                       ),
                     ),

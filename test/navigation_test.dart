@@ -366,15 +366,7 @@ void main() {
     expect(enlarged.height, greaterThan(initial.height));
     await tester.tap(find.byTooltip('открыть поиск'));
     await tester.pumpAndSettle();
-    expect(
-      tester.getRect(find.byType(CatalogSearchField)),
-      Rect.fromLTRB(
-        enlarged.left + 60,
-        enlarged.top,
-        enlarged.right,
-        enlarged.bottom,
-      ),
-    );
+    expect(tester.getRect(find.byType(CatalogSearchField)), enlarged);
     await tester.tap(find.byTooltip('назад'));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byTooltip('открыть поиск')), enlarged);
@@ -452,7 +444,7 @@ void main() {
     (const Size(844, 390), 1.0, true),
   ]) {
     testWidgets(
-      'home search uses the left gutter and search reserves back space at $size, scale=$scale, holiday=$holiday',
+      'home and search field bounds match during navigation at $size, scale=$scale, holiday=$holiday',
       (tester) async {
         final fixture = await _Fixture.create(tester, grid: true);
         tester.view.physicalSize = size;
@@ -483,12 +475,7 @@ void main() {
               ),
         );
         expect(settingsBounds.left, homeBounds.right + 10);
-        final searchBounds = Rect.fromLTRB(
-          homeBounds.left + 60,
-          homeBounds.top,
-          homeBounds.right,
-          homeBounds.bottom,
-        );
+        final searchBounds = homeBounds;
         final homeLabel = tester.getTopLeft(find.text('поиск аниме'));
         final labelSelection = TextSelection(baseOffset: 0, extentOffset: 3);
         final homeTextBoxes = tester
@@ -508,13 +495,23 @@ void main() {
           expect(
             tester.getRect(find.byType(CatalogSearchField)),
             searchBounds,
-            reason: 'only the search page reserves space for back navigation',
+            reason:
+                'search keeps the home field bounds throughout the transition',
           );
           final backBounds = tester.getRect(find.byTooltip('назад'));
-          expect(backBounds.left, tester.view.padding.left + 16);
-          expect(backBounds.top, homeBounds.top);
           expect(backBounds.size, const Size(48, 48));
-          expect(backBounds.right, lessThanOrEqualTo(searchBounds.left - 12));
+          if (searchBounds.left >= tester.view.padding.left + 76) {
+            expect(backBounds.left, tester.view.padding.left + 16);
+            expect(backBounds.top, homeBounds.top);
+            expect(backBounds.right + 12, lessThanOrEqualTo(searchBounds.left));
+          } else {
+            expect(backBounds.left, searchBounds.left);
+            expect(
+              backBounds.top,
+              greaterThanOrEqualTo(searchBounds.bottom + 10),
+            );
+          }
+          expect(backBounds.overlaps(searchBounds), isFalse);
           expect(
             tester.getRect(
               find.descendant(
@@ -531,7 +528,7 @@ void main() {
                 matching: magnifier,
               ),
             ),
-            homeIcon.shift(const Offset(60, 0)),
+            homeIcon,
           );
           expect(
             tester.getTopLeft(
@@ -540,7 +537,7 @@ void main() {
                 matching: find.text('поиск аниме'),
               ),
             ),
-            homeLabel + const Offset(60, 0),
+            homeLabel,
           );
           expect(
             tester
@@ -580,6 +577,55 @@ void main() {
       },
     );
   }
+
+  testWidgets('search adapts back navigation while resizing the window', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.create(tester, grid: true);
+    const sizes = [
+      Size(1920, 1080),
+      Size(1280, 900),
+      Size(390, 844),
+      Size(1751, 900),
+      Size(1752, 900),
+    ];
+    final homeBounds = <Size, Rect>{};
+    await tester.pumpWidget(fixture.app);
+    for (final size in sizes) {
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(left: 24, right: 24);
+      await tester.pumpAndSettle();
+      homeBounds[size] = tester.getRect(find.byTooltip('открыть поиск'));
+    }
+    await tester.tap(find.byTooltip('открыть поиск'));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'зимнее аниме');
+    await tester.pump(const Duration(milliseconds: 600));
+
+    for (final size in [...sizes, sizes.first]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final searchBounds = tester.getRect(find.byType(CatalogSearchField));
+      final backBounds = tester.getRect(find.byTooltip('назад'));
+      expect(searchBounds, homeBounds[size]);
+      expect(backBounds.overlaps(searchBounds), isFalse);
+      if (size.width >= 1752) {
+        expect(backBounds.top, searchBounds.top);
+        expect(backBounds.left, 40);
+        expect(backBounds.right + 12, lessThanOrEqualTo(searchBounds.left));
+      } else {
+        expect(backBounds.top, greaterThanOrEqualTo(searchBounds.bottom + 10));
+        expect(backBounds.left, searchBounds.left);
+      }
+      expect(tester.widget<TextField>(field).controller!.text, 'зимнее аниме');
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.byTooltip('назад'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
 
   for (final size in [const Size(390, 844), const Size(1280, 900)]) {
     testWidgets('holiday snow remains visible on real headers at $size', (

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=anishka
-Comment=Приложение для поиска и просмотра аниме из открытых источников
+Comment=приложение для поиска и просмотра аниме из открытых источников
 Exec=anishka
 Icon=com.finesoldatik.anishka
 Terminal=false

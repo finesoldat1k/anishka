@@ -308,8 +308,16 @@ void main() {
       await fixture.pump(tester, const SearchScreen());
       final fieldBounds = tester.getRect(find.byType(CatalogSearchField));
       final backBounds = tester.getRect(find.byTooltip('назад'));
-      _expectBackAtTop(tester);
-      expect(backBounds.right, lessThanOrEqualTo(fieldBounds.left - 12));
+      expect(backBounds.size, const Size(48, 48));
+      if (fieldBounds.left >= 76) {
+        _expectBackAtTop(tester);
+        expect(fieldBounds.top, backBounds.top);
+        expect(backBounds.right + 12, lessThanOrEqualTo(fieldBounds.left));
+      } else {
+        expect(backBounds.left, fieldBounds.left);
+        expect(backBounds.top, greaterThanOrEqualTo(fieldBounds.bottom + 10));
+      }
+      expect(backBounds.overlaps(fieldBounds), isFalse);
       expect(tester.takeException(), isNull);
       expect(find.byType(TextField), findsOneWidget);
       await tester.drag(

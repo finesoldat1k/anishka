@@ -1,7 +1,7 @@
 pkgbase = anishka-git
 	pkgdesc = anime search and streaming app that brings public sources into one player
-	pkgver = 1.1.0.r65.g5e380b6
-	pkgrel = 2
+	pkgver = 1.2.0
+	pkgrel = 1
 	url = https://github.com/finesoldat1k/anishka
 	arch = x86_64
 	license = GPL-3.0-only

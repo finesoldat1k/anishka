@@ -1,6 +1,7 @@
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
+import 'package:anishka/ui/core/widgets/app_back_button.dart';
 import 'package:anishka/ui/core/widgets/catalog_search_field.dart';
 import 'package:anishka/ui/core/widgets/catalog_search_header.dart';
 import 'package:anishka/ui/core/widgets/view_toggle.dart';
@@ -24,6 +25,7 @@ class SearchHeader extends StatelessWidget {
     required this.filtersCount,
     required this.onFilters,
     required this.onSettings,
+    this.onBack,
   });
 
   final double padding;
@@ -40,6 +42,7 @@ class SearchHeader extends StatelessWidget {
   final int filtersCount;
   final VoidCallback onFilters;
   final VoidCallback onSettings;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -47,6 +50,7 @@ class SearchHeader extends StatelessWidget {
     children: [
       TextFieldTapRegion(
         child: CatalogSearchHeader(
+          reserveBackButtonSpace: false,
           field: CatalogSearchField(
             controller: controller,
             focusNode: focusNode,
@@ -62,6 +66,13 @@ class SearchHeader extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(padding, 0, padding, short ? 8 : 14),
         child: Row(
           children: [
+            if (onBack != null) ...[
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: AppBackButton(onPressed: onBack),
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Text(
                 status,

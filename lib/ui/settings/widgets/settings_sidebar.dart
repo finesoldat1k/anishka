@@ -2,6 +2,7 @@ import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/core/widgets/preference_navigation_tile.dart';
 import 'package:anishka/ui/settings/widgets/settings_sections.dart';
+import 'package:flutter/services.dart' show appBuildName;
 import 'package:material_ui/material_ui.dart';
 
 class SettingsSidebar extends StatelessWidget {
@@ -57,7 +58,7 @@ class SettingsSidebar extends StatelessWidget {
             ),
           const SizedBox(height: 16),
           Text(
-            'анишка · 1.1.0',
+            'анишка · ${appBuildName ?? '—'}',
             textAlign: TextAlign.center,
             style: preferenceHintStyle,
           ),
