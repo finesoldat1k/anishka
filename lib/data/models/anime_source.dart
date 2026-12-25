@@ -29,8 +29,13 @@ class AnimeSource {
   /// Source type: 'anilibria', 'animevost', etc.
   final String sourceType;
 
+  /// Older snapshots may name a studio or mirror in the voice's source field.
+  /// Only use its manifest label if it belongs to the actual library.
+  String get libraryName =>
+      voiceover.source == sourceType ? voiceover.sourceName : sourceType;
+
   /// Display name for UI: "anilibria • aniдub"
-  String get displayName => '$sourceType • ${voiceover.title}';
+  String get displayName => '$libraryName • ${voiceover.title}';
 
   /// Short label: "анидуб", "анилибрия", etc.
   String get shortLabel => voiceover.title;
@@ -70,11 +75,15 @@ class AnimeWithSources {
     required this.shikimoriAnime,
     required this.sources,
     this.related = const [],
+    this.sourceFailures = const [],
+    this.sourceRevision,
   });
 
   final ShikimoriAnimeDetails shikimoriAnime;
   final List<AnimeSource> sources;
   final List<ShikimoriAnime> related;
+  final List<String> sourceFailures;
+  final int? sourceRevision;
 
   /// Primary display title from Shikimori
   String get displayTitle => shikimoriAnime.displayTitle;

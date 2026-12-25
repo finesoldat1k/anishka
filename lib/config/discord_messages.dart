@@ -36,14 +36,8 @@ abstract final class DiscordMessages {
     details: 'осматривает аниме-страничку',
     state: '{title}',
   );
-  static const voices = (
-    details: 'выбирает озвучку',
-    state: '{title}',
-  );
-  static const episodes = (
-    details: 'выбирает серию',
-    state: '{title}',
-  );
+  static const voices = (details: 'выбирает озвучку', state: '{title}');
+  static const episodes = (details: 'выбирает серию', state: '{title}');
   static const related = (
     details: 'исследует связанные релизы',
     state: '{title}',

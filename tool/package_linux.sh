@@ -18,6 +18,8 @@ for dependency in curl file pkg-config desktop-file-validate; do
 done
 test -x "$bundle_dir/anishka"
 test -f "$bundle_dir/lib/libapp.so"
+test -x "$bundle_dir/lib/anishka_source_worker"
+test -f "$bundle_dir/lib/libquickjs_c_bridge_plugin.so"
 desktop-file-validate "$project_dir/linux/$app_id.desktop"
 
 mkdir -p "$tools_dir" "$(dirname -- "$output_file")"

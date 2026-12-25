@@ -312,6 +312,9 @@ class _Files implements AppDataFiles {
   }
 
   @override
+  Future<List<String>> listLibraryAnime() async => const [];
+
+  @override
   Future<List<String>> listThemes() async => contents.keys.toList();
 
   @override

@@ -160,6 +160,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       voiceLogoUrl: voice.logoUrl,
       voiceSource: voice.source,
       currentOrdinal: _model.episode?.ordinal,
+      watchedEpisodes: _model.watchedEpisodes,
     );
     if (!mounted) return;
     _model.closeMenu();

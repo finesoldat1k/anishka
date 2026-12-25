@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
+import 'package:anishka/data/storage/app_data_files.dart';
+import 'package:anishka/data/storage/library_files.dart';
+import 'package:anishka/data/storage/search_store.dart';
 import 'package:anishka/utils/json_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,6 +87,7 @@ class WatchProgress {
     required this.voice,
     required this.updatedAt,
     this.positionSeconds = 0,
+    this.watchedEpisodes = const {},
   });
 
   final int episode;
@@ -90,11 +95,48 @@ class WatchProgress {
   final DateTime updatedAt;
   final double positionSeconds;
 
+  /// Ordinals belong to the anime, never to a particular voice or provider.
+  final Set<int> watchedEpisodes;
+
+  /// Prefer an unfinished episode. After the end, reveal the next available
+  /// unwatched one without inferring that skipped episodes were watched.
+  int? continuationIn(List<AnimeEpisode> episodes) {
+    final finished = positionSeconds == 0 && watchedEpisodes.contains(episode);
+    int? next;
+    for (final item in episodes) {
+      if (!item.hasStream) continue;
+      if (!finished && item.ordinal == episode) return episode;
+      if (finished &&
+          item.ordinal > episode &&
+          !watchedEpisodes.contains(item.ordinal) &&
+          (next == null || item.ordinal < next)) {
+        next = item.ordinal;
+      }
+    }
+    return next;
+  }
+
+  WatchProgress merge(WatchProgress other) {
+    final latest = other.updatedAt.isAfter(updatedAt) ? other : this;
+    return WatchProgress(
+      episode: latest.episode,
+      voice: latest.voice,
+      updatedAt: latest.updatedAt,
+      positionSeconds: latest.positionSeconds,
+      watchedEpisodes: Set.unmodifiable({
+        ...watchedEpisodes,
+        ...other.watchedEpisodes,
+      }),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'episode': episode,
     'voice': voice,
     'updated_at': updatedAt.toIso8601String(),
     'position_seconds': positionSeconds,
+    if (watchedEpisodes.isNotEmpty)
+      'watched_episodes': watchedEpisodes.toList()..sort(),
   };
 
   /// Reads valid progress, rejecting invalid episode numbers and positions.
@@ -109,11 +151,14 @@ class WatchProgress {
             rawPosition > const Duration(days: 7).inSeconds)) {
       return null;
     }
+    final watched = json['watched_episodes'] ?? const [];
+    if (watched is! List || watched.any((n) => n is! int || n < 1)) return null;
     return WatchProgress(
       episode: episode,
       voice: asString(json['voice']) ?? 'anilibria',
       updatedAt: asDate(json['updated_at']) ?? DateTime.now(),
       positionSeconds: (rawPosition as num?)?.toDouble() ?? 0,
+      watchedEpisodes: Set<int>.unmodifiable(watched.cast<int>()),
     );
   }
 }
@@ -295,41 +340,169 @@ class LibraryImportSnapshot {
 /// Collection lists are immutable snapshots computed lazily after entry changes.
 /// Playback position updates preserve those snapshots and still notify listeners.
 class LibraryStore extends ChangeNotifier {
-  LibraryStore(this._prefs) {
-    _load();
+  /// In-memory snapshot seeded with any pre-migration records. The app uses
+  /// [open] to attach its data directory before exposing the store to the UI.
+  LibraryStore(SharedPreferences preferences) {
+    if (preferences.get(_migratedKey) != true) _loadLegacy(preferences);
   }
 
   static const _libraryKey = 'anishka.library.v1';
   static const _progressKey = 'anishka.progress.v1';
+  static const _migratedKey = 'anishka.library.migrated.v2';
 
-  final SharedPreferences _prefs;
+  LibraryFiles? _files;
+  Map<String, String> _listJson = const {};
+  final _knownIds = <int>{};
+  final _invalidLegacy = <String>{};
   final Map<int, LibraryEntry> _entries = {};
   final Map<int, WatchProgress> _progress = {};
   _LibraryCollections? _collections;
-  bool _importing = false;
+  Completer<void>? _importDone;
+  bool get _importing => _importDone != null;
+  Object? get storageError => _files?.error;
 
   _LibraryCollections get _collectionView =>
       _collections ??= _LibraryCollections(_entries.values);
 
+  static Future<LibraryStore> open(
+    SharedPreferences preferences, {
+    required AppDataFiles files,
+  }) async {
+    final store = LibraryStore(preferences);
+    final disk = store._files = LibraryFiles(files);
+    await store._restore(disk, preferences);
+    disk.onErrorChanged = store.notifyListeners;
+    return store;
+  }
+
+  @override
+  void dispose() {
+    _files?.onErrorChanged = null;
+    super.dispose();
+  }
+
+  Future<void> _restore(
+    LibraryFiles disk,
+    SharedPreferences preferences,
+  ) async {
+    final migrating = preferences.get(_migratedKey) != true;
+    final legacyIds = {..._entries.keys, ..._progress.keys};
+    final lists = await disk.readLists();
+    final favorites = lists['favorites'] ?? const <int>{};
+    final statuses = <int, CollectionStatus>{
+      for (final status in CollectionStatus.values)
+        for (final id in lists[status.name] ?? const <int>{}) id: status,
+    };
+
+    // Membership comes exclusively from the four ID lists. The title file
+    // stores only playback and the snapshot needed to display a saved card.
+    void restoreEntry(int id, Map<String, dynamic> data) {
+      final legacy = _entries[id];
+      final favorite = favorites.contains(id) || (legacy?.favorite ?? false);
+      final status = statuses[id] ?? legacy?.status;
+      if (!favorite && status == null) return;
+      final snapshot = AnimeRelease.fromSnapshot(asMap(data['anime']));
+      final anime = snapshot.libraryId == id && snapshot.id != 0
+          ? snapshot.immutableSnapshot()
+          : legacy?.anime ??
+                AnimeRelease.fromSnapshot({
+                  'id': -id,
+                  'shikimori_id': id,
+                  'name': 'аниме #$id',
+                }).immutableSnapshot();
+      _entries[id] = LibraryEntry(
+        anime: anime,
+        status: status,
+        favorite: favorite,
+        updatedAt:
+            asDate(data['collection_updated_at']) ??
+            legacy?.updatedAt ??
+            DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    }
+
+    await disk.readAnime((id, data) {
+      _knownIds.add(id);
+      restoreEntry(id, data);
+      if (data['episode'] == null) return;
+      final progress = WatchProgress.fromJson(data);
+      if (progress != null) {
+        _progress[id] = _progress[id]?.merge(progress) ?? progress;
+      } else {
+        disk.loadError ??= FormatException(
+          'Неверный прогресс в «${LibraryFiles.animePath(id)}».',
+        );
+      }
+    });
+    for (final id in {...favorites, ...statuses.keys}.difference(_knownIds)) {
+      restoreEntry(id, const {});
+    }
+
+    final missing = {..._entries.keys, ..._progress.keys}.difference(_knownIds);
+    if (migrating) {
+      final history = SearchStore(preferences);
+      for (final visit in history.visited) {
+        if (visit.isShikimori && !_knownIds.contains(visit.id)) {
+          missing.add(visit.id);
+        }
+      }
+      history.dispose();
+    }
+    _knownIds.addAll(missing);
+    _listJson = _encodeLists(_collectionView);
+    final missingLists = Map.of(_listJson);
+    if (legacyIds.isEmpty) {
+      for (final category in lists.keys) {
+        missingLists.remove(LibraryFiles.listPath(category));
+      }
+    }
+    disk.schedule({
+      for (final id in {...missing, ...legacyIds})
+        LibraryFiles.animePath(id): _encodeAnime(
+          id,
+          _entries[id],
+          _progress[id],
+        ),
+      ...missingLists,
+    });
+    try {
+      await disk.flush();
+      // A failed or interrupted migration must be safe to repeat. Never
+      // discard the original preferences until all files have been written.
+      if (migrating &&
+          disk.error == null &&
+          await preferences.setBool(_migratedKey, true)) {
+        for (final key in [_libraryKey, _progressKey]) {
+          if (!_invalidLegacy.contains(key) && preferences.containsKey(key)) {
+            await preferences.remove(key);
+          }
+        }
+      }
+    } catch (error) {
+      // Keep the imported data usable in memory even on a read-only volume.
+      disk.loadError ??= error;
+    }
+  }
+
   /// Restores valid local records and migrates older temporary IDs.
-  void _load() {
-    var migrated = false;
-    var migratedProgress = false;
-    final rawLibrary = _prefs.getString(_libraryKey);
-    if (rawLibrary != null && rawLibrary.isNotEmpty) {
+  void _loadLegacy(SharedPreferences preferences) {
+    final rawLibrary = preferences.get(_libraryKey);
+    if (rawLibrary is String && rawLibrary.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawLibrary);
-        final list = decoded is List ? decoded : const [];
-        for (final item in list) {
-          if (item is! Map) continue;
-          final entry = LibraryEntry.fromJson(
-            item.map((key, value) => MapEntry(key.toString(), value)),
-          );
+        if (decoded is! List) throw const FormatException();
+        for (final item in decoded) {
+          var entry = LibraryEntry.fromJson(asMap(item));
           if (entry != null) {
             // Older versions stored temporary snapshots under a negative id.
             // Re-home them under the canonical Shikimori id so favourite and
             // status lookups never depend on whether sources have loaded.
-            final key = entry.anime.libraryId;
+            final key = entry.anime.libraryId.abs();
+            if (entry.anime.libraryId < 0) {
+              entry = entry.copyWith(
+                anime: entry.anime.copyWith(shikimoriId: key),
+              );
+            }
             final existing = _entries[key];
             _entries[key] = existing == null
                 ? entry
@@ -345,41 +518,58 @@ class LibraryStore extends ChangeNotifier {
                         ? entry.updatedAt
                         : existing.updatedAt,
                   );
-            if (key != entry.anime.id) migrated = true;
+          } else {
+            _invalidLegacy.add(_libraryKey);
           }
         }
+        _entries.removeWhere(
+          (_, entry) => entry.status == null && !entry.favorite,
+        );
       } catch (_) {
-        // повреждённое локальное хранилище не должно ломать запуск.
+        _invalidLegacy.add(_libraryKey);
       }
     }
-    if (migrated) _persistLibrary();
-
-    final rawProgress = _prefs.getString(_progressKey);
-    if (rawProgress != null && rawProgress.isNotEmpty) {
+    final rawProgress = preferences.get(_progressKey);
+    if (rawProgress is String && rawProgress.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawProgress);
-        if (decoded is Map) {
-          decoded.forEach((key, value) {
-            final id = int.tryParse(key.toString());
-            if (id == null || id == 0 || value is! Map) return;
-            final progress = WatchProgress.fromJson(
-              value.map((k, v) => MapEntry(k.toString(), v)),
-            );
-            if (progress == null) return;
-            final canonical = _canonicalProgressId(id);
-            final existing = _progress[canonical];
-            if (existing == null ||
-                progress.updatedAt.isAfter(existing.updatedAt)) {
-              _progress[canonical] = progress;
-            }
-            if (canonical != id) migratedProgress = true;
-          });
+        if (decoded is! Map) throw const FormatException();
+        // Older players sometimes saved the provider release ID. Only
+        // translate it if a single saved card supplies an unambiguous match.
+        final releases = <int, int?>{};
+        for (final item in _entries.entries) {
+          final release = item.value.anime.id;
+          if (release <= 0 || _entries.containsKey(release)) continue;
+          releases[release] = releases.containsKey(release) ? null : item.key;
+        }
+        for (final item in decoded.entries) {
+          final id = int.tryParse(item.key.toString());
+          final progress = WatchProgress.fromJson(asMap(item.value));
+          if (id == null || id == 0 || progress == null) {
+            _invalidLegacy.add(_progressKey);
+            continue;
+          }
+          final canonical = releases[id] ?? _canonicalProgressId(id);
+          final existing = _progress[canonical];
+          _progress[canonical] = existing?.merge(progress) ?? progress;
         }
       } catch (_) {
-        // см. выше.
+        _invalidLegacy.add(_progressKey);
       }
     }
-    if (migratedProgress) _persistProgress();
+  }
+
+  /// Opening the details page is not a playback event or a collection edit.
+  void recordOpened(int shikimoriId) {
+    if (_importing || shikimoriId <= 0 || _knownIds.contains(shikimoriId)) {
+      return;
+    }
+    _persistAnime(shikimoriId);
+  }
+
+  Future<void> flush() async {
+    await _importDone?.future;
+    await _files?.flush();
   }
 
   /// All entries, newest first; the snapshot is reused until entries change.
@@ -410,7 +600,7 @@ class LibraryStore extends ChangeNotifier {
     required bool replace,
   }) async {
     if (_importing) throw StateError('Импорт библиотеки уже выполняется.');
-    _importing = true;
+    final done = _importDone = Completer<void>();
     try {
       final entries = replace
           ? <int, LibraryEntry>{
@@ -452,70 +642,45 @@ class LibraryStore extends ChangeNotifier {
         }
         for (final incoming in snapshot.progress.entries) {
           final existing = progress[incoming.key];
-          if (existing == null ||
-              incoming.value.updatedAt.isAfter(existing.updatedAt)) {
-            progress[incoming.key] = incoming.value;
-          }
+          progress[incoming.key] =
+              existing?.merge(incoming.value) ?? incoming.value;
         }
       }
 
-      final libraryJson = jsonEncode(
-        entries.values.map((entry) => entry.toJson()).toList(),
-      );
-      final progressJson = jsonEncode(
-        progress.map((id, value) => MapEntry(id.toString(), value.toJson())),
-      );
-      final previousLibrary = _prefs.getString(_libraryKey);
-      final previousProgress = _prefs.getString(_progressKey);
-      try {
-        await _writeImportValue(_libraryKey, libraryJson);
-        await _writeImportValue(_progressKey, progressJson);
-      } catch (error, stackTrace) {
-        Object? rollbackError;
-        for (final entry in {
-          _libraryKey: previousLibrary,
-          _progressKey: previousProgress,
-        }.entries) {
-          try {
-            await _restoreImportValue(entry.key, entry.value);
-          } catch (error) {
-            rollbackError ??= error;
-          }
-        }
-        if (rollbackError != null) {
-          throw StateError(
-            'Не удалось откатить импорт библиотеки после ошибки $error: $rollbackError',
-          );
-        }
-        Error.throwWithStackTrace(error, stackTrace);
-      }
+      // Replacement clears omitted checkpoints but keeps the fact that a
+      // title was opened. Visit-only records are not part of a backup.
+      final changed = {
+        ...snapshot.entries.keys,
+        ...snapshot.progress.keys,
+        if (replace) ..._entries.keys,
+        if (replace) ..._progress.keys,
+      };
+      final collections = _LibraryCollections(entries.values);
+      final indexes = _encodeLists(collections);
+      await _files?.importFiles({
+        for (final id in changed)
+          LibraryFiles.animePath(id): _encodeAnime(
+            id,
+            entries[id],
+            progress[id],
+          ),
+        ...indexes,
+      });
 
+      _knownIds.addAll(changed);
+      _listJson = indexes;
       _entries
         ..clear()
         ..addAll(entries);
       _progress
         ..clear()
         ..addAll(progress);
-      _collections = null;
+      _collections = collections;
     } finally {
-      _importing = false;
+      _importDone = null;
+      done.complete();
     }
     notifyListeners();
-  }
-
-  Future<void> _writeImportValue(String key, String value) async {
-    if (!await _prefs.setString(key, value)) {
-      throw StateError('Не удалось сохранить данные библиотеки «$key».');
-    }
-  }
-
-  Future<void> _restoreImportValue(String key, String? value) async {
-    final restored = value == null
-        ? await _prefs.remove(key)
-        : await _prefs.setString(key, value);
-    if (!restored) {
-      throw StateError('Не удалось восстановить данные библиотеки «$key».');
-    }
   }
 
   /// Favorite entries, newest first, as a shared immutable snapshot.
@@ -559,14 +724,15 @@ class LibraryStore extends ChangeNotifier {
     final current = _entries[key];
     if (current == null) return;
     _entries[key] = current.copyWith(anime: snapshot);
-    _persistLibrary();
+    _collections = null;
+    _persistAnime(key);
     notifyListeners();
   }
 
   /// Moves an anime into [status], refreshing its metadata and recency.
   /// Clearing the status removes the entry unless it remains a favorite.
   void setStatus(AnimeRelease anime, CollectionStatus? status) {
-    if (_importing) return;
+    if (_importing || anime.libraryId <= 0) return;
     final snapshot = anime.immutableSnapshot();
     final key = snapshot.libraryId;
     final current = _entries[key];
@@ -596,13 +762,13 @@ class LibraryStore extends ChangeNotifier {
                 updatedAt: DateTime.now(),
               );
     }
-    _persistLibrary();
+    _persistLibrary(key);
     notifyListeners();
   }
 
   /// Toggles favorite membership and removes entries with no remaining status.
   void toggleFavorite(AnimeRelease anime) {
-    if (_importing) return;
+    if (_importing || anime.libraryId <= 0) return;
     final snapshot = anime.immutableSnapshot();
     final key = snapshot.libraryId;
     final current = _entries[key];
@@ -630,31 +796,7 @@ class LibraryStore extends ChangeNotifier {
         updatedAt: DateTime.now(),
       );
     }
-    _persistLibrary();
-    notifyListeners();
-  }
-
-  /// Migrate a legacy temporary Shikimori-only entry (negative id) to the
-  /// real playable release. New entries are already stored under the canonical
-  /// id, so this is a no-op for them.
-  void adoptEntry(int temporaryId, AnimeRelease release) {
-    if (_importing) return;
-    final temporary = _entries.remove(temporaryId);
-    if (temporary == null) return;
-    final snapshot = release.immutableSnapshot();
-    final key = snapshot.libraryId;
-    final current = _entries[key];
-    final favorite = temporary.favorite || (current?.favorite ?? false);
-    final status = current?.status ?? temporary.status;
-    if (status != null || favorite) {
-      _entries[key] = LibraryEntry(
-        anime: snapshot,
-        status: status,
-        favorite: favorite,
-        updatedAt: DateTime.now(),
-      );
-    }
-    _persistLibrary();
+    _persistLibrary(key);
     notifyListeners();
   }
 
@@ -667,6 +809,7 @@ class LibraryStore extends ChangeNotifier {
     required int episode,
     required String voice,
     double? positionSeconds,
+    bool watched = false,
   }) {
     if (_importing) return;
     if (releaseId == 0 || episode < 1) return;
@@ -674,14 +817,16 @@ class LibraryStore extends ChangeNotifier {
     final current = _progress[key];
     final samePlayback =
         current != null && current.episode == episode && current.voice == voice;
-    if (positionSeconds == null && samePlayback) return;
-    final nextPosition = positionSeconds ?? 0;
+    final history = current?.watchedEpisodes ?? const <int>{};
+    final newlyWatched = watched && !history.contains(episode);
+    final nextPosition =
+        positionSeconds ?? (samePlayback ? current.positionSeconds : 0.0);
     if (!nextPosition.isFinite ||
         nextPosition < 0 ||
         nextPosition > const Duration(days: 7).inSeconds) {
       return;
     }
-    if (current != null &&
+    if (!newlyWatched &&
         samePlayback &&
         current.positionSeconds == nextPosition) {
       return;
@@ -691,8 +836,11 @@ class LibraryStore extends ChangeNotifier {
       voice: voice,
       updatedAt: DateTime.now(),
       positionSeconds: nextPosition,
+      watchedEpisodes: newlyWatched
+          ? Set.unmodifiable({...history, episode})
+          : history,
     );
-    _persistProgress();
+    _persistAnime(key);
     notifyListeners();
   }
 
@@ -701,19 +849,50 @@ class LibraryStore extends ChangeNotifier {
   static int _canonicalProgressId(int releaseId) =>
       releaseId < 0 ? -releaseId : releaseId;
 
-  /// Invalidates derived collections and schedules persistence of entry changes.
-  void _persistLibrary() {
-    _collections = null;
-    final data = _entries.values.map((entry) => entry.toJson()).toList();
-    unawaited(_prefs.setString(_libraryKey, jsonEncode(data)));
+  static String _encodeAnime(
+    int id,
+    LibraryEntry? entry,
+    WatchProgress? progress,
+  ) => const JsonEncoder.withIndent('  ').convert({
+    'shikimori_id': id,
+    'watched_episodes': const <int>[],
+    'episode': null,
+    'position_seconds': 0,
+    'voice': null,
+    ...?progress?.toJson(),
+    if (entry != null) ...{
+      'collection_updated_at': entry.updatedAt.toIso8601String(),
+      'anime': entry.anime.toSnapshotJson(),
+    },
+  });
+
+  static Map<String, String> _encodeLists(_LibraryCollections collections) {
+    String ids(List<LibraryEntry> list) =>
+        jsonEncode([for (final item in list) item.anime.libraryId]);
+    return {
+      LibraryFiles.listPath('favorites'): ids(collections.favorites),
+      for (final item in collections.byStatus.entries)
+        LibraryFiles.listPath(item.key.name): ids(item.value),
+    };
   }
 
-  /// Schedules progress persistence without rebuilding collection snapshots.
-  void _persistProgress() {
-    final data = _progress.map(
-      (id, progress) => MapEntry(id.toString(), progress.toJson()),
-    );
-    unawaited(_prefs.setString(_progressKey, jsonEncode(data)));
+  void _persistAnime(int id) {
+    _knownIds.add(id);
+    _files?.schedule({
+      LibraryFiles.animePath(id): _encodeAnime(id, _entries[id], _progress[id]),
+    });
+  }
+
+  void _persistLibrary(int id) {
+    _collections = null;
+    _persistAnime(id);
+    if (_files == null) return;
+    final lists = _encodeLists(_collectionView);
+    _files!.schedule({
+      for (final item in lists.entries)
+        if (_listJson[item.key] != item.value) item.key: item.value,
+    });
+    _listJson = lists;
   }
 }
 

@@ -273,6 +273,7 @@ class Shikimori
         id: anime.id,
         shikimoriId: anime.id,
         title: anime.russian.isNotEmpty ? anime.russian : anime.name,
+        romajiTitle: anime.name,
         englishTitle: anime.english?.isNotEmpty == true
             ? anime.english!.first
             : null,

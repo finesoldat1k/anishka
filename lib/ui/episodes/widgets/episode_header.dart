@@ -30,7 +30,8 @@ class EpisodeHeader extends StatelessWidget {
     }
     final voice = this.voice;
     return SubpageHeader(
-      eyebrow: 'воспроизведение · шаг 2',
+      eyebrow: 'выбор серии · шаг 2 из 2',
+      eyebrowColor: Color.lerp(AppColors.planned, AppColors.text, .42),
       title: voice?.title ?? 'серии',
       subtitle: title == null
           ? null
@@ -72,7 +73,7 @@ class _VoiceBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parts = <String>[
-      voice.source,
+      voice.sourceName,
       episodesLabel(episodes),
       if (duration > 0) formatDuration(Duration(seconds: duration)),
     ];
@@ -90,6 +91,8 @@ class _VoiceBadge extends StatelessWidget {
         children: [
           Text(
             parts.join(' · ').toLowerCase(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: AppFonts.body,
               fontSize: 10,

@@ -4,14 +4,16 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:anishka/data/api/sources/anilibria.dart';
-import 'package:anishka/data/api/sources/source_provider.dart';
-import 'package:anishka/data/api/sources/unified_source.dart';
-import 'package:anishka/data/api/sources/yani.dart';
-import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
+import 'package:anishka/data/repositories/loaders/anime_source_loader.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/services/playback/frame_extractor_native.dart';
+import 'package:anishka/data/services/source_modules/source_module.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor_native.dart';
+import 'package:anishka/data/storage/app_data_files_native.dart';
+import 'package:anishka/data/storage/app_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,16 +26,59 @@ void main() {
     // This diagnostic uses an isolated in-memory preferences backend.
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
-    final services = AppServices(prefs: await SharedPreferences.getInstance());
+    final prefs = await SharedPreferences.getInstance();
+    final tmp = await Directory.systemTemp.createTemp('anishka-probe-');
+    addTearDown(() => tmp.delete(recursive: true));
+    final storage = await AppStorage.open(
+      prefs,
+      files: NativeAppDataFiles(tmp.path),
+    );
+    addTearDown(storage.themes.dispose);
+    addTearDown(storage.sourceModules.dispose);
+    addTearDown(storage.config.dispose);
+    final probe = _Probe();
+    expect(
+      File(probe.engine.workerPath!).existsSync(),
+      isTrue,
+      reason: 'build the Linux release first',
+    );
+    final services = AppServices(
+      prefs: prefs,
+      sourceModules: storage.sourceModules,
+      sourceExecutor: probe,
+    );
     addTearDown(services.dispose);
+    expect(services.allSources, isNotEmpty);
+    final id = int.parse(Platform.environment['ANISHKA_PROBE_ID'] ?? '40748');
+    final metadata = await services.repository.getBaseDetails(id);
+    expect(metadata, isNotNull);
+    final discoveryOnly =
+        Platform.environment['ANISHKA_PROBE_DISCOVERY_ONLY'] == '1';
     final results = await Future.wait(
       services.allSources.map((provider) async {
-        final report = <String, Object?>{'provider': provider.id};
+        final elapsed = Stopwatch()..start();
+        final report = <String, Object?>{
+          'provider': provider.id,
+          'requests': probe.events[provider.id] = <String>[],
+        };
         ResolvedStream? stream;
         try {
-          final sources = await _find(provider)
-              .timeout(const Duration(seconds: 25));
+          final sources = await const AnimeSourceLoader().load(
+            shikimoriId: id,
+            providers: [provider],
+            metadata: metadata,
+          );
+          report['discoveryMs'] = elapsed.elapsedMilliseconds;
           report['sources'] = sources.length;
+          report['episodes'] = sources
+              .map((s) => s.episodes.length)
+              .toSet()
+              .toList();
+          report['resolvers'] = sources
+              .expand((s) => s.episodes)
+              .map((e) => e.resolverSource ?? 'direct')
+              .toSet()
+              .toList();
           final playable = sources
               .expand((source) => source.episodes)
               .where(
@@ -43,23 +88,8 @@ void main() {
                     episode.embedUrl != null,
               )
               .firstOrNull;
-          if (playable != null) {
-            report['episodeFields'] = playable.toJson().keys.toList();
-            final episode = AnimeEpisode.fromJson({
-              'id': playable.id,
-              'ordinal': playable.ordinal,
-              'name': playable.title,
-              'hls_480': playable.hls480,
-              'hls_720': playable.hls720,
-              'hls_1080': playable.hls1080,
-              'resolver_source': playable.resolverSource,
-              'resolver_id': playable.resolverId,
-              'embed_url': playable.embedUrl,
-              'stream_headers': playable.streamHeaders,
-              'subtitles': [
-                for (final track in playable.subtitles) track.toJson(),
-              ],
-            });
+          if (!discoveryOnly && playable != null) {
+            final episode = const AnimeModelMapper().toEpisode(playable);
             stream = await services.resolveStreamDetailed(
               episode,
               quality: '480',
@@ -70,6 +100,7 @@ void main() {
           }
         } catch (error) {
           // Do not log signed URLs, tokens or provider payloads.
+          report['failedAfterMs'] = elapsed.elapsedMilliseconds;
           report['errorType'] = error.runtimeType.toString();
         }
         return (report: report, stream: stream);
@@ -114,29 +145,48 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
 
-Future<List<UnifiedSource>> _find(SourceProvider provider) async {
-  if (provider is AniLibria) {
-    final source = await provider.getSource('anilibria:8789');
-    return source == null ? [] : [source];
-  }
-  if (provider is Yani) {
-    return await provider.findSources(
-          40748,
-          queries: ['Магическая битва', 'Jujutsu Kaisen'],
-        ) ??
-        [];
-  }
-  final sources = await provider.findByShikimoriId(
-    40748,
-    nameHint: 'Магическая битва',
+class _Probe implements SourceModuleExecutor {
+  final events = <String, List<String>>{};
+  final engine = FlutterJsSourceModuleExecutor(
+    workerPath: File('build/linux/x64/release/bundle/lib/anishka_source_worker')
+        .absolute
+        .path,
   );
-  return [
-    for (final source in sources)
-      if (source.episodes.isNotEmpty)
-        source
-      else
-        await provider.getSource(source.id) ?? source,
-  ];
+
+  @override
+  Future<Object?> execute(
+    SourceModule module,
+    String operation,
+    Map<String, dynamic> payload,
+    SourceModuleHttpRequest request,
+  ) async {
+    final log = events[module.id]!;
+    try {
+      final result = await engine.execute(module, operation, payload, (
+        raw,
+      ) async {
+        final host = Uri.tryParse((raw as Map)['url'].toString())?.host;
+        final elapsed = Stopwatch()..start();
+        try {
+          final response = await request(raw);
+          log.add(
+            '$host ${response['status']} ${(response['text'] as String).length} ${elapsed.elapsedMilliseconds}ms',
+          );
+          return response;
+        } catch (error) {
+          log.add(
+            '$host ${error.runtimeType} ${elapsed.elapsedMilliseconds}ms',
+          );
+          rethrow;
+        }
+      });
+      if (result is List) log.add('$operation: ${result.length}');
+      return result;
+    } catch (error) {
+      log.add('$operation: ${error.runtimeType}');
+      rethrow;
+    }
+  }
 }
 
 Future<Map<String, Object?>> _inspectStream(ResolvedStream stream) async {

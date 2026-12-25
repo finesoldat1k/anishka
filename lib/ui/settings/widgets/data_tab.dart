@@ -6,6 +6,7 @@ import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/core/widgets/preference_choices.dart';
+import 'package:anishka/ui/settings/widgets/settings_disclosure.dart';
 import 'package:anishka/ui/settings/widgets/settings_transfer_cards.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -222,14 +223,53 @@ class _SourceModulesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final modules = services.installedSourceModules;
+    final modules = services.importedSourceModules;
     return PreferenceCard(
-      title: 'внешние источники',
-      subtitle: 'javascript-модули без пересборки приложения',
+      title: 'пакеты источников',
+      subtitle: 'видеобиблиотеки и javascript-модули',
       icon: AppIcons.plugs,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (services.sourceDirectory case final directory?) ...[
+            SettingsFilePath(
+              label: 'папка источников',
+              path: directory,
+              isDirectory: true,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'скопируйте сюда папку пакета с manifest.json и файлами .js. изменения подхватываются автоматически.',
+              style: preferenceHintStyle,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: transferring ? null : services.reloadSourcePackages,
+                icon: const AppIcon(AppIcons.arrowClockwise, size: 16),
+                label: const Text('обновить список источников'),
+              ),
+            ),
+          ],
+          for (final package in services.sourcePackages.where(
+            (item) => !item.imported,
+          ))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('${package.name} · ${package.version}'.toLowerCase()),
+              subtitle: Text(
+                'источников: ${package.modules.length} · ${package.modules.map((module) => module.displayName).join(', ')}'
+                    .toLowerCase(),
+              ),
+            ),
+          if (services.sourceWarnings.isNotEmpty) ...[
+            Text(
+              services.sourceWarnings.join('\n').toLowerCase(),
+              style: preferenceHintStyle.copyWith(color: AppColors.danger),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text(
             services.canRunSourceModules
                 ? 'модули выполняются в ограниченном runtime и запрашивают сеть только через разрешённые https-хосты.'

@@ -42,6 +42,16 @@ class BrowserAppDataFiles implements AppDataFiles {
   }
 
   @override
+  Future<List<String>> listLibraryAnime() async {
+    const prefix = '${_prefix}library/anime/';
+    return preferences
+        .getKeys()
+        .where((key) => key.startsWith(prefix))
+        .map((key) => key.substring(prefix.length))
+        .toList();
+  }
+
+  @override
   Future<List<String>> listThemes() async =>
       preferences
           .getKeys()

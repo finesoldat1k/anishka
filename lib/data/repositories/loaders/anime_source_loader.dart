@@ -5,6 +5,8 @@ import 'package:anishka/data/api/sources/source_provider.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:anishka/utils/normalize_title.dart';
 
+typedef SourceLookup = Future<List<UnifiedSource>> Function();
+
 /// Discovers playable sources without owning metadata loading or caches.
 class AnimeSourceLoader {
   const AnimeSourceLoader();
@@ -19,22 +21,33 @@ class AnimeSourceLoader {
     required List<SourceProvider> providers,
     UnifiedMetadata? metadata,
     String? nameHint,
+    Future<List<UnifiedSource>> Function(SourceProvider, SourceLookup)?
+    loadProvider,
+    void Function(SourceProvider, Object)? onFailure,
   }) async {
     final queries = _searchQueries(metadata, nameHint);
     (Object, StackTrace)? failure;
     final results = await Future.wait(
       providers.map((provider) async {
         try {
-          return await _loadFromProvider(
-            provider,
-            shikimoriId,
-            metadata,
-            queries,
-          );
+          Future<List<UnifiedSource>> lookup() async {
+            final items = await _loadFromProvider(
+              provider,
+              shikimoriId,
+              metadata,
+              queries,
+            );
+            return List.unmodifiable(
+              items.map((source) => source.immutableSnapshot()),
+            );
+          }
+
+          return await (loadProvider?.call(provider, lookup) ?? lookup());
         } catch (error, stackTrace) {
           // Keep successful sources from other providers, while retaining the
           // error in case no provider can supply any episodes.
           failure = (error, stackTrace);
+          onFailure?.call(provider, error);
           return const <UnifiedSource>[];
         }
       }),
@@ -42,9 +55,7 @@ class AnimeSourceLoader {
 
     // Future.wait preserves input order, regardless of completion order.
     final sources = List<UnifiedSource>.unmodifiable(
-      results
-          .expand((sources) => sources)
-          .map((source) => source.immutableSnapshot()),
+      results.expand((sources) => sources),
     );
     if (sources.isEmpty) {
       if (failure case (final error, final stackTrace)) {
@@ -59,6 +70,7 @@ class AnimeSourceLoader {
     final seen = <String>{};
     for (final value in [
       metadata?.title,
+      metadata?.romajiTitle,
       metadata?.englishTitle,
       metadata?.japaneseTitle,
       nameHint,
@@ -179,6 +191,7 @@ class AnimeSourceLoader {
     final targets = <String>[
       if (metadata != null) ...[
         metadata.title,
+        ?metadata.romajiTitle,
         if (metadata.englishTitle != null) metadata.englishTitle!,
         if (metadata.japaneseTitle != null) metadata.japaneseTitle!,
       ],

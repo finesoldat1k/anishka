@@ -11,22 +11,30 @@ class SubpageHeader extends StatelessWidget {
     required this.eyebrow,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.leading,
     this.trailing,
     this.compact = false,
+    this.padding,
+    this.eyebrowColor,
   });
 
   final String eyebrow;
   final String title;
   final String? subtitle;
+  final int subtitleMaxLines;
   final Widget? leading;
   final Widget? trailing;
   final bool compact;
+  final EdgeInsets? padding;
+  final Color? eyebrowColor;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
+      padding:
+          padding ??
+          EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -55,7 +63,7 @@ class SubpageHeader extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             fontSize: 9.5,
                             letterSpacing: 1.5,
-                            color: AppColors.textFaint,
+                            color: eyebrowColor ?? AppColors.textFaint,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -77,7 +85,7 @@ class SubpageHeader extends StatelessWidget {
                           const SizedBox(height: 5),
                           Text(
                             subtitle!.toLowerCase(),
-                            maxLines: 1,
+                            maxLines: subtitleMaxLines,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppFonts.body,
@@ -118,18 +126,25 @@ class SubpageHeaderSkeleton extends StatelessWidget {
     this.compact = false,
     this.leading = true,
     this.summary = false,
+    this.padding,
+    this.leadingWidth,
   });
   final bool compact;
   final bool leading;
   final bool summary;
+  final EdgeInsets? padding;
+  final double? leadingWidth;
 
   @override
   Widget build(BuildContext context) => SkeletonRegion(
     child: Padding(
-      padding: EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
+      padding:
+          padding ??
+          EdgeInsets.fromLTRB(compact ? 16 : 28, 76, compact ? 16 : 28, 0),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scaler = MediaQuery.textScalerOf(context);
+          final width = leadingWidth ?? (compact ? 42.0 : 50.0);
           final stacked = constraints.maxWidth < 640 * (scaler.scale(14) / 14);
           final summaryBox = ConstrainedBox(
             constraints: BoxConstraints(
@@ -148,8 +163,8 @@ class SubpageHeaderSkeleton extends StatelessWidget {
                 children: [
                   if (leading) ...[
                     SkeletonBox(
-                      width: compact ? 42 : 50,
-                      height: (compact ? 42 : 50) * (summary ? 1.0 : 1.5),
+                      width: width,
+                      height: width * (summary ? 1.0 : 1.5),
                       borderRadius: 12,
                     ),
                     SizedBox(width: compact ? 12 : 16),

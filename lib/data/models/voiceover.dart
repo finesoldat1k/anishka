@@ -16,6 +16,9 @@ abstract class VoiceoverInfo {
   /// Source identifier (e.g., "anilibria", "animevost", "anidub")
   String get source;
 
+  /// Library label from the module manifest, independent of its storage ID.
+  String get sourceName;
+
   /// Optional studio/source logo.
   String? get logoUrl => null;
 
@@ -60,6 +63,9 @@ class AniLibriaVoiceover implements VoiceoverInfo {
   String get source => 'anilibria';
 
   @override
+  String get sourceName => source;
+
+  @override
   String? get logoUrl => 'https://anilibria.top/favicon.ico';
 
   @override
@@ -85,11 +91,12 @@ class GenericVoiceover implements VoiceoverInfo {
     required this.title,
     required this.subtitle,
     required this.source,
+    String? sourceName,
     this.logoUrl,
     this.participants = const [],
     this.episodeCount = 0,
     this.translation = const TranslationInfo(),
-  });
+  }) : sourceName = sourceName ?? source;
 
   @override
   final String id;
@@ -102,6 +109,9 @@ class GenericVoiceover implements VoiceoverInfo {
 
   @override
   final String source;
+
+  @override
+  final String sourceName;
 
   @override
   final String? logoUrl;
@@ -144,6 +154,9 @@ class AnimeVoiceover implements VoiceoverInfo {
 
   @override
   final String source;
+
+  @override
+  String get sourceName => source;
 
   @override
   final String? logoUrl;

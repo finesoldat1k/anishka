@@ -37,11 +37,13 @@ elif 'pub' in args:
 elif 'build' in args:
     bundle = Path('build/linux/x64/release/bundle')
     for name in ['lib/libapp.so', 'lib/libflutter_linux_gtk.so', 'data/icudtl.dat',
+                 'lib/anishka_source_worker', 'lib/libquickjs_c_bridge_plugin.so',
                  'data/flutter_assets/manifest.json', 'anishka']:
         file = bundle / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text('fixture')
     (bundle / 'anishka').chmod(0o755)
+    (bundle / 'lib/anishka_source_worker').chmod(0o755)
 '''
 
 GIT = r'''#!/usr/bin/python3
@@ -154,6 +156,8 @@ error() { printf '%s\n' "$*" >&2; }
         self.assertEqual(os.readlink(launcher), '../lib/anishka/anishka')
         self.assertTrue(os.access(launcher, os.X_OK))
         self.assertTrue((package / 'usr/lib/anishka/lib/libapp.so').is_file())
+        self.assertTrue(os.access(package / 'usr/lib/anishka/lib/anishka_source_worker', os.X_OK))
+        self.assertTrue((package / 'usr/lib/anishka/lib/libquickjs_c_bridge_plugin.so').is_file())
         self.assertTrue((package / 'usr/lib/anishka/data/flutter_assets/manifest.json').is_file())
         self.assertTrue((package / 'usr/share/licenses/anishka-git/LICENSE').is_file())
 

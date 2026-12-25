@@ -351,7 +351,7 @@ Map<String, dynamic> _parseSettings(
   final playback = _stringMap(
     settings['playback'],
     'Настройки плеера $errorPrefix повреждены.',
-  );
+  )..putIfAbsent('voiceLanguage', () => 'russian');
   _validatePlayback(playback);
   final sources = _stringMap(
     settings['sources'],
@@ -416,6 +416,7 @@ void _validatePlayback(Map<String, dynamic> settings) {
     'autoNextEpisode',
     'episodeActionLeadSeconds',
     'audioLanguage',
+    'voiceLanguage',
     'subtitles',
   };
   if (settings.length != keys.length || !keys.every(settings.containsKey)) {
@@ -428,6 +429,7 @@ void _validatePlayback(Map<String, dynamic> settings) {
     'buffer': {'standard', 'increased', 'maximum'},
     'quality': {'auto', 'q1080', 'q720', 'q480'},
     'audioLanguage': {'auto', 'russian', 'english', 'japanese'},
+    'voiceLanguage': {'russian', 'japanese'},
     'subtitles': {'auto', 'off', 'russian', 'english', 'japanese'},
   };
   for (final entry in options.entries) {

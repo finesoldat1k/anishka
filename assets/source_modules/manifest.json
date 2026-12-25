@@ -1,6 +1,11 @@
 {
-  "format": "anishka.source-modules",
+  "format": "anishka.source-package",
   "version": 1,
+  "id": "anishka",
+  "name": "anishka",
+  "packageVersion": "1.0.0",
+  "description": "основные видеобиблиотеки anishka",
+  "author": "anishka",
   "modules": [
     {
       "abi": 1,
@@ -10,7 +15,7 @@
       "homepage": "https://anilibria.top",
       "description": "озвучка студии, прямые hls-серии",
       "hosts": ["anilibria.top"],
-      "scriptAsset": "assets/source_modules/anilibria.js"
+      "script": "anilibria.js"
     },
     {
       "abi": 1,
@@ -28,7 +33,7 @@
         "aksor.tv",
         "video.sibnet.ru"
       ],
-      "scriptAsset": "assets/source_modules/yani.js"
+      "script": "yani.js"
     },
     {
       "abi": 1,
@@ -40,6 +45,7 @@
       "hosts": [
         "kodik-api.com",
         "kodik.info",
+        "kodikplayer.com",
         "anivod.com",
         "aniqit.com",
         "kodik.biz",
@@ -48,7 +54,7 @@
         "kodik.online",
         "kodikua.com"
       ],
-      "scriptAsset": "assets/source_modules/kodik.js"
+      "script": "kodik.js"
     },
     {
       "abi": 1,
@@ -58,7 +64,7 @@
       "homepage": "https://hdrezka-home.tv",
       "description": "озвучки, сериалы, фильмы и потоки",
       "hosts": ["hdrezka-home.tv"],
-      "scriptAsset": "assets/source_modules/hdrezka.js"
+      "script": "hdrezka.js"
     },
     {
       "abi": 1,
@@ -68,7 +74,7 @@
       "homepage": "https://animevost.org",
       "description": "озвучка и прямые mp4-серии",
       "hosts": ["api.animevost.org", "animevost.org"],
-      "scriptAsset": "assets/source_modules/animevost.js"
+      "script": "animevost.js"
     },
     {
       "abi": 1,
@@ -78,7 +84,7 @@
       "homepage": "https://sameband.studio",
       "description": "озвучка sameband studio",
       "hosts": ["sameband.studio"],
-      "scriptAsset": "assets/source_modules/sameband.js"
+      "script": "sameband.js"
     },
     {
       "abi": 1,
@@ -94,7 +100,7 @@
         "video1.cdnlibs.org",
         "kodik.info"
       ],
-      "scriptAsset": "assets/source_modules/anilibme.js"
+      "script": "anilibme.js"
     },
     {
       "abi": 1,
@@ -104,7 +110,7 @@
       "homepage": "https://video.sibnet.ru",
       "description": "видеохостинг и поиск серий",
       "hosts": ["video.sibnet.ru", "api.yani.tv"],
-      "scriptAsset": "assets/source_modules/sibnet.js"
+      "script": "sibnet.js"
     }
   ]
 }

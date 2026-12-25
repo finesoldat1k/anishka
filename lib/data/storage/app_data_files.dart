@@ -11,8 +11,19 @@ abstract interface class AppDataFiles {
   Future<String?> read(String name, {int maxBytes = 8 * 1024 * 1024});
   Future<void> writeAtomic(String name, String contents);
   Future<void> delete(String name);
+  Future<List<String>> listLibraryAnime();
   Future<List<String>> listThemes();
   Stream<void> watchThemes();
+}
+
+/// Native storage can also discover user-supplied directories. Package files
+/// must be regular files directly inside a real directory (no symlinks).
+abstract interface class SourcePackageFiles implements AppDataFiles {
+  Future<List<String>> listSourcePackages();
+  Stream<void> watchSourceFolder([String? folder]);
+  Future<String?> readSourceFile(String folder, String filename);
+  Future<bool> createSourcePackage(String folder, Map<String, String> contents);
+  Future<void> removeEmptySourceFolder(String folder);
 }
 
 Future<AppDataFiles> openAppDataFiles(SharedPreferences preferences) =>

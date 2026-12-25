@@ -6,6 +6,7 @@ import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/models/voiceover.dart';
 import 'package:anishka/data/models/voiceover_brand.dart';
 import 'package:anishka/data/services/app_services.dart';
@@ -29,6 +30,9 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
+      await (FontLoader('VoiceLabelJP')
+            ..addFont(rootBundle.load('assets/fonts/VoiceLabelJP.otf')))
+          .load();
       for (final family in ['Onest', 'Unbounded', 'Phosphor']) {
         final loader = FontLoader(family);
         for (final weight in family == 'Phosphor' ? [null] : [400, 600, 700]) {
@@ -52,7 +56,7 @@ void main() {
     addTearDown(settings.dispose);
     final details = ShikimoriAnimeDetails.fromJson({
       'id': 42,
-      'name': 'выбор озвучки',
+      'name': 'токийские мстители: битва трёх небожителей',
     });
     final voices = [
       for (final brand in VoiceoverBrands.all)
@@ -68,28 +72,49 @@ void main() {
         subtitle: 'команда без логотипа',
         source: 'yani',
       ),
+      const GenericVoiceover(
+        id: 'subs',
+        title: 'anibreeze',
+        subtitle: 'субтитры',
+        source: 'yani',
+        translation: TranslationInfo(
+          kind: TranslationKind.subtitles,
+          audioLanguage: MediaLanguage.japanese,
+          subtitleLanguage: MediaLanguage.russian,
+        ),
+      ),
     ];
     final anime = AnimeWithSources(
       shikimoriAnime: details,
       sources: [
-        for (final voice in voices)
-          AnimeSource(
-            id: voice.id,
-            shikimoriAnime: details,
-            voiceover: voice,
-            sourceType: 'yani',
-            release:
-                AnimeRelease.fromSnapshot({'id': 42, 'name': 'выбор озвучки'})
-                    .copyWith(
-                      episodes: [
-                        AnimeEpisode.fromJson({
-                          'id': '1',
-                          'ordinal': 1,
-                          'hls_720': 'https://cdn.example/1.m3u8',
-                        }),
-                      ],
+        for (final id in ['yani', 'kodik', 'anilib.me'])
+          for (final voice in voices)
+            AnimeSource(
+              id: '$id-${voice.id}',
+              shikimoriAnime: details,
+              voiceover: id == 'yani'
+                  ? voice
+                  : GenericVoiceover(
+                      id: '$id-${voice.id}',
+                      title: voice.title,
+                      subtitle: id,
+                      source: id,
+                      translation: voice.translation,
                     ),
-          ),
+              sourceType: id,
+              release:
+                  AnimeRelease.fromSnapshot({'id': 42, 'name': 'выбор озвучки'})
+                      .copyWith(
+                        episodes: [
+                          for (var ordinal = 1; ordinal <= 12; ordinal++)
+                            AnimeEpisode.fromJson({
+                              'id': '$ordinal',
+                              'ordinal': ordinal,
+                              'hls_720': 'https://cdn.example/1.m3u8',
+                            }),
+                        ],
+                      ),
+            ),
       ],
     );
     final boundary = GlobalKey();
@@ -151,16 +176,28 @@ void main() {
     }
 
     await pump();
-    await tester.tap(find.byKey(const ValueKey('source-library-header-yani')));
-    await tester.pumpAndSettle();
     await screenshot('list-desktop');
-    await tester.ensureVisible(
+    await tester.scrollUntilVisible(
       find.byKey(const ValueKey('voice-yani-unknown')),
+      230,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
     await screenshot('list-desktop-monogram');
 
     tester.view.physicalSize = const Size(390, 844);
+    await pump();
+    await screenshot('list-mobile');
+    await tester.tap(find.byKey(const ValueKey('audio-filter-ja')));
+    await tester.pumpAndSettle();
+    await screenshot('list-mobile-japanese');
+    await tester.tap(find.byKey(const ValueKey('audio-filter-ru')));
+    await tester.pumpAndSettle();
     iconScale = 1.2;
     textScale = 1.6;
     await pump();

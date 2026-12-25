@@ -66,21 +66,24 @@ class _AnishkaAppState extends State<AnishkaApp> {
     widget.services.setSourceModuleTrustPrompt(_confirmSourceModule);
     widget.discord?.start();
     _lifecycle = AppLifecycleListener(
-      onInactive: () => unawaited(_flushSettings()),
-      onPause: () => unawaited(_flushSettings()),
+      onInactive: () => unawaited(_flushStorage()),
+      onPause: () => unawaited(_flushStorage()),
       onExitRequested: () async {
-        await _flushSettings();
+        await _flushStorage();
         await widget.discord?.shutdown();
         return AppExitResponse.exit;
       },
     );
   }
 
-  Future<void> _flushSettings() async {
+  Future<void> _flushStorage() async {
     try {
-      await widget.settings.config?.flush();
+      await Future.wait([
+        if (widget.settings.config case final config?) config.flush(),
+        widget.library.flush(),
+      ]);
     } catch (_) {
-      // The config store retains the error for the settings screen.
+      // The stores retain write errors for the settings screen.
     }
   }
 

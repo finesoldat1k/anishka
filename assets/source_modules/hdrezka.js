@@ -76,7 +76,7 @@ async function search(input) {
   const response = await request('/search/?do=search&subaction=search&q=' + encodeURIComponent(query));
   if (!response) return [];
   const html = response.text;
-  const starts = [...html.matchAll(/<div\b[^>]*class=["'][^"']*b-content__inline_item[^"']*["'][^>]*>/gi)];
+  const starts = [...html.matchAll(/<div\b[^>]*class=["'][^"']*\bb-content__inline_item(?=[\s"'])[^"']*["'][^>]*>/gi)];
   const results = [];
   for (let i = 0; i < starts.length; i++) {
     const start = starts[i].index;
@@ -175,7 +175,9 @@ async function loadPage(url) {
   const response = await request(url);
   if (!response) return null;
   const page = parsePage(response.text, response.url || url);
-  return page.title || page.id ? page : null;
+  // A browser check can be HTTP 200, but it isn't a release with no tracks.
+  if (!page.id) throw new Error('invalid release page');
+  return page;
 }
 
 function subtitles(raw, pageUrl) {

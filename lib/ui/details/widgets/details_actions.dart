@@ -15,6 +15,7 @@ class DetailsActions extends StatelessWidget {
     required this.status,
     required this.note,
     required this.onPlay,
+    this.resuming = false,
     required this.onToggleFavorite,
     required this.onSelectStatus,
     required this.onRemoveStatus,
@@ -26,6 +27,7 @@ class DetailsActions extends StatelessWidget {
   final CollectionStatus? status;
   final String? note;
   final VoidCallback onPlay;
+  final bool resuming;
   final VoidCallback onToggleFavorite;
   final ValueChanged<CollectionStatus> onSelectStatus;
   final VoidCallback onRemoveStatus;
@@ -33,11 +35,11 @@ class DetailsActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final play = GradientButton(
-      label: 'воспроизвести',
+      label: resuming ? 'ищем серии…' : 'воспроизвести',
       icon: AppIcons.play,
       primary: true,
       expand: compact,
-      onTap: hasEpisodes ? onPlay : null,
+      onTap: hasEpisodes && !resuming ? onPlay : null,
       height: 49,
       tone: GradientButtonTone.play,
     );

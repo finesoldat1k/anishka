@@ -8,11 +8,13 @@ class EpisodeList extends StatelessWidget {
     super.key,
     required this.episodes,
     required this.currentEpisode,
+    required this.watchedEpisodes,
     required this.onPlay,
   });
 
   final List<AnimeEpisode> episodes;
   final int? currentEpisode;
+  final Set<int> watchedEpisodes;
   final ValueChanged<AnimeEpisode>? onPlay;
 
   @override
@@ -31,6 +33,7 @@ class EpisodeList extends StatelessWidget {
           return EpisodeCard(
             episode: episode,
             current: currentEpisode == episode.ordinal,
+            watched: watchedEpisodes.contains(episode.ordinal),
             currentLabel: 'продолжить',
             compact: compact,
             onTap: episode.hasStream && onPlay != null

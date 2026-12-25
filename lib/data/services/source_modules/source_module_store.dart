@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anishka/data/services/source_modules/source_module.dart';
+import 'package:anishka/data/services/source_modules/source_package.dart';
 import 'package:anishka/data/storage/app_data_files.dart';
 import 'package:anishka/utils/json_utils.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 /// Persistent store for installed source packages and their trust decisions.
-class SourceModuleStore {
-  SourceModuleStore(this.files);
+class SourceModuleStore extends ChangeNotifier {
+  SourceModuleStore(this.files, {this.sourceAssets});
 
   static const _modulesFile = 'source-modules/index.json';
   static const _trustFile = 'source-modules/trust.json';
@@ -15,12 +19,29 @@ class SourceModuleStore {
   static const _version = 1;
 
   final AppDataFiles files;
+  final AssetBundle? sourceAssets;
+  final _watchers = <String?, StreamSubscription<void>>{};
+  Timer? _debounce;
+  bool _disposed = false;
+  final _startupWarnings = <String>[];
+  List<String> _warnings = const [];
+  List<SourcePackage> _packages = const [];
+  final _originals = <String, SourceModule>{};
+  List<SourceModule> _active = const [];
   List<SourceModule> _modules = const [];
   List<SourceModule> _bundledModules = const [];
   Map<String, SourceModuleTrustDecision> _trust = const {};
-  bool _initialized = false;
+  Future<void>? _initialization;
+  Future<void> _pending = Future.value();
+
+  String get directory => files.pathFor('sources');
+  List<SourcePackage> get packages => _packages;
+  List<String> get warnings => _warnings;
+  int _revision = 0;
+  int get revision => _revision;
 
   List<SourceModule> get modules {
+    if (files is SourcePackageFiles) return _active;
     final modulesById = <String, SourceModule>{
       for (final module in _bundledModules) module.id: module,
     };
@@ -32,13 +53,19 @@ class SourceModuleStore {
     return List.unmodifiable(modulesById.values);
   }
 
-  List<SourceModule> get installedModules => List.unmodifiable(_modules);
+  List<SourceModule> get installedModules => files is SourcePackageFiles
+      ? List.unmodifiable(_active.where((module) => !isBundled(module)))
+      : List.unmodifiable(_modules);
+  List<SourceModule> get importedModules => List.unmodifiable(_modules);
   List<SourceModule> get bundledModules => List.unmodifiable(_bundledModules);
 
   bool isBundled(SourceModule module) => _bundledModules.any(
     (bundled) =>
+        identical(bundled, module) ||
         bundled.id == module.id && bundled.fingerprint == module.fingerprint,
   );
+
+  bool isCurrent(SourceModule module) => modules.contains(module);
 
   Future<void> setBundledModules(List<SourceModule> modules) async {
     await initialize();
@@ -53,11 +80,209 @@ class SourceModuleStore {
     _bundledModules = List.unmodifiable(modules);
   }
 
-  Future<void> initialize() async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> initialize() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
     _modules = await _readModules();
     _trust = await _readTrust();
+    final assets = sourceAssets;
+    final disk = files;
+    if (assets != null) {
+      try {
+        final contents = <String, String>{};
+        final bundled = await SourcePackage.read(
+          folder: SourcePackage.bundledId,
+          readFile: (filename) async => contents[filename] = await assets
+              .loadString('assets/source_modules/$filename'),
+          warnings: _startupWarnings,
+        );
+        for (final module in bundled.modules) {
+          _originals[module.id] = module;
+        }
+        if (disk is SourcePackageFiles) {
+          await disk.createSourcePackage(bundled.id, contents);
+        } else {
+          _packages = [bundled];
+          _bundledModules = bundled.modules;
+        }
+      } catch (_) {
+        _startupWarnings.add('anishka: не удалось подготовить базовый пакет.');
+      }
+    }
+    if (disk is SourcePackageFiles) {
+      await _migrateImports(disk);
+      await _scan(disk);
+    } else {
+      _warnings = List.unmodifiable(_startupWarnings);
+    }
+  }
+
+  Future<void> _migrateImports(SourcePackageFiles disk) async {
+    if (_modules.isEmpty) return;
+    final pending = <SourceModule>[];
+    for (final module in _modules) {
+      try {
+        if (module.id == SourcePackage.bundledId ||
+            _originals.containsKey(module.id)) {
+          throw const FormatException('id занят');
+        }
+        final contents = SourcePackage.forImport(module);
+        if (!await disk.createSourcePackage(module.id, contents)) {
+          // An interrupted migration can leave the new package and old index.
+          for (final entry in contents.entries) {
+            if (await disk.readSourceFile(module.id, entry.key) !=
+                entry.value) {
+              throw const FormatException('папка уже существует');
+            }
+          }
+        }
+      } catch (_) {
+        pending.add(module);
+        _startupWarnings.add(
+          '${module.id}: не удалось перенести старый json-модуль.',
+        );
+      }
+    }
+    if (pending.length == _modules.length) return;
+    try {
+      if (pending.isEmpty) {
+        await files.delete(_modulesFile);
+      } else {
+        await _writeModules(pending);
+      }
+    } catch (_) {
+      _startupWarnings.add('не удалось обновить прежний список json-модулей.');
+    }
+  }
+
+  Future<void> reload() => _mutate(() async {
+    final disk = files;
+    if (disk is SourcePackageFiles) await _scan(disk);
+  });
+
+  Future<void> _scan(
+    SourcePackageFiles disk, {
+    SourceModule? installing,
+  }) async {
+    final warnings = [..._startupWarnings];
+    final packages = <SourcePackage>[];
+    final active = <String, SourceModule>{};
+    final previous = {for (final module in _active) module.id: module};
+    final builtIns = <SourceModule>[];
+    final imports = <SourceModule>[];
+    try {
+      final folders = await disk.listSourcePackages();
+      if (folders.remove(SourcePackage.bundledId)) {
+        folders.insert(0, SourcePackage.bundledId);
+      }
+      await _watch(disk, folders);
+      for (final folder in folders) {
+        try {
+          final package = await SourcePackage.read(
+            folder: folder,
+            readFile: (file) => disk.readSourceFile(folder, file),
+            warnings: warnings,
+          );
+          final loaded = <SourceModule>[];
+          for (final module in package.modules) {
+            final original = _originals[module.id];
+            if (active.containsKey(module.id) ||
+                original != null && folder != SourcePackage.bundledId) {
+              warnings.add('$folder: id источника ${module.id} уже занят.');
+              continue;
+            }
+            // Keep running operations alive across unrelated filesystem events.
+            final old = installing?.id == module.id
+                ? installing
+                : previous[module.id];
+            final current =
+                old != null &&
+                    old.fingerprint == module.fingerprint &&
+                    old.homepage == module.homepage &&
+                    old.description == module.description
+                ? old
+                : module;
+            active[module.id] = current;
+            loaded.add(current);
+            if (original?.fingerprint == current.fingerprint) {
+              builtIns.add(current);
+            }
+            if (package.imported) imports.add(current);
+          }
+          packages.add(package.withModules(loaded));
+        } catch (error) {
+          final message = error is FormatException
+              ? error.message
+              : 'ошибка чтения пакета.';
+          warnings.add('$folder: $message');
+        }
+      }
+    } catch (_) {
+      warnings.add('не удалось прочитать папку sources.');
+    }
+    final changed = !listEquals(_active, active.values.toList());
+    if (changed) _revision++;
+    _active = List.unmodifiable(active.values);
+    _bundledModules = List.unmodifiable(builtIns);
+    _modules = List.unmodifiable(imports);
+    _packages = List.unmodifiable(packages);
+    _warnings = List.unmodifiable(warnings);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _watch(SourcePackageFiles disk, List<String> folders) async {
+    final wanted = <String?>{null, ...folders};
+    for (final folder in _watchers.keys.toSet().difference(wanted)) {
+      await _watchers.remove(folder)?.cancel();
+    }
+    for (final folder in wanted) {
+      if (_disposed || _watchers.containsKey(folder)) continue;
+      _watchers[folder] = disk
+          .watchSourceFolder(folder)
+          .listen(
+            (_) => _scheduleReload(),
+            onError: (Object _) {
+              if (_disposed) return;
+              _warnings = [
+                ..._warnings,
+                'не удалось отслеживать ${folder ?? 'sources'}.',
+              ];
+              notifyListeners();
+            },
+            onDone: () => _watchers.remove(folder),
+          );
+    }
+  }
+
+  void _scheduleReload() {
+    if (_disposed) return;
+    _debounce?.cancel();
+    _debounce = Timer(
+      const Duration(milliseconds: 250),
+      () => unawaited(reload()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _debounce?.cancel();
+    for (final subscription in _watchers.values) {
+      unawaited(subscription.cancel());
+    }
+    _watchers.clear();
+    super.dispose();
+  }
+
+  // Atomic writes alone cannot prevent two concurrent read/modify/write
+  // operations from overwriting each other's packages or trust decisions.
+  Future<void> _mutate(Future<void> Function() operation) {
+    final result = _pending.then((_) async {
+      await initialize();
+      await operation();
+    });
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
 
   Future<SourceModule> installJson(String source) async {
@@ -70,12 +295,34 @@ class SourceModuleStore {
     return module;
   }
 
-  Future<void> install(SourceModule module) async {
-    await initialize();
-    if (_bundledModules.any((bundled) => bundled.id == module.id)) {
+  Future<void> install(SourceModule module) => _mutate(() async {
+    if (module.id == SourcePackage.bundledId ||
+        _originals.containsKey(module.id) ||
+        _bundledModules.any((bundled) => bundled.id == module.id)) {
       throw const FormatException(
         'id занят встроенным источником; выберите другой id.',
       );
+    }
+    final disk = files;
+    if (disk is SourcePackageFiles) {
+      final contents = SourcePackage.forImport(module);
+      final current = _modules
+          .where((item) => item.id == module.id)
+          .firstOrNull;
+      if (current != null) {
+        await _verifyImport(disk, current);
+        for (final entry in contents.entries) {
+          await disk.writeAtomic(
+            'sources/${module.id}/${entry.key}',
+            entry.value,
+          );
+        }
+      } else if (_active.any((item) => item.id == module.id) ||
+          !await disk.createSourcePackage(module.id, contents)) {
+        throw const FormatException('папка или id источника уже заняты.');
+      }
+      await _scan(disk, installing: module);
+      return;
     }
     final next = [
       for (final current in _modules)
@@ -84,21 +331,48 @@ class SourceModuleStore {
     ]..sort((a, b) => a.id.compareTo(b.id));
     await _writeModules(next);
     _modules = List.unmodifiable(next);
+    _revision++;
+    if (!_disposed) notifyListeners();
+  });
+
+  Future<void> _verifyImport(
+    SourcePackageFiles disk,
+    SourceModule current,
+  ) async {
+    for (final entry in SourcePackage.forImport(current).entries) {
+      if (await disk.readSourceFile(current.id, entry.key) != entry.value) {
+        throw const FormatException(
+          'пакет изменён вручную. проверьте папку sources.',
+        );
+      }
+    }
   }
 
-  Future<void> remove(String id) async {
-    await initialize();
+  Future<void> remove(String id) => _mutate(() async {
     final next = _modules.where((module) => module.id != id).toList();
     if (next.length == _modules.length) return;
+    final disk = files;
+    if (disk is SourcePackageFiles) {
+      await _verifyImport(disk, _modules.firstWhere((item) => item.id == id));
+    }
     if (_trust.containsKey(id)) {
       final trust = Map<String, SourceModuleTrustDecision>.of(_trust)
         ..remove(id);
       await _writeTrust(trust);
       _trust = Map.unmodifiable(trust);
     }
+    if (disk is SourcePackageFiles) {
+      await disk.delete('sources/$id/manifest.json');
+      await disk.delete('sources/$id/$id.js');
+      await disk.removeEmptySourceFolder(id);
+      await _scan(disk);
+      return;
+    }
     await _writeModules(next);
     _modules = List.unmodifiable(next);
-  }
+    _revision++;
+    if (!_disposed) notifyListeners();
+  });
 
   /// Returns null when the stored decision belongs to an older script.
   Future<bool?> trustFor(SourceModule module) async {
@@ -111,16 +385,16 @@ class SourceModuleStore {
     return decision.allowed;
   }
 
-  Future<void> saveTrust(SourceModule module, bool allowed) async {
-    await initialize();
-    final trust = Map<String, SourceModuleTrustDecision>.of(_trust)
-      ..[module.id] = SourceModuleTrustDecision(
-        fingerprint: module.fingerprint,
-        allowed: allowed,
-      );
-    await _writeTrust(trust);
-    _trust = Map.unmodifiable(trust);
-  }
+  Future<void> saveTrust(SourceModule module, bool allowed) =>
+      _mutate(() async {
+        final trust = Map<String, SourceModuleTrustDecision>.of(_trust)
+          ..[module.id] = SourceModuleTrustDecision(
+            fingerprint: module.fingerprint,
+            allowed: allowed,
+          );
+        await _writeTrust(trust);
+        _trust = Map.unmodifiable(trust);
+      });
 
   Future<List<SourceModule>> _readModules() async {
     try {
@@ -176,33 +450,25 @@ class SourceModuleStore {
     }
   }
 
-  Future<void> _writeModules(List<SourceModule> modules) => files.writeAtomic(
-    _modulesFile,
-    const JsonEncoder.withIndent('  ')
-        .convert({
-          'format': _format,
-          'version': _version,
-          'modules': <Object?>[],
-        })
-        .replaceFirst(
-          '"modules": []',
-          '"modules": ${jsonEncode(modules.map((module) => module.toJson()).toList())}',
-        ),
-  );
+  Future<void> _writeModules(List<SourceModule> modules) {
+    final data = jsonEncode({
+      'format': _format,
+      'version': _version,
+      'modules': modules,
+    });
+    if (utf8.encode(data).length > 8 * 1024 * 1024) {
+      throw const FormatException('хранилище js-источников превышает 8 мб.');
+    }
+    return files.writeAtomic(_modulesFile, data);
+  }
 
-  Future<void> _writeTrust(
-    Map<String, SourceModuleTrustDecision> trust,
-  ) => files.writeAtomic(
-    _trustFile,
-    const JsonEncoder.withIndent('  ')
-        .convert({
+  Future<void> _writeTrust(Map<String, SourceModuleTrustDecision> trust) =>
+      files.writeAtomic(
+        _trustFile,
+        jsonEncode({
           'format': _trustFormat,
           'version': _version,
-          'decisions': <String, Object?>{},
-        })
-        .replaceFirst(
-          '"decisions": {}',
-          '"decisions": ${jsonEncode(trust.map((key, value) => MapEntry(key, value.toJson())))}',
-        ),
-  );
+          'decisions': trust,
+        }),
+      );
 }

@@ -19,6 +19,7 @@ class DetailsSections extends StatelessWidget {
     required this.loadingDetails,
     required this.shikimoriId,
     required this.onPlay,
+    required this.resuming,
     required this.onToggleFavorite,
     required this.onSelectStatus,
     required this.onRemoveStatus,
@@ -31,6 +32,7 @@ class DetailsSections extends StatelessWidget {
   final bool loadingDetails;
   final int shikimoriId;
   final VoidCallback onPlay;
+  final bool resuming;
   final VoidCallback onToggleFavorite;
   final ValueChanged<CollectionStatus> onSelectStatus;
   final VoidCallback onRemoveStatus;
@@ -52,6 +54,7 @@ class DetailsSections extends StatelessWidget {
             librarySnapshot: librarySnapshot,
             compact: compact,
             onPlay: onPlay,
+            resuming: resuming,
             onToggleFavorite: onToggleFavorite,
             onSelectStatus: onSelectStatus,
             onRemoveStatus: onRemoveStatus,

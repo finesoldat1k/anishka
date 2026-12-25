@@ -72,6 +72,37 @@ class _DetailsScreenState extends State<DetailsScreen> {
     }
   }
 
+  Future<void> _play() async {
+    final model = _model;
+    if (model.resuming) return;
+    final services = context.read<AppServices>();
+    final anime = await model.sourcesForPlayback(services.sourceRevision);
+    if (!mounted ||
+        model != _model ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final id = widget.shikimoriId;
+    final saved = context.read<LibraryStore>().progressFor(id);
+    final source = saved == null ? null : anime?.sourceForVoice(saved.voice);
+    final episode = source == null
+        ? null
+        : saved?.continuationIn(source.episodes);
+    final voices = '/anime/shikimori/$id/voices';
+    // An imperative push adds only the leaf page. Keep the picker in the
+    // stack, using the full catalog rather than an early single-source result.
+    context.push(voices, extra: model.anime ?? anime);
+    if (source != null &&
+        episode != null &&
+        (anime?.sourceRevision == null ||
+            anime?.sourceRevision == services.sourceRevision)) {
+      context.push(
+        '$voices/${Uri.encodeComponent(source.voiceover.id)}/episodes?episode=$episode',
+        extra: anime,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
@@ -100,10 +131,8 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     librarySnapshot: _model.librarySnapshot,
                     loadingDetails: _model.loadingDetails,
                     shikimoriId: widget.shikimoriId,
-                    onPlay: () => context.push(
-                      '/anime/shikimori/${widget.shikimoriId}/voices',
-                      extra: anime,
-                    ),
+                    onPlay: _play,
+                    resuming: _model.resuming,
                     onToggleFavorite: _model.toggleFavorite,
                     onSelectStatus: _model.selectStatus,
                     onRemoveStatus: () => _model.selectStatus(null),

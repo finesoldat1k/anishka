@@ -1,20 +1,24 @@
 const base = 'https://api.animevost.org';
 
 async function post(path, values) {
-  try {
-    const body = Object.entries(values)
-      .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(String(value)))
-      .join('&');
-    const response = await api.request({
-      url: base + path,
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body,
-    });
-    if (response.status < 200 || response.status >= 300) return null;
-    return JSON.parse(response.text);
-  } catch (_) {
-    return null;
+  const body = Object.entries(values)
+    .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(String(value)))
+    .join('&');
+  // These POSTs only read the catalog. Retry one transient failure with the
+  // same release ID rather than silently falling through to another season.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await api.request({
+        url: base + path, method: 'POST', timeoutMs: 4000,
+        headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body,
+      });
+      if (response.status >= 400 && response.status < 500) return null;
+      if (response.status !== 200) throw new Error('animevost unavailable');
+      return JSON.parse(response.text);
+    } catch (error) {
+      if (attempt) throw error;
+    }
   }
 }
 
@@ -29,18 +33,19 @@ function titleScore(title, query) {
   const norm = (text) => String(text).toLowerCase().replace(/ё/g, 'е')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
     .replace(/[^a-zа-я0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const left = norm(title), right = norm(query);
-  if (!left || !right) return 0;
-  if (left === right) return 100;
-  if (left.includes(right) || right.includes(left)) return 60;
-  return [...new Set(left.split(' '))].filter((word) => right.split(' ').includes(word)).length * 10;
+  const right = norm(query);
+  if (!right) return 0;
+  const titles = String(title).split(/\s+\/\s+/).map(norm);
+  if (titles.includes(right)) return 100;
+  return titles.some((left) => left.includes(right)) ? 60 : 0;
 }
 
 async function search(input) {
   const query = String(input?.query ?? '').trim();
   if (!query) return [];
   const response = await post('/v1/search', { name: query });
-  if (!response || response.error != null || !Array.isArray(response.data)) return [];
+  if (!response || response.error != null) return [];
+  if (!Array.isArray(response.data)) throw new Error('invalid animevost search');
   return response.data.flatMap((item) => {
     const id = Number(item?.id);
     const title = String(item?.title ?? '').trim();
@@ -56,9 +61,11 @@ async function search(input) {
 
 async function loadRelease(id, title) {
   const data = await post('/v1/playlist', { id });
-  const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+  if (!data) return null;
+  const rows = Array.isArray(data) ? data : data.data;
+  if (!Array.isArray(rows)) throw new Error('invalid animevost playlist');
   const episodes = rows.flatMap((item, index) => {
-    const ordinal = index + 1;
+    const ordinal = Number(/^(\d+)\s*(?:серия|эпизод)/i.exec(item?.name ?? '')?.[1]) || index + 1;
     const hls720 = absolute(item?.hd);
     const hls480 = absolute(item?.std);
     if (!hls720 && !hls480) return [];

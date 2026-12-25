@@ -1,100 +1,105 @@
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/translation.dart';
+import 'package:anishka/data/models/voiceover_brand.dart';
 
-/// Ordered and filtered sources grouped for the voice catalog.
+typedef VoiceLibrary = ({String id, String name, int count});
+typedef VoiceChoice = ({AnimeSource source, String title, int? lastEpisode});
+
+/// Libraries are ordered by usage. Only the active library participates in
+/// filtering, and each row retains the provider's own episode route.
 class VoiceCatalogData {
   factory VoiceCatalogData({
     required List<AnimeSource> sources,
     required List<String> preferredSourceOrder,
-    required int Function(TranslationInfo translation) translationPriority,
-    required bool Function(AnimeSource source) matchesFilters,
+    required String? libraryId,
+    required MediaLanguage language,
+    required String query,
+    required int? Function(AnimeSource) lastEpisode,
   }) {
-    final orderedSources = List<AnimeSource>.of(sources);
-    final providerOrder = {
-      for (final (i, id) in preferredSourceOrder.indexed) id: i,
-    };
-    final sourceOrder = {
-      for (final (i, source) in orderedSources.indexed) source: i,
-    };
-    orderedSources.sort((a, b) {
-      final byProvider = (providerOrder[a.sourceType] ?? providerOrder.length)
-          .compareTo(providerOrder[b.sourceType] ?? providerOrder.length);
-      if (byProvider != 0) return byProvider;
-      final preference = translationPriority(a.voiceover.translation)
-          .compareTo(translationPriority(b.voiceover.translation));
-      return preference != 0
-          ? preference
-          : sourceOrder[a]!.compareTo(sourceOrder[b]!);
-    });
-    final filtered = orderedSources.where(matchesFilters).toList();
-
-    final groupsBySource = <String, List<AnimeSource>>{};
-    for (final source in orderedSources) {
-      groupsBySource.putIfAbsent(source.sourceType, () => []).add(source);
+    final byLibrary = <String, List<AnimeSource>>{};
+    final seen = <String>{};
+    for (final source in sources) {
+      if (source.episodes.isEmpty || !seen.add(source.voiceover.id)) continue;
+      (byLibrary[source.sourceType] ??= []).add(source);
     }
-    final filteredBySource = <String, List<AnimeSource>>{};
-    for (final source in filtered) {
-      filteredBySource.putIfAbsent(source.sourceType, () => []).add(source);
+    final ids = {
+      ...preferredSourceOrder.where(byLibrary.containsKey),
+      ...byLibrary.keys,
+    };
+    final selected = ids.contains(libraryId) ? libraryId : ids.firstOrNull;
+    final tracks = byLibrary[selected] ?? const <AnimeSource>[];
+    final languages = {
+      for (final s in tracks) s.voiceover.translation.audioLanguage,
+    };
+    final activeLanguage = languages.contains(language)
+        ? language
+        : languages.contains(MediaLanguage.russian)
+        ? MediaLanguage.russian
+        : languages.contains(MediaLanguage.japanese)
+        ? MediaLanguage.japanese
+        : languages.firstOrNull ?? language;
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final choices = <VoiceChoice>[];
+    for (final source in tracks) {
+      final voice = source.voiceover;
+      if (voice.translation.audioLanguage != activeLanguage) continue;
+      final brand = VoiceoverBrands.find(
+        voice.title,
+        source: source.sourceType,
+      );
+      final title = voice.title.trim().toLowerCase();
+      if (words.isNotEmpty) {
+        final search = [
+          title,
+          voice.subtitle,
+          voice.translation.label,
+          ...voice.participants,
+          ...?brand?.aliases,
+        ].join(' ').toLowerCase();
+        if (!words.every(search.contains)) continue;
+      }
+      final episode = lastEpisode(source);
+      final row = (source: source, title: title, lastEpisode: episode);
+      if (episode == null) {
+        choices.add(row);
+      } else {
+        choices.insert(0, row);
+      }
     }
-    final sourceIds = groupsBySource.keys.toList()
-      ..sort((a, b) {
-        final byProvider = (providerOrder[a] ?? providerOrder.length).compareTo(
-          providerOrder[b] ?? providerOrder.length,
-        );
-        if (byProvider != 0) return byProvider;
-        return a.compareTo(b);
-      });
-    final groups = [
-      for (final id in sourceIds)
-        if ((filteredBySource[id] ?? <AnimeSource>[]).isNotEmpty)
-          VoiceGroup(
-            id: id,
-            name: _sourceDisplayName(id),
-            sources: groupsBySource[id]!,
-            visibleSources: filteredBySource[id]!,
-          ),
-    ];
-
     return VoiceCatalogData._(
-      sources: orderedSources,
-      filteredSources: filtered,
-      groups: groups,
+      sourceCount: seen.length,
+      libraries: [
+        for (final id in ids)
+          (
+            id: id,
+            name: byLibrary[id]!.first.libraryName.toLowerCase(),
+            count: byLibrary[id]!.length,
+          ),
+      ],
+      selectedId: selected,
+      languages: languages,
+      language: activeLanguage,
+      choices: choices,
     );
   }
 
   const VoiceCatalogData._({
-    required this.sources,
-    required this.filteredSources,
-    required this.groups,
+    required this.sourceCount,
+    required this.libraries,
+    required this.selectedId,
+    required this.languages,
+    required this.language,
+    required this.choices,
   });
 
-  final List<AnimeSource> sources;
-  final List<AnimeSource> filteredSources;
-  final List<VoiceGroup> groups;
+  final int sourceCount;
+  final List<VoiceLibrary> libraries;
+  final String? selectedId;
+  final Set<MediaLanguage> languages;
+  final MediaLanguage language;
+  final List<VoiceChoice> choices;
 }
-
-class VoiceGroup {
-  const VoiceGroup({
-    required this.id,
-    required this.name,
-    required this.sources,
-    required this.visibleSources,
-  });
-
-  final String id;
-  final String name;
-  final List<AnimeSource> sources;
-  final List<AnimeSource> visibleSources;
-}
-
-String _sourceDisplayName(String id) => switch (id.toLowerCase()) {
-  'anilibria' => 'anilibria',
-  'yani' => 'yani',
-  'kodik' => 'kodik',
-  'hdrezka' => 'hdrezka',
-  'animevost' => 'animevost',
-  'sameband' => 'sameband',
-  'anilibme' => 'anilib.me',
-  'sibnet' => 'sibnet',
-  _ => id.toLowerCase(),
-};

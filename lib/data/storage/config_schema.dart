@@ -53,6 +53,7 @@ bool _skip(Object? value) => value is int && value >= 1 && value <= 600;
 bool _lead(Object? value) => value is int && (value == 0 || value == 120);
 bool _audio(Object? value) =>
     const {'auto', 'russian', 'english', 'japanese'}.contains(value);
+bool _voiceLanguage(Object? value) => value == 'russian' || value == 'japanese';
 bool _subtitles(Object? value) =>
     const {'auto', 'off', 'russian', 'english', 'japanese'}.contains(value);
 bool _ids(Object? value) =>
@@ -178,6 +179,13 @@ final configFields = <String, ConfigField>{
     'audioLanguage',
     'auto',
     _audio,
+  ),
+  'anishka.playback.voice.language.v1': const ConfigField(
+    'playback',
+    'voiceLanguage',
+    'russian',
+    _voiceLanguage,
+    required: false,
   ),
   'anishka.playback.subtitles.v1': const ConfigField(
     'playback',

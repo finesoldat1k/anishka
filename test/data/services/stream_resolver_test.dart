@@ -59,6 +59,16 @@ void main() {
   );
 
   test(
+    'removed module identifiers are not sent to an unrelated module',
+    () async {
+      final yani = _SourceProvider(id: 'yani')..stream = stream;
+      final resolver = _resolver(providers: [yani]);
+      expect(await resolver.resolve(_episode()), isNull);
+      expect(yani.requests, isEmpty);
+    },
+  );
+
+  test(
     'invalid JavaScript provider result is rejected without fallback',
     () async {
       final provider = _SourceProvider()

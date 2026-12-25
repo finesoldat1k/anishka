@@ -20,6 +20,7 @@ class EpisodeCatalog extends StatefulWidget {
     required this.voice,
     required this.episodes,
     required this.currentEpisode,
+    this.watchedEpisodes = const {},
     required this.loading,
     required this.error,
     required this.animeId,
@@ -33,6 +34,7 @@ class EpisodeCatalog extends StatefulWidget {
   final VoiceoverInfo? voice;
   final List<AnimeEpisode> episodes;
   final int? currentEpisode;
+  final Set<int> watchedEpisodes;
   final bool loading;
   final String? error;
   final int? animeId;
@@ -172,6 +174,7 @@ class _EpisodeCatalogState extends State<EpisodeCatalog> {
                 EpisodeList(
                   episodes: widget.episodes,
                   currentEpisode: widget.currentEpisode,
+                  watchedEpisodes: widget.watchedEpisodes,
                   onPlay: widget.onPlay,
                 ),
               SliverToBoxAdapter(

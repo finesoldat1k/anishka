@@ -59,6 +59,10 @@ class PlayerViewModel extends ViewModel {
   }
 
   final int releaseId;
+  int get _progressId =>
+      source?.shikimoriAnime.id ?? _release?.libraryId ?? releaseId;
+  Set<int> get watchedEpisodes =>
+      _library.progressFor(_progressId)?.watchedEpisodes ?? const {};
   final int episodeOrdinal;
   final AnimeSource? source;
   final bool _embedSupported;
@@ -285,7 +289,9 @@ class PlayerViewModel extends ViewModel {
         final release = provided.release;
         final voice = provided.voiceover;
         if (!_isCurrentPlayback(token)) return;
-        _library.syncSnapshot(release);
+        _library.syncSnapshot(
+          release.copyWith(shikimoriId: provided.shikimoriAnime.id),
+        );
 
         AnimeEpisode? episode;
         for (final item in release.episodes) {
@@ -312,7 +318,7 @@ class PlayerViewModel extends ViewModel {
           _quality = quality.isEmpty ? 'auto' : quality;
           _loadingRelease = false;
         });
-        final saved = _library.progressFor(releaseId);
+        final saved = _library.progressFor(_progressId);
         final resumePosition =
             saved != null &&
                 saved.episode == episode.ordinal &&
@@ -372,7 +378,7 @@ class PlayerViewModel extends ViewModel {
         _loadingRelease = false;
       });
 
-      final saved = _library.progressFor(releaseId);
+      final saved = _library.progressFor(_progressId);
       final resumePosition =
           saved != null &&
               saved.episode == episode.ordinal &&
@@ -533,6 +539,7 @@ class PlayerViewModel extends ViewModel {
           _completed = value;
         });
         if (value) {
+          _saveCurrentProgress(position: _checkpoint.position);
           _shouldPlay = false;
           _recovery.reset();
           _controls.show();
@@ -719,7 +726,7 @@ class PlayerViewModel extends ViewModel {
       }
       _recovery.watchForProgress(expected: _shouldPlay);
       _library.saveProgress(
-        releaseId: releaseId,
+        releaseId: _progressId,
         episode: episode.ordinal,
         voice: voice.id,
         positionSeconds: resumePosition.inMilliseconds / 1000,
@@ -783,7 +790,7 @@ class PlayerViewModel extends ViewModel {
     _position.value = Duration.zero;
     _duration.value = episode.duration ?? Duration.zero;
     _library.saveProgress(
-      releaseId: releaseId,
+      releaseId: _progressId,
       episode: episode.ordinal,
       voice: voice.id,
     );
@@ -1056,11 +1063,24 @@ class PlayerViewModel extends ViewModel {
   void _saveCurrentProgress({Duration? position}) {
     final episode = _episode;
     if (episode == null) return;
+    final duration = _totalDuration;
+    // Credits often play past the point at which people switch episodes.
+    // A selected row, an unknown duration or a failed stream isn't a view.
+    final watched =
+        _completed ||
+        (position != null &&
+            duration > Duration.zero &&
+            position.inMilliseconds >= duration.inMilliseconds * .9);
     _library.saveProgress(
-      releaseId: releaseId,
+      releaseId: _progressId,
       episode: episode.ordinal,
       voice: _voice?.id ?? defaultVoiceoverId,
-      positionSeconds: position == null ? null : position.inMilliseconds / 1000,
+      positionSeconds: _completed
+          ? 0
+          : position == null
+          ? null
+          : position.inMilliseconds / 1000,
+      watched: watched,
     );
   }
 

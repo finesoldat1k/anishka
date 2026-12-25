@@ -144,6 +144,27 @@ void main() {
     expect(provider.searches, ['Синий экзорцист', 'Blue Exorcist']);
   });
 
+  test('keeps the romanized season name through the details cache for title lookups', () async {
+    const season = UnifiedMetadata(
+      id: 59088,
+      shikimoriId: 59088,
+      title: 'Токийские мстители: Битва трёх небожителей',
+      romajiTitle: 'Tokyo Revengers: Santen Sensou-hen',
+      englishTitle: 'Tokyo Revengers: War of the Three Titans Arc',
+    );
+    final provider = _MultiTitleProvider(onFind: (_, _) async => []);
+    await loader.load(
+      shikimoriId: 59088,
+      providers: [provider],
+      metadata: UnifiedMetadata.fromJson(season.toJson()).immutableSnapshot(),
+    );
+    expect(provider.requests.single.$2, [
+      season.title,
+      season.romajiTitle,
+      season.englishTitle,
+    ]);
+  });
+
   test('bounds generic fallback to three title queries', () async {
     final provider = _SourceProvider();
 

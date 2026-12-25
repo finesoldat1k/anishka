@@ -21,6 +21,7 @@
       "autoNextEpisode": false,
       "episodeActionLeadSeconds": 120,
       "audioLanguage": "auto",
+      "voiceLanguage": "russian",
       "subtitles": "auto"
     },
     "sources": {

@@ -12,7 +12,9 @@ import 'package:anishka/data/models/voiceover.dart';
 /// This mapper is stateless: merging providers, caching and request policy stay
 /// in repositories, while the shape conversion can be tested independently.
 class AnimeModelMapper {
-  const AnimeModelMapper();
+  const AnimeModelMapper({this.sourceName});
+
+  final String? Function(String id)? sourceName;
 
   ShikimoriAnimeDetails toDetails(UnifiedMetadata metadata) =>
       ShikimoriAnimeDetails(
@@ -196,11 +198,13 @@ class AnimeModelMapper {
     final translationSuffix = source.translation.identity == translationIdentity
         ? ''
         : '_${source.translation.identity}';
+    final library = sourceName?.call(source.providerId) ?? source.providerId;
     final voiceover = GenericVoiceover(
       id: '${source.providerId}_${_stableId(source.title)}$translationSuffix',
       title: source.title,
-      subtitle: source.subtitle ?? '${source.providerId} · ${source.title}',
+      subtitle: source.subtitle ?? '$library · ${source.title}',
       source: source.providerId,
+      sourceName: library,
       // Older caches from these providers put anime frames in the logo field.
       logoUrl:
           const {'kodik', 'hdrezka', 'sameband'}.contains(source.providerId)

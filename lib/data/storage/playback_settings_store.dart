@@ -164,6 +164,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
   static const _episodeActionLeadKey =
       'anishka.playback.episode.action.lead.seconds.v1';
   static const _audioLanguageKey = 'anishka.playback.audio.language.v1';
+  static const _voiceLanguageKey = 'anishka.playback.voice.language.v1';
   static const _subtitleKey = 'anishka.playback.subtitles.v1';
 
   final SettingsPersistence _prefs;
@@ -191,6 +192,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
   bool _autoNextEpisode = false;
   int _episodeActionLeadSeconds = 120;
   AudioLanguagePreference _audioLanguage = AudioLanguagePreference.auto;
+  MediaLanguage _voiceLanguage = MediaLanguage.russian;
   SubtitlePreference _subtitles = SubtitlePreference.auto;
 
   VideoDecoderPreset get decoder => _decoder;
@@ -204,13 +206,18 @@ class PlaybackSettingsStore extends ChangeNotifier {
   Duration get episodeActionLeadDuration =>
       Duration(seconds: _episodeActionLeadSeconds);
   AudioLanguagePreference get audioLanguage => _audioLanguage;
+
+  /// Initial picker language is independent of track changes inside the player.
+  MediaLanguage get voiceLanguage => _voiceLanguage;
   SubtitlePreference get subtitles => _subtitles;
   bool get isVideoDefault =>
       _decoder == VideoDecoderPreset.auto &&
       _buffer == VideoBufferPreset.standard &&
       _quality == VideoQualityPreference.auto;
   bool get isAudioDefault =>
-      _volume == 100 && _audioLanguage == AudioLanguagePreference.auto;
+      _volume == 100 &&
+      _audioLanguage == AudioLanguagePreference.auto &&
+      _voiceLanguage == MediaLanguage.russian;
   bool get isSubtitlesDefault => _subtitles == SubtitlePreference.auto;
   bool get isPlaybackDefault =>
       _skipSeconds == 90 &&
@@ -226,6 +233,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
     'autoNextEpisode': _autoNextEpisode,
     'episodeActionLeadSeconds': _episodeActionLeadSeconds,
     'audioLanguage': _audioLanguage.name,
+    'voiceLanguage': _voiceLanguage.name,
     'subtitles': _subtitles.name,
   };
 
@@ -251,6 +259,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
     setSkipSeconds(snapshot['skipSeconds'] as int);
     setAutoNextEpisode(snapshot['autoNextEpisode'] as bool);
     setEpisodeActionLeadSeconds(snapshot['episodeActionLeadSeconds'] as int);
+    setVoiceLanguage(_readVoiceLanguage(snapshot['voiceLanguage']));
     setAudioLanguage(
       AudioLanguagePreference.values.firstWhere(
         (value) => value.name == snapshot['audioLanguage'],
@@ -269,6 +278,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
   String get hwdec => _decoder.hwdec;
 
   void _load() {
+    _voiceLanguage = _readVoiceLanguage(_prefs.get(_voiceLanguageKey));
     _audioLanguage = AudioLanguagePreference.fromStorage(
       _prefs.get(_audioLanguageKey),
     );
@@ -352,6 +362,19 @@ class PlaybackSettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  MediaLanguage _readVoiceLanguage(Object? value) =>
+      value == 'japanese' ? MediaLanguage.japanese : MediaLanguage.russian;
+
+  void setVoiceLanguage(MediaLanguage value) {
+    if (value != MediaLanguage.russian && value != MediaLanguage.japanese) {
+      return;
+    }
+    if (_voiceLanguage == value) return;
+    _voiceLanguage = value;
+    unawaited(_prefs.setString(_voiceLanguageKey, value.name));
+    notifyListeners();
+  }
+
   void setSubtitles(SubtitlePreference value) {
     if (_subtitles == value) return;
     _subtitles = value;
@@ -404,6 +427,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
 
   void resetAudio() {
     setVolume(100);
+    setVoiceLanguage(MediaLanguage.russian);
     setAudioLanguage(AudioLanguagePreference.auto);
   }
 
@@ -424,6 +448,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
     _autoNextEpisode = false;
     _episodeActionLeadSeconds = 120;
     _audioLanguage = AudioLanguagePreference.auto;
+    _voiceLanguage = MediaLanguage.russian;
     _subtitles = SubtitlePreference.auto;
     unawaited(_prefs.remove(_decoderKey));
     unawaited(_prefs.remove(_bufferKey));
@@ -433,6 +458,7 @@ class PlaybackSettingsStore extends ChangeNotifier {
     unawaited(_prefs.remove(_autoNextEpisodeKey));
     unawaited(_prefs.remove(_episodeActionLeadKey));
     unawaited(_prefs.remove(_audioLanguageKey));
+    unawaited(_prefs.remove(_voiceLanguageKey));
     unawaited(_prefs.remove(_subtitleKey));
     notifyListeners();
   }

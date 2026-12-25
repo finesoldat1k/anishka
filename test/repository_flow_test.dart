@@ -573,6 +573,63 @@ void main() {
     });
 
     test(
+      'a partial result retries only the failed library on the next visit',
+      () async {
+        final missing = _MockSource('beta')
+          ..error = TimeoutException('offline');
+        final absent = _MockSource('empty')..empty = true;
+        repository = UnifiedRepository(
+          registry: ApiServiceRegistry(
+            metadata: MetadataProviderRegistry.create(
+              providers: [
+                _MockMetadata(
+                  'shikimori',
+                  const UnifiedMetadata(
+                    id: 59088,
+                    shikimoriId: 59088,
+                    title: 'Токийские мстители: Битва трёх небожителей',
+                  ),
+                ),
+              ],
+              enabledIds: {'shikimori'},
+            ),
+            sources: SourceProviderRegistry.create(
+              providers: [source, missing, absent],
+              enabledIds: {'alpha', 'beta', 'empty'},
+            ),
+          ),
+          cache: cache,
+        );
+        final slow = Completer<void>();
+        missing.lookupGate = slow.future;
+        final pending = repository.getAnimeWithSources(59088);
+        await pumpEventQueue();
+        final ready = await repository
+            .sourceProgress(59088)
+            .first
+            .timeout(const Duration(seconds: 2));
+        expect(ready.sources.single.sourceType, 'alpha');
+        expect(repository.cachedAnimeWithSources(59088), isNull);
+        slow.complete();
+        final partial = await pending;
+        expect(partial.sources.single.sourceType, 'alpha');
+        expect(partial.sourceFailures.single, startsWith('beta:'));
+        expect(repository.cachedAnimeWithSources(59088), isNull);
+        missing.error = null;
+        final complete = await repository.getAnimeWithSources(59088);
+        expect(complete.sources.map((source) => source.sourceType), [
+          'alpha',
+          'beta',
+        ]);
+        expect(complete.sourceFailures, isEmpty);
+        expect(source.lookupCalls, 1);
+        expect(absent.lookupCalls, 1);
+        expect(missing.lookupCalls, 2);
+        expect(repository.cachedAnimeWithSources(59088), same(complete));
+      },
+    );
+
+    test(
       'failed lookups reach all callers and allow an immediate retry',
       () async {
         final error = StateError('source offline');

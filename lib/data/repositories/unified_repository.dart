@@ -27,13 +27,15 @@ import 'package:anishka/data/repositories/anime_repository.dart';
 import 'package:anishka/data/repositories/loaders/anime_metadata_loader.dart';
 import 'package:anishka/data/repositories/loaders/anime_source_loader.dart';
 import 'package:anishka/data/repositories/repository_request_policy.dart';
+import 'package:anishka/utils/errors.dart';
 import 'package:anishka/utils/normalize_title.dart';
+
+typedef _Discovery = ({List<UnifiedSource> sources, List<String> failures});
 
 /// TTL constants.
 const _detailsTtl = Duration(minutes: 30);
 const _metadataTtl = Duration(minutes: 15);
 const _sourcesTtl = Duration(minutes: 15);
-const _animeWithSourcesTtl = Duration(minutes: 15);
 const _screenshotsTtl = Duration(hours: 6); // Screenshots rarely change
 const _franchiseTtl = Duration(hours: 12); // Franchise relations rarely change
 const _catalogTtl = Duration(minutes: 10);
@@ -51,13 +53,18 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
 
   final ApiServiceRegistry _registry;
   final UnifiedCache _cache;
-  final AnimeModelMapper _mapper = const AnimeModelMapper();
+  late final _mapper = AnimeModelMapper(
+    sourceName: (id) => _registry.getSourceProvider(id)?.displayName,
+  );
   final AnimeSourceLoader _sourceLoader = const AnimeSourceLoader();
   final AnimeMetadataLoader _metadataLoader = const AnimeMetadataLoader();
   final AnimeMetadataMerger _metadataMerger = const AnimeMetadataMerger();
   final RepositoryRequestPolicy _requests = const RepositoryRequestPolicy();
   final AnimePosterEnricher _posters;
   final Map<int, Future<AnimeWithSources?>> _animePartials = {};
+  final _sourceListeners =
+      <int, Set<MultiStreamController<AnimeWithSources>>>{};
+  final _sourceSnapshots = <int, AnimeWithSources Function()>{};
 
   /// Resolves lazy streams through the callback supplied during composition.
   final Future<ResolvedStream?> Function(
@@ -588,17 +595,40 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
     int shikimoriId, {
     bool refresh = false,
     String? nameHint,
+  }) async => (await _discover(
+    shikimoriId,
+    refresh: refresh,
+    nameHint: nameHint,
+  )).sources;
+
+  Future<_Discovery> _discover(
+    int shikimoriId, {
+    required bool refresh,
+    String? nameHint,
   }) {
     final cacheKey = CacheKeys.sourcesByShikimori(shikimoriId);
-    return _cache.getOrLoad(
+    return _cache.getOrLoad<_Discovery>(
       cacheKey,
-      () => _loadAllSources(shikimoriId, nameHint: nameHint),
+      () => _loadAllSources(shikimoriId, nameHint: nameHint, refresh: refresh),
       ttl: _sourcesTtl,
-      ttlForValue: (items) => items.isNotEmpty
-          ? _sourcesTtl
-          : (_registry.enabledSources.isEmpty ? Duration.zero : _emptyListTtl),
+      ttlForValue: (result) => _discoveryTtl(
+        result.sources.map((source) => source.providerId),
+        result.failures,
+      ),
       forceRefresh: refresh,
     );
+  }
+
+  // The page cache must not outlive a failed or empty provider lookup. Good
+  // tracks remain cached individually, so retrying only contacts missing sites.
+  Duration _discoveryTtl(Iterable<String> ids, List<String> failures) {
+    if (failures.isNotEmpty) return Duration.zero;
+    final found = ids.toSet();
+    return _registry.enabledSources.every(
+          (provider) => found.contains(provider.id),
+        )
+        ? _sourcesTtl
+        : _emptyListTtl;
   }
 
   /// Starts the source lookup from the anime details page. The request is
@@ -617,9 +647,26 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
     }
   }
 
+  @override
+  Stream<AnimeWithSources> sourceProgress(int shikimoriId) =>
+      Stream.multi((sink) {
+        final listeners = _sourceListeners.putIfAbsent(shikimoriId, () => {});
+        listeners.add(sink);
+        sink.onCancel = () {
+          listeners.remove(sink);
+          if (listeners.isEmpty) _sourceListeners.remove(shikimoriId);
+        };
+        // The user may open the picker after several providers have completed.
+        final current = _sourceSnapshots[shikimoriId]?.call();
+        if (current != null && (current.hasEpisodes || current.sourceFailures.isNotEmpty)) {
+          sink.add(current);
+        }
+      });
+
   /// Supplies optional metadata to the source loader without requiring it.
-  Future<List<UnifiedSource>> _loadAllSources(
+  Future<_Discovery> _loadAllSources(
     int shikimoriId, {
+    required bool refresh,
     String? nameHint,
   }) async {
     UnifiedMetadata? base;
@@ -629,12 +676,78 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
       // Sources may still be found by ID or by the route's title hint.
     }
 
-    return _sourceLoader.load(
-      shikimoriId: shikimoriId,
-      providers: _registry.enabledSources,
-      metadata: base,
-      nameHint: nameHint,
-    );
+    final failures = <String, String>{};
+    final providers = _registry.enabledSources;
+    final revision = _registry.sourceRevision;
+    final ready = <String, List<UnifiedSource>>{};
+    final details = base == null ? null : _mapper.toDetails(base);
+    List<String> failureMessages() => List<String>.unmodifiable([
+      for (final provider in providers) ?failures[provider.id],
+    ]);
+    AnimeWithSources snapshot() {
+      final tracks = providers.expand(
+        (p) => ready[p.id] ?? const <UnifiedSource>[],
+      );
+      return AnimeWithSources(
+        shikimoriAnime: details!,
+        sources: List.unmodifiable(
+          _deduplicateSources(_mapper.toSources(details, tracks.toList())),
+        ),
+        sourceRevision: revision,
+        sourceFailures: failureMessages(),
+      );
+    }
+
+    final preview = snapshot;
+    if (details != null) _sourceSnapshots[shikimoriId] = preview;
+    bool ownsPreview() => identical(_sourceSnapshots[shikimoriId], preview);
+
+    void publish() {
+      final listeners = _sourceListeners[shikimoriId];
+      if (listeners == null || !ownsPreview() || revision != _registry.sourceRevision) return;
+      final partial = preview();
+      for (final listener in listeners) {
+        listener.add(partial);
+      }
+    }
+
+    Future<List<UnifiedSource>> loadProvider(
+      SourceProvider provider,
+      SourceLookup lookup,
+    ) async {
+      final result = await _cache.getOrLoad<List<UnifiedSource>>(
+        CacheKeys.providerSources(provider.id, shikimoriId),
+        lookup,
+        ttl: _sourcesTtl,
+        ttlForValue: (items) => items.isEmpty ? _emptyListTtl : _sourcesTtl,
+        forceRefresh: refresh,
+      );
+      if (result.isNotEmpty) {
+        ready[provider.id] = result;
+        publish();
+      }
+      return result;
+    }
+
+    try {
+      final sources = await _sourceLoader.load(
+        shikimoriId: shikimoriId,
+        providers: providers,
+        metadata: base,
+        nameHint: nameHint,
+        loadProvider: loadProvider,
+        onFailure: (provider, error) {
+          failures[provider.id] =
+              '${provider.displayName}: ${userMessage(error)}';
+          // When every provider fails the load still throws. Send individual
+          // reasons first so the picker can identify more than the last one.
+          publish();
+        },
+      );
+      return (sources: sources, failures: failureMessages());
+    } finally {
+      if (ownsPreview()) _sourceSnapshots.remove(shikimoriId);
+    }
   }
 
   // ============ unified anime with sources ============
@@ -675,11 +788,11 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
           if (!partial.isCompleted) partial.complete(null);
         }
       },
-      ttl: _animeWithSourcesTtl,
-      ttlForValue: (anime) =>
-          anime.hasEpisodes || _registry.enabledSources.isEmpty
-          ? _animeWithSourcesTtl
-          : _emptyListTtl,
+      ttl: _sourcesTtl,
+      ttlForValue: (anime) => _discoveryTtl(
+        anime.sources.map((source) => source.sourceType),
+        anime.sourceFailures,
+      ),
       forceRefresh: refresh,
     );
     final partial = _animePartials[shikimoriId];
@@ -730,24 +843,21 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
     );
 
     // 2. Parallel load: enriched metadata + sources + related.
+    final revision = _registry.sourceRevision;
     final results = await Future.wait([
       getEnrichedMetadata(shikimoriId, refresh: refresh, base: baseDetails),
-      findSourcesByShikimoriId(
-        shikimoriId,
-        refresh: refresh,
-        nameHint: baseDetails.title,
-      ),
+      _discover(shikimoriId, refresh: refresh, nameHint: baseDetails.title),
       _loadRelated(baseDetails, refresh: refresh),
     ]);
     final enriched = results[0] as UnifiedMetadata;
-    final sources = results[1] as List<UnifiedSource>;
+    final discovery = results[1] as _Discovery;
     final related = results[2] as List<ShikimoriAnime>;
 
     // 3. Convert enriched metadata to legacy ShikimoriAnimeDetails for UI.
     final shikimoriDetails = _mapper.toDetails(enriched);
 
     // 4. Build AnimeSource objects from UnifiedSources.
-    final animeSources = _mapper.toSources(shikimoriDetails, sources);
+    final animeSources = _mapper.toSources(shikimoriDetails, discovery.sources);
 
     // 5. Deduplicate by voiceover.
     final deduplicated = _deduplicateSources(animeSources);
@@ -756,6 +866,8 @@ class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
       shikimoriAnime: shikimoriDetails,
       sources: List.unmodifiable(deduplicated),
       related: List.unmodifiable(related),
+      sourceFailures: discovery.failures,
+      sourceRevision: revision,
     );
   }
 

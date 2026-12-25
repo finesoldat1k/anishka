@@ -163,7 +163,7 @@ async function searchApi(filters) {
       if (Array.isArray(data?.results)) return data.results.filter((item) => item && typeof item === 'object');
     } catch (_) {}
   }
-  return [];
+  throw new Error('invalid kodik response');
 }
 
 function absoluteLink(value) {
@@ -192,7 +192,7 @@ function mapResult(result) {
   if (!mediaId || !link) return null;
   const type = String(result?.type ?? '');
   const isSerial = type.includes('serial') || type.includes('season');
-  const poster = Array.isArray(result?.screenshots) ? result.screenshots[0] : null;
+  const poster = Array.isArray(result?.screenshots) ? absoluteLink(result.screenshots[0]) : null;
   let episodes;
   if (!isSerial) {
     episodes = [{
@@ -201,7 +201,7 @@ function mapResult(result) {
     }];
   } else {
     const season = Math.max(1, Number(result.last_season) || 1);
-    const count = Number(result.episodes_count) || 0;
+    const count = Number(result.episodes_count) || Number(result.last_episode) || 1;
     const last = Number(result.last_episode) || count;
     const first = Math.max(1, last - count + 1);
     const end = last > 0 ? last : 1;
@@ -242,17 +242,36 @@ function mapResults(results) {
   return result;
 }
 
+async function findSources({ shikimoriId, queries = [] }) {
+  const id = Number(shikimoriId);
+  const byId = Number.isInteger(id) && id > 0;
+  // Query the canonical ID once per lookup, not once for every title alias.
+  if (byId) {
+    const rows = await searchApi({ shikimori_id: id });
+    const sources = mapResults(rows.filter((row) => !row.shikimori_id || Number(row.shikimori_id) === id));
+    if (sources.length) return sources;
+  }
+  const normalize = (text) => String(text ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[\s:.-]+/g, ' ').trim();
+  const aliases = queries.map(normalize).filter(Boolean);
+  for (const query of queries.slice(0, 3)) {
+    if (!query) continue;
+    const rows = await searchApi({ title: query });
+    const sources = mapResults(rows.filter((row) => byId && row.shikimori_id
+      ? Number(row.shikimori_id) === id
+      : [row.title, row.title_orig, row.other_title].some((name) => aliases.includes(normalize(name)))));
+    if (sources.length) return sources;
+  }
+  return [];
+}
+
 module.exports = {
+  findSources,
   async search(input) {
     const query = String(input?.query ?? '').trim();
     return query ? mapResults(await searchApi({ title: query })) : [];
   },
   async findByShikimoriId(input) {
-    const id = Number(input?.shikimoriId);
-    let rows = Number.isInteger(id) && id > 0 ? await searchApi({ shikimori_id: id }) : [];
-    const hint = String(input?.nameHint ?? '').trim();
-    if (!rows.length && hint) rows = await searchApi({ title: hint });
-    return mapResults(rows);
+    return findSources({ shikimoriId: input?.shikimoriId, queries: [String(input?.nameHint ?? '').trim()] });
   },
   async getSource(input) {
     const sourceId = String(input?.sourceId ?? '');

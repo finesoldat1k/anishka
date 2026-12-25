@@ -10,7 +10,7 @@ Future<AppDataFiles> openAppDataFiles(SharedPreferences _) async {
   return NativeAppDataFiles(directory.path);
 }
 
-class NativeAppDataFiles implements AppDataFiles {
+class NativeAppDataFiles implements SourcePackageFiles {
   NativeAppDataFiles(this.directory);
 
   @override
@@ -59,6 +59,16 @@ class NativeAppDataFiles implements AppDataFiles {
   }
 
   @override
+  Future<List<String>> listLibraryAnime() async {
+    final folder = Directory(pathFor('library/anime'));
+    await folder.create(recursive: true);
+    return (await folder.list(followLinks: false).toList())
+        .whereType<File>()
+        .map((file) => p.basename(file.path))
+        .toList();
+  }
+
+  @override
   Future<List<String>> listThemes() async {
     final folder = Directory(pathFor('themes'));
     await folder.create(recursive: true);
@@ -81,4 +91,98 @@ class NativeAppDataFiles implements AppDataFiles {
                 p.extension(event.destination!).toLowerCase() == '.css'),
       )
       .map((_) {});
+
+  Future<Directory> _sourceDirectory([String? folder]) async {
+    final root = Directory(pathFor('sources'));
+    if (await FileSystemEntity.type(root.path, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      await root.create(recursive: true);
+    }
+    if (await FileSystemEntity.type(root.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const FormatException('sources должна быть папкой без ссылок.');
+    }
+    if (folder == null) return root;
+    final dir = Directory(pathFor('sources/$folder'));
+    if (p.dirname(dir.path) != root.path ||
+        await FileSystemEntity.type(dir.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+      throw const FormatException('некорректная папка пакета.');
+    }
+    return dir;
+  }
+
+  @override
+  Future<List<String>> listSourcePackages() async {
+    final root = await _sourceDirectory();
+    return (await root.list(followLinks: false).toList())
+        .whereType<Directory>()
+        .map((dir) => p.basename(dir.path))
+        .where((name) => !name.startsWith('.'))
+        .toList()
+      ..sort();
+  }
+
+  // Linux directory watches are not recursive. Watch each discovered package
+  // as well as the parent, including atomic rename events from editors.
+  @override
+  Stream<void> watchSourceFolder([String? folder]) async* {
+    final dir = await _sourceDirectory(folder);
+    await for (final event in dir.watch()) {
+      if (folder == null ||
+          _isSourceFile(event.path) ||
+          event is FileSystemMoveEvent && _isSourceFile(event.destination)) {
+        yield null;
+      }
+    }
+  }
+
+  bool _isSourceFile(String? path) =>
+      path != null &&
+      (p.basename(path) == 'manifest.json' || p.extension(path) == '.js');
+
+  @override
+  Future<String?> readSourceFile(String folder, String filename) async {
+    final dir = await _sourceDirectory(folder);
+    final path = p.join(dir.path, filename);
+    if (p.basename(path) != filename ||
+        await FileSystemEntity.type(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+      return null;
+    }
+    return read('sources/$folder/$filename', maxBytes: 256 * 1024);
+  }
+
+  @override
+  Future<bool> createSourcePackage(
+    String folder,
+    Map<String, String> contents,
+  ) async {
+    final root = await _sourceDirectory();
+    final target = pathFor('sources/$folder');
+    if (p.dirname(target) != root.path ||
+        await FileSystemEntity.type(target, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+      return false;
+    }
+    // A crash midway through first launch must not publish half a package.
+    final staging = await root.createTemp('.anishka-package-');
+    try {
+      for (final entry in contents.entries) {
+        if (p.basename(entry.key) != entry.key) throw ArgumentError(entry.key);
+        await File(p.join(staging.path, entry.key))
+            .writeAsString(entry.value, flush: true);
+      }
+      await staging.rename(target);
+      return true;
+    } finally {
+      if (await staging.exists()) await staging.delete(recursive: true);
+    }
+  }
+
+  @override
+  Future<void> removeEmptySourceFolder(String folder) async {
+    final dir = await _sourceDirectory(folder);
+    if (await dir.list(followLinks: false).isEmpty) await dir.delete();
+  }
 }

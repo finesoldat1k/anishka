@@ -42,10 +42,10 @@ function cp1251Query(value) {
   }).join('');
 }
 
-async function get(url, headers = {}) {
+async function get(url, headers = {}, timeoutMs = 8000) {
   try {
     const response = await api.request({
-      url,
+      url, timeoutMs,
       headers: { accept: 'text/html,application/json,*/*;q=0.8', referer: site + '/', ...headers },
     });
     return response.status >= 200 && response.status < 300 ? response : null;
@@ -119,14 +119,18 @@ function parseMatch(video, query) {
   const seasonPattern = /(?:сезон|season)\s*(\d+)|(\d+)\s*(?:сезон|season)|\bs(\d+)\s*e\d+/i;
   const seasonMatch = seasonPattern.exec(title);
   const requestedSeason = seasonPattern.exec(query);
+  const requested = Number(requestedSeason?.[1] ?? requestedSeason?.[2] ?? requestedSeason?.[3]);
   const season = Number(
     seasonMatch?.[1] ?? seasonMatch?.[2] ?? seasonMatch?.[3]
       ?? requestedSeason?.[1] ?? requestedSeason?.[2] ?? requestedSeason?.[3] ?? 1,
   );
+  if (requested && season !== requested) return null;
   const clean = title.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
     .replace(/(?:серия|серии|сер\.?|эпизод|episode|ep\.?)\s*[№#]?\s*\d+|\bs\d+\s*e\d+\b/ig, ' ')
     .replace(/\s+/g, ' ').trim();
   if (titleScore(clean, query) <= 0) return null;
+  const arc = query.split(/:\s*/, 2)[1];
+  if (arc && titleScore(clean, arc) < 60) return null;
   const groups = [...title.matchAll(/\[([^\]]+)\]|\(([^)]+)\)/g)];
   const studio = groups.map((item) => item[1] ?? item[2] ?? '')
     .map((value) => value.trim())
@@ -134,7 +138,7 @@ function parseMatch(video, query) {
       && !/(?:сезон|season|серия|сер\.?|эпизод|episode|\bs\d+\s*e\d+)/i.test(value))
     ?? /(?:озвучка|дубляж)\s*[:\-]?\s*(.+)$/i.exec(title)?.[1]?.trim()
     ?? 'sibnet';
-  return { track: studio, ordinal, season, video };
+  return { track: studio, ordinal, season, video, query };
 }
 
 function sourceId(queries, track) {
@@ -142,12 +146,15 @@ function sourceId(queries, track) {
 }
 
 async function directSources(queries) {
-  const titles = [...new Set(queries.map((item) => String(item ?? '').trim()).filter(Boolean))].slice(0, 3);
+  // The search form only supports CP1251. A Japanese title becomes a query
+  // of question marks and can return unrelated popular videos.
+  const titles = [...new Set(queries.map((item) => String(item ?? '').trim())
+    .filter((query) => /[a-zа-яё0-9]/i.test(query)))].slice(0, 2);
   const tracks = new Map();
   for (const query of titles) {
     const encoded = cp1251Query(query);
-    const response = await get(`${site}/search.php?text=${encoded}&panel=open&inname=1&intext=1&inkeyw=1&inalbom=0`);
-    if (!response) continue;
+    const response = await get(`${site}/search.php?text=${encoded}&panel=open&inname=1&intext=1&inkeyw=1&inalbom=0`, {}, 3000);
+    if (!response) break;
     for (const video of parseVideos(response.text)) {
       const match = parseMatch(video, query);
       if (!match) continue;
@@ -160,7 +167,7 @@ async function directSources(queries) {
   return [...tracks.entries()].map(([trackKey, byOrdinal]) => {
     const matches = [...byOrdinal.values()].sort((a, b) => a.ordinal - b.ordinal);
     return {
-      id: sourceId(titles, trackKey),
+      id: sourceId([...new Set(matches.map((match) => match.query))], trackKey),
       title: matches[0]?.track ?? trackKey,
       subtitle: 'sibnet',
       episodeCount: matches.length,
@@ -181,7 +188,7 @@ async function directSources(queries) {
 
 async function yaniAnime(query, shikimoriId) {
   try {
-    const response = await api.request({ url: `${yaniApi}/anime?q=${encodeURIComponent(query)}&limit=24`, headers: { accept: 'application/json' } });
+    const response = await api.request({ url: `${yaniApi}/anime?q=${encodeURIComponent(query)}&limit=24`, timeoutMs: 3000, headers: { accept: 'application/json' } });
     if (response.status < 200 || response.status >= 300) return null;
     const data = JSON.parse(response.text);
     const items = Array.isArray(data?.response) ? data.response : Array.isArray(data) ? data : [];
@@ -189,37 +196,23 @@ async function yaniAnime(query, shikimoriId) {
   } catch (_) { return null; }
 }
 
-function resolverKind(url) {
-  const host = String(url).replace(/^https?:\/\//i, '').split(/[/:?#]/)[0].toLowerCase();
-  if (/kodik|anivod|aniqit/.test(host)) return 'kodik';
-  if (host.includes('aniboom')) return 'aniboom';
-  if (host.includes('sibnet')) return 'sibnet';
-  if (/cdnvideohub|animego/.test(host)) return 'cdnvideohub';
-  if (host.includes('aksor')) return 'aksor';
-  if (host.includes('alloha')) return 'alloha';
-  return null;
-}
-
 async function yaniSources(anime) {
   const id = Number(anime?.anime_id ?? anime?.id);
   if (!id) return [];
-  let details, videos;
+  let videos;
   try {
-    const [detailResponse, videoResponse] = await Promise.all([
-      api.request({ url: `${yaniApi}/anime/${id}`, headers: { accept: 'application/json' } }),
-      api.request({ url: `${yaniApi}/anime/${id}/videos`, headers: { accept: 'application/json' } }),
-    ]);
-    details = JSON.parse(detailResponse.text);
+    const videoResponse = await get(`${yaniApi}/anime/${id}/videos`, { accept: 'application/json' }, 3500);
+    if (!videoResponse) return [];
     const body = JSON.parse(videoResponse.text);
     videos = Array.isArray(body?.response) ? body.response : Array.isArray(body) ? body : [];
   } catch (_) { return []; }
   const groups = new Map();
   for (const item of videos) {
-    const url = String(item?.iframe_url ?? '');
-    const kind = resolverKind(url);
+    const raw = String(item?.iframe_url ?? '').trim();
+    const url = raw.startsWith('//') ? 'https:' + raw : raw;
     const studio = String(item?.data?.dubbing ?? '').trim().replace(/^(?:озвучка\s*:?|дубляж)\s*/i, '').trim();
     const ordinal = Number(item?.number);
-    if (kind !== 'sibnet' || !studio || !ordinal) continue;
+    if (!/^https:\/\/video\.sibnet\.ru\//i.test(url) || !studio || !ordinal) continue;
     const data = item?.data && typeof item.data === 'object' ? item.data : {};
     const translation = {
       translationType: data.translation_type ?? null,
@@ -233,8 +226,8 @@ async function yaniSources(anime) {
     if (!groups.has(key)) groups.set(key, { studio, translation, episodes: [] });
     groups.get(key).episodes.push({
       id: `sibnet:yani:${id}:${ordinal}`, ordinal, title: `серия ${ordinal}`,
-      embedUrl: url, embedLabel: item?.data?.player ?? kind,
-      resolverSource: kind, resolverId: url,
+      embedUrl: url, embedLabel: item?.data?.player ?? 'sibnet',
+      resolverSource: 'sibnet', resolverId: url,
       duration: Number(item.duration) || null,
     });
   }
@@ -251,7 +244,7 @@ async function yaniSources(anime) {
 
 async function allSources(queries, shikimoriId) {
   const indexed = [];
-  for (const query of queries.slice(0, 3)) {
+  for (const query of queries.slice(0, 2)) {
     const anime = await yaniAnime(query, shikimoriId);
     if (anime) { indexed.push(...await yaniSources(anime)); break; }
   }

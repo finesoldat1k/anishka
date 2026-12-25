@@ -18,6 +18,8 @@ class ApiServiceRegistry {
 
   late MetadataProviderRegistry _metadata;
   late SourceProviderRegistry _sources;
+  int _sourceRevision = 0;
+  int get sourceRevision => _sourceRevision;
   MetadataProviderRegistry get metadata => _metadata;
   SourceProviderRegistry get sources => _sources;
 
@@ -28,6 +30,7 @@ class ApiServiceRegistry {
   }) {
     _metadata = metadata;
     _sources = sources;
+    _sourceRevision++;
   }
 
   /// All metadata providers (enabled + disabled).

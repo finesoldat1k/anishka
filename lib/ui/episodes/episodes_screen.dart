@@ -95,6 +95,9 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
       builder: (context, _) {
         final source = _model.source;
         final anime = _model.anime;
+        final progress = source == null
+            ? null
+            : library.progressFor(source.shikimoriAnime.id);
         return DiscordActivityScope(
           activity: anime == null
               ? null
@@ -111,7 +114,8 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
               episodes: _model.episodes,
               currentEpisode: source == null
                   ? null
-                  : library.progressFor(source.release.id)?.episode,
+                  : progress?.continuationIn(source.episodes),
+              watchedEpisodes: progress?.watchedEpisodes ?? const {},
               loading: _model.loading,
               error: _model.error,
               animeId: widget.shikimoriId,

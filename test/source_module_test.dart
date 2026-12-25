@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -73,6 +74,110 @@ void main() {
     expect(store.modules, isEmpty);
     expect(await store.trustFor(imported), isNull);
   });
+
+  test('concurrent package and decision writes survive a reload', () async {
+    final files = _MemoryFiles();
+    final store = SourceModuleStore(files);
+    final a = _module(id: 'a');
+    final b = _module(id: 'b');
+    await Future.wait([store.install(b), store.install(a)]);
+    await Future.wait([store.saveTrust(a, true), store.saveTrust(b, false)]);
+    final loaded = SourceModuleStore(files);
+    expect(await Future.wait([loaded.trustFor(a), loaded.trustFor(b)]), [
+      true,
+      false,
+    ]);
+    expect(loaded.modules.map((module) => module.id), ['a', 'b']);
+  });
+
+  test(
+    'removing a package during the consent dialog prevents a late launch',
+    () async {
+      final store = SourceModuleStore(_MemoryFiles());
+      final module = _module();
+      await store.install(module);
+      final executor = _FakeExecutor();
+      final manager = JsSourceModuleManager(store: store, executor: executor);
+      final opened = Completer<void>();
+      final decision = Completer<bool>();
+      manager.trustPrompt = (_) {
+        opened.complete();
+        return decision.future;
+      };
+      final provider = JsSourceModuleProvider(module: module, manager: manager);
+      final pending = Future.wait([
+        provider.search('one'),
+        provider.search('two'),
+      ]);
+      await opened.future;
+      await store.remove(module.id);
+      decision.complete(true);
+      expect(await pending, everyElement(isEmpty));
+      expect(await store.trustFor(module), isNull);
+      expect(executor.operations, isEmpty);
+    },
+  );
+
+  test(
+    'the package byte limit and exact script text survive JSON import',
+    () async {
+      final store = SourceModuleStore(_MemoryFiles());
+      final json = _module().toJson();
+      final script = '  ${json['script']}\n';
+      final installed = await store.installJson(
+        jsonEncode({...json, 'script': script}),
+      );
+      expect(installed.script, script);
+      expect(installed.fingerprint, isNot(_module().fingerprint));
+      await expectLater(
+        store.installJson(jsonEncode({...json, 'script': 'я' * 140000})),
+        throwsFormatException,
+      );
+      expect(store.modules.single, same(installed));
+    },
+  );
+
+  test(
+    'bad episodes and nested variants cannot discard good playback data',
+    () async {
+      final store = SourceModuleStore(_MemoryFiles());
+      final module = _module();
+      await store.setBundledModules([module]);
+      final executor = _FakeExecutor();
+      final provider = JsSourceModuleProvider(
+        module: module,
+        manager: JsSourceModuleManager(store: store, executor: executor),
+      );
+      executor.result = {
+        'id': 'test',
+        'title': 'test',
+        'episodes': [
+          {'ordinal': 0},
+          {'ordinal': 1, 'hls720': 'https://cdn.example/1.mp4'},
+          {'ordinal': 2, 'hls720': 'broken'},
+        ],
+      };
+      expect((await provider.getSource('test'))?.episodes.single.ordinal, 1);
+      executor.result = {'url': 'file:///tmp/broken'};
+      expect(await provider.getSource('test'), isNull);
+      expect(await provider.resolveStream('test'), isNull);
+      executor.result = {
+        'url': 'https://cdn.example/1.mp4',
+        'variants': {
+          '720': {
+            'url': 'https://cdn.example/1.mp4',
+            'variants': {
+              '480': {'url': 'https://cdn.example/480.mp4'},
+            },
+          },
+          '1080': {'url': 'broken'},
+        },
+      };
+      final resolved = await provider.resolveStream('test');
+      expect(resolved?.variants.keys, ['720']);
+      expect(resolved?.variants['720']?.variants, isEmpty);
+    },
+  );
 
   test(
     'app services expose module metadata and gate providers on runtime',
@@ -238,6 +343,7 @@ SourceModule _module({String id = 'example'}) => SourceModule(
 
 class _FakeExecutor implements SourceModuleExecutor {
   final operations = <String>[];
+  Object? result;
 
   @override
   Future<Object?> execute(
@@ -247,6 +353,7 @@ class _FakeExecutor implements SourceModuleExecutor {
     SourceModuleHttpRequest request,
   ) async {
     operations.add(operation);
+    if (result != null) return result;
     if (operation == 'getSource') {
       return {
         'id': payload['sourceId'],
@@ -301,6 +408,9 @@ class _MemoryFiles implements AppDataFiles {
   Future<void> delete(String name) async {
     values.remove(name);
   }
+
+  @override
+  Future<List<String>> listLibraryAnime() async => const [];
 
   @override
   Future<List<String>> listThemes() async => const [];

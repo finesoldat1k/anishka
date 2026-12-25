@@ -17,6 +17,7 @@ import 'package:anishka/data/services/source_modules/js_source_provider.dart';
 import 'package:anishka/data/services/source_modules/source_module.dart';
 import 'package:anishka/data/services/source_modules/source_module_executor.dart';
 import 'package:anishka/data/services/source_modules/source_module_store.dart';
+import 'package:anishka/data/services/source_modules/source_package.dart';
 import 'package:anishka/data/services/source_preferences.dart';
 import 'package:anishka/data/services/stream_resolver.dart';
 import 'package:anishka/data/storage/app_config_store.dart';
@@ -58,6 +59,7 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
     List<MetadataProvider>? metadataProviders,
     List<SourceProvider>? sourceProviders,
     SourceModuleStore? sourceModules,
+    SourceModuleExecutor? sourceExecutor,
     this.streamResolutionTimeout = const Duration(seconds: 20),
   }) : _settings = ServiceSettingsStore(prefs, config: config),
        _metadataProvidersOverride = metadataProviders == null
@@ -69,7 +71,10 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
        _sourceModules = sourceModules,
        _sourceModuleManager = sourceModules == null
            ? null
-           : JsSourceModuleManager(store: sourceModules),
+           : JsSourceModuleManager(
+               store: sourceModules,
+               executor: sourceExecutor,
+             ),
        _cache = UnifiedCache(),
        _persistent = PersistentCache(prefs) {
     _cache.usePersistent(_persistent);
@@ -79,11 +84,14 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
       timeout: streamResolutionTimeout,
     );
     _rebuildRegistry();
+    _sourceRevision = sourceModules?.revision ?? 0;
+    sourceModules?.addListener(_onSourcesChanged);
     _settings.addListener(_onSettingsChanged);
   }
 
   final ServiceSettingsStore _settings;
   int _configRevision = 0;
+  int _sourceRevision = 0;
   final UnifiedCache _cache;
   final PersistentCache _persistent;
   late final StreamResolver _streamResolver;
@@ -143,10 +151,25 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
   /// All source providers (enabled + disabled).
   List<SourceProvider> get allSources => _registry.allSources;
 
+  @override
+  int get sourceRevision => _registry.sourceRevision;
+
   /// Installed external modules. They are empty on platforms where the
   /// restricted JavaScript runtime is unavailable.
   List<SourceModule> get installedSourceModules =>
       canRunSourceModules ? _sourceModules!.installedModules : const [];
+
+  List<SourceModule> get importedSourceModules =>
+      canRunSourceModules ? _sourceModules!.importedModules : const [];
+
+  List<SourcePackage> get sourcePackages =>
+      _sourceModules?.packages ?? const [];
+  List<String> get sourceWarnings => _sourceModules?.warnings ?? const [];
+  String? get sourceDirectory => _sourceModules?.files.isVirtual == false
+      ? _sourceModules!.directory
+      : null;
+
+  Future<void> reloadSourcePackages() async => _sourceModules?.reload();
 
   /// Bundled and imported module metadata, regardless of runtime availability.
   /// This is suitable for attribution UI; execution still uses
@@ -164,20 +187,13 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
     if (store == null || manager == null || !canRunSourceModules) {
       throw UnsupportedError('js-источники недоступны на этой платформе.');
     }
-    final module = await store.installJson(packageJson);
-    _cache.clear();
-    _rebuildRegistry();
-    notifyListeners();
-    return module;
+    return store.installJson(packageJson);
   }
 
   Future<void> removeSourceModule(String id) async {
     final store = _sourceModules;
     if (store == null) return;
     await store.remove(id);
-    _cache.clear();
-    _rebuildRegistry();
-    notifyListeners();
   }
 
   void setSourceModuleTrustPrompt(SourceModuleTrustPrompt? prompt) {
@@ -305,12 +321,8 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
 
   void _rebuildRegistry() {
     final metadataProviders = _buildMetadataProviders();
-    final sourceProviders = _buildSourceProviders();
 
     final enabledMetadata = metadataProviders
-        .map((provider) => provider.id)
-        .toSet();
-    final enabledSources = sourceProviders
         .map((provider) => provider.id)
         .toSet();
 
@@ -319,16 +331,21 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
         providers: metadataProviders,
         enabledIds: enabledMetadata,
       ),
-      sources: SourceProviderRegistry.create(
-        providers: sourceProviders,
-        enabledIds: enabledSources,
-      ),
+      sources: _sourceRegistry(),
     );
     _repository = UnifiedRepository(
       registry: _registry,
       cache: _cache,
       streamResolverDetailed: resolveStreamDetailed,
       posterFallback: _posterFallback,
+    );
+  }
+
+  SourceProviderRegistry _sourceRegistry() {
+    final providers = _buildSourceProviders();
+    return SourceProviderRegistry.create(
+      providers: providers,
+      enabledIds: providers.map((provider) => provider.id).toSet(),
     );
   }
 
@@ -340,6 +357,23 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
       // Cache cleanup must not turn an imported config into an async error.
       unawaited(_persistent.clear().catchError((Object _) {}));
       _rebuildRegistry();
+    }
+    notifyListeners();
+  }
+
+  void _onSourcesChanged() {
+    final revision = _sourceModules!.revision;
+    if (_sourceRevision != revision) {
+      _sourceRevision = revision;
+      final changed = {
+        for (final provider in allSources.whereType<JsSourceModuleProvider>())
+          if (!_sourceModules.isCurrent(provider.module)) provider.id,
+      };
+      _cache.invalidateWhere((key) => CacheKeys.dependsOnSources(key, changed));
+      _registry.reconfigure(
+        metadata: _registry.metadata,
+        sources: _sourceRegistry(),
+      );
     }
     notifyListeners();
   }
@@ -362,6 +396,7 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
 
   @override
   void dispose() {
+    _sourceModules?.removeListener(_onSourcesChanged);
     _settings.removeListener(_onSettingsChanged);
     _settings.dispose();
     super.dispose();

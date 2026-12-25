@@ -33,4 +33,8 @@ abstract interface class AnimeDetailsRepository {
 /// [AnimeDetailsRepository.getAnimeWithSources].
 abstract interface class AnimeSourcePrefetcher {
   Future<void> prefetchAnimeSources(int shikimoriId, {String? titleHint});
+
+  /// Subscribe to ready libraries during an existing lookup. Does not start
+  /// a new lookup or replace the final getAnimeWithSources result.
+  Stream<AnimeWithSources> sourceProgress(int shikimoriId);
 }

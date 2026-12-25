@@ -16,6 +16,7 @@ class DetailsHero extends StatelessWidget {
     required this.librarySnapshot,
     required this.compact,
     required this.onPlay,
+    this.resuming = false,
     required this.onToggleFavorite,
     required this.onSelectStatus,
     required this.onRemoveStatus,
@@ -25,12 +26,13 @@ class DetailsHero extends StatelessWidget {
   final AnimeRelease? librarySnapshot;
   final bool compact;
   final VoidCallback onPlay;
+  final bool resuming;
   final VoidCallback onToggleFavorite;
   final ValueChanged<CollectionStatus> onSelectStatus;
   final VoidCallback onRemoveStatus;
 
   AnimeRelease? get _primaryRelease =>
-      anime.defaultSource?.release ?? librarySnapshot;
+      librarySnapshot ?? anime.defaultSource?.release;
 
   bool get _hasEpisodes {
     if (anime.sources.isNotEmpty) return anime.hasEpisodes;
@@ -49,9 +51,7 @@ class DetailsHero extends StatelessWidget {
     final favorite = primaryRelease != null
         ? library.isFavorite(primaryRelease.libraryId)
         : false;
-    final progress = primaryRelease != null
-        ? library.progressFor(primaryRelease.id)
-        : null;
+    final progress = library.progressFor(anime.shikimoriAnime.id);
 
     final details = anime.shikimoriAnime;
     final poster = details.posterOriginalUrl ?? details.posterUrl;
@@ -60,7 +60,10 @@ class DetailsHero extends StatelessWidget {
     final note = !hasEpisodes
         ? 'серии ещё не вышли — загляните позже'
         : progress != null
-        ? 'вы остановились на ${progress.episode} серии'
+        ? progress.watchedEpisodes.contains(progress.episode) &&
+                  progress.positionSeconds == 0
+              ? 'просмотрена серия ${progress.episode}'
+              : 'вы остановились на серии ${progress.episode}'
         : null;
     final actions = DetailsActions(
       compact: compact,
@@ -69,6 +72,7 @@ class DetailsHero extends StatelessWidget {
       status: status,
       note: note,
       onPlay: onPlay,
+      resuming: resuming,
       onToggleFavorite: onToggleFavorite,
       onSelectStatus: onSelectStatus,
       onRemoveStatus: onRemoveStatus,

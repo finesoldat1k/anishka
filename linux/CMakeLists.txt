@@ -80,6 +80,13 @@ set_target_properties(${BINARY_NAME}
 set(MIMALLOC_USE_STATIC_LIBS OFF)
 include(flutter/generated_plugins.cmake)
 
+# Keep the JS engine in its own process, outside libmpv's symbol namespace.
+add_executable(anishka_source_worker source_worker.c)
+target_compile_options(anishka_source_worker PRIVATE -Wall -Werror)
+target_link_libraries(anishka_source_worker PRIVATE
+  "${FLUTTER_MANAGED_DIR}/ephemeral/.plugin_symlinks/flutter_js/linux/shared/libquickjs_c_bridge_plugin.so")
+set_target_properties(anishka_source_worker PROPERTIES INSTALL_RPATH "$ORIGIN")
+
 # Plugins are copied into the bundle without CMake's install-time RPATH fixup.
 # Load the Flutter engine from the same directory as each plugin.
 foreach(plugin ${FLUTTER_PLUGIN_LIST})
@@ -107,6 +114,8 @@ set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+install(TARGETS anishka_source_worker RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/com.finesoldatik.anishka.desktop"

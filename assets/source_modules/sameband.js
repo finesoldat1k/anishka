@@ -56,8 +56,12 @@ function titleScore(title, query) {
   const a = normalize(title), b = normalize(query);
   if (!a || !b) return 0;
   if (a === b) return 100;
-  if (a.includes(b) || b.includes(a)) return 60;
-  return [...new Set(a.split(' '))].filter((part) => b.split(' ').includes(part)).length * 10;
+  // A franchise hit alone is not evidence for the requested arc or season.
+  if (query.includes(':') && !a.includes(normalize(query.split(':').slice(1).join(' ')))) return 0;
+  const season = /(?:сезон|season) (\d+)|(\d+) (?:сезон|season)/;
+  const part = (text) => { const match = season.exec(text); return match?.[1] ?? match?.[2]; };
+  if (part(a) !== part(b)) return 0;
+  return a.includes(b) ? 60 : 0;
 }
 
 async function search(input) {

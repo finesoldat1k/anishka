@@ -78,7 +78,7 @@ class EpisodesViewModel extends ViewModel {
     final source = this.source;
     if (source == null) return;
     _library.saveProgress(
-      releaseId: source.release.id,
+      releaseId: source.shikimoriAnime.id,
       episode: episode.ordinal,
       voice: source.voiceover.id,
     );

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_backup_service.dart';
 import 'package:anishka/data/storage/app_data_files_web.dart';
@@ -63,7 +64,7 @@ Future<BackupStores> stores() async {
   );
   return BackupStores(
     storage: storage,
-    library: LibraryStore(prefs),
+    library: storage.library,
     settings: AppSettingsStore(prefs),
     playback: PlaybackSettingsStore(prefs),
     services: AppServices(
@@ -102,6 +103,7 @@ void main() {
       ..setStatus(watching, CollectionStatus.watching)
       ..toggleFavorite(watching)
       ..setStatus(planned, CollectionStatus.planned)
+      ..saveProgress(releaseId: watching.id, episode: 2, voice: 'other', watched: true)
       ..saveProgress(
         releaseId: watching.id,
         episode: 4,
@@ -110,6 +112,7 @@ void main() {
       );
     source.settings.setViewMode(AnimeViewMode.list);
     source.playback
+      ..setVoiceLanguage(MediaLanguage.japanese)
       ..setVolume(42)
       ..setSkipSeconds(30);
     await source.services.recordSourceSelection('yani');
@@ -133,6 +136,13 @@ void main() {
     expect(preview.favoriteCount, 1);
     expect(preview.progressCount, 1);
     expect(preview.library.progress[1]!.episode, 4);
+    expect(preview.library.progress[1]!.watchedEpisodes, {2});
+    expect(preview.settings['playback']['voiceLanguage'], 'japanese');
+    root['settings']['playback'].remove('voiceLanguage');
+    root['library']['progress']['1'].remove('watched_episodes');
+    final legacy = BackupPreview.parse(jsonEncode(root));
+    expect(legacy.settings['playback']['voiceLanguage'], 'russian');
+    expect(legacy.library.progress[1]!.watchedEpisodes, isEmpty);
     expect(preview.library.progress[1]!.positionSeconds, 321.5);
     expect(
       preview.settings['sources']['videoUsage'],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/translation.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +27,9 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  Future<LibraryStore> openLibrary(SharedPreferences prefs) =>
+      LibraryStore.open(prefs, files: BrowserAppDataFiles(prefs));
 
   test('stores statuses, favorites and progress', () async {
     final prefs = await SharedPreferences.getInstance();
@@ -79,16 +83,17 @@ void main() {
     },
   );
 
-  test('restores library and progress from shared preferences', () async {
+  test('restores library and progress from browser files', () async {
     final prefs = await SharedPreferences.getInstance();
-    final store = LibraryStore(prefs);
+    final store = await openLibrary(prefs);
     final anime = release(3, name: 'сохранённое аниме');
 
     store.setStatus(anime, CollectionStatus.planned);
     store.toggleFavorite(anime);
     store.saveProgress(releaseId: anime.id, episode: 2, voice: 'anilibria');
 
-    final restored = LibraryStore(prefs);
+    await store.flush();
+    final restored = await openLibrary(prefs);
     final entry = restored.entryFor(anime.id);
 
     expect(entry, isNotNull);
@@ -180,9 +185,66 @@ void main() {
     expect(store.all.length, 1);
   });
 
+  test(
+    'watched ordinals survive switching voices, restarts and merging backups',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final store = await openLibrary(prefs);
+      addTearDown(store.dispose);
+      final episodes = [
+        for (final n in [15, 9, 12, 10])
+          AnimeEpisode.fromJson({
+            'id': '$n',
+            'ordinal': n,
+            if (n != 10) 'hls_720': 'https://cdn.example/$n.m3u8',
+          }),
+      ];
+      store.saveProgress(releaseId: 42, episode: 9, voice: 'a', watched: true);
+      expect(store.progressFor(42)!.continuationIn(episodes), 12);
+      store.saveProgress(
+        releaseId: -42,
+        episode: 12,
+        voice: 'b',
+        positionSeconds: 300,
+      );
+      await store.flush();
+      final restored = await openLibrary(prefs);
+      addTearDown(restored.dispose);
+      expect(restored.progressFor(42)!.watchedEpisodes, {9});
+      expect(restored.progressFor(42)!.continuationIn(episodes), 12);
+      expect(restored.progressFor(41), isNull);
+      await restored.importBackup(
+        LibraryImportSnapshot(
+          entries: const {},
+          progress: {
+            42: WatchProgress(
+              episode: 3,
+              voice: 'old',
+              watchedEpisodes: const {1, 3},
+              updatedAt: DateTime(2010),
+            ),
+          },
+        ),
+        replace: false,
+      );
+      final progress = restored.progressFor(42)!;
+      expect(progress.voice, 'b');
+      expect(progress.positionSeconds, 300);
+      expect(progress.watchedEpisodes, {1, 3, 9});
+      expect(() => progress.watchedEpisodes.add(2), throwsUnsupportedError);
+      expect(
+        WatchProgress.fromJson({
+          ...progress.toJson(),
+          'watched_episodes': [1, -2],
+        }),
+        isNull,
+      );
+    },
+  );
+
   test('progress uses canonical id and keeps playback position', () async {
     final prefs = await SharedPreferences.getInstance();
-    final store = LibraryStore(prefs);
+    final store = await openLibrary(prefs);
 
     store.saveProgress(
       releaseId: -9,
@@ -195,7 +257,8 @@ void main() {
     expect(store.progressFor(-9)?.positionSeconds, 123.75);
     expect(store.lastEpisodeFor(-9), 5);
 
-    final restored = LibraryStore(prefs);
+    await store.flush();
+    final restored = await openLibrary(prefs);
     expect(restored.progressFor(9)?.episode, 5);
     expect(restored.progressFor(9)?.positionSeconds, 123.75);
   });
@@ -504,15 +567,15 @@ void main() {
   }
 
   test(
-    'failed backup persistence rolls back both stored fields and memory',
+    'failed backup persistence rolls back browser files and memory',
     () async {
       final persistence = _FailingPreferencesStore();
       SharedPreferencesStorePlatform.instance = persistence;
       SharedPreferences.resetStatic();
       final prefs = await SharedPreferences.getInstance();
-      final store = LibraryStore(prefs);
+      final store = await openLibrary(prefs);
       addTearDown(store.dispose);
-      persistence.failNextKey = 'flutter.anishka.progress.v1';
+      persistence.failNextKey = 'flutter.anishka.files.library/watching.json';
       final snapshot = LibraryImportSnapshot(
         entries: {
           8: LibraryEntry(
@@ -540,8 +603,9 @@ void main() {
       expect(store.progressFor(8), isNull);
       SharedPreferences.resetStatic();
       final reloaded = await SharedPreferences.getInstance();
-      expect(reloaded.getString('anishka.library.v1'), isNull);
-      expect(reloaded.getString('anishka.progress.v1'), isNull);
+      final files = BrowserAppDataFiles(reloaded);
+      expect(await files.read('library/watching.json'), '[]');
+      expect(await files.read('library/anime/8.json'), isNull);
     },
   );
 
@@ -552,12 +616,12 @@ void main() {
       SharedPreferencesStorePlatform.instance = persistence;
       SharedPreferences.resetStatic();
       final prefs = await SharedPreferences.getInstance();
-      final store = LibraryStore(prefs);
+      final store = await openLibrary(prefs);
       addTearDown(store.dispose);
       final entered = Completer<void>();
       final releaseWrite = Completer<void>();
       persistence
-        ..holdKey = 'flutter.anishka.library.v1'
+        ..holdKey = 'flutter.anishka.files.library/anime/8.json'
         ..holdEntered = entered
         ..releaseHold = releaseWrite;
       final importing = store.importBackup(

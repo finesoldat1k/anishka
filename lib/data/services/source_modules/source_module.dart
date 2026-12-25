@@ -42,7 +42,7 @@ class SourceModule {
       displayName: asString(json['displayName'] ?? json['name']) ?? '',
       version: asString(json['version']) ?? '1',
       hosts: asStringList(json['hosts'] ?? json['allowedHosts']),
-      script: asString(json['script']) ?? '',
+      script: json['script'] is String ? json['script'] as String : '',
       homepage: asString(json['homepage']),
       description: asString(json['description']),
     );
@@ -58,8 +58,9 @@ class SourceModule {
   final String? description;
 
   /// Trust is tied to the exact code and its network policy, not just `id`.
-  String get fingerprint =>
-      sha256.convert(utf8.encode(jsonEncode(_canonicalFields))).toString();
+  late final String fingerprint = sha256
+      .convert(utf8.encode(jsonEncode(_canonicalFields)))
+      .toString();
 
   Map<String, dynamic> toJson() => {
     'abi': abi,
@@ -116,7 +117,7 @@ class SourceModule {
     if (normalizedHosts.toSet().length != normalizedHosts.length) {
       throw const FormatException('список https-хостов содержит дубликаты.');
     }
-    if (script.trim().isEmpty || script.length > 256 * 1024) {
+    if (script.trim().isEmpty || utf8.encode(script).length > 256 * 1024) {
       throw const FormatException(
         'скрипт js-источника должен быть размером 1–256 кб.',
       );

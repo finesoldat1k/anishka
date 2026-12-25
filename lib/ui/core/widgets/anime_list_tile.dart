@@ -65,9 +65,7 @@ class _AnimeListTileState extends State<AnimeListTile> {
     final libraryId = adapter.libraryId;
     final status = libraryId != null ? library.statusOf(libraryId) : null;
     final favorite = libraryId != null && library.isFavorite(libraryId);
-    final progress =
-        library.progressFor(adapter.id) ??
-        (libraryId != null ? library.progressFor(libraryId) : null);
+    final progress = library.progressFor(libraryId ?? adapter.id);
 
     return LayoutBuilder(
       builder: (context, constraints) {

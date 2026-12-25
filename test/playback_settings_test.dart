@@ -30,6 +30,7 @@ void main() {
     expect(store.autoNextEpisode, isFalse);
     expect(store.episodeActionLeadDuration, const Duration(minutes: 2));
     expect(store.audioLanguage, AudioLanguagePreference.auto);
+    expect(store.voiceLanguage, MediaLanguage.russian);
     expect(store.subtitles, SubtitlePreference.auto);
   });
 
@@ -51,6 +52,12 @@ void main() {
     expect(store.isAudioDefault, isFalse);
     store.resetAudio();
     expect(store.isAudioDefault, isTrue);
+    store.setVoiceLanguage(MediaLanguage.japanese);
+    expect(store.isAudioDefault, isFalse);
+    expect(PlaybackSettingsStore(await SharedPreferences.getInstance()).voiceLanguage,
+        MediaLanguage.japanese);
+    store.resetAudio();
+    expect(store.voiceLanguage, MediaLanguage.russian);
 
     store.setSubtitles(SubtitlePreference.off);
     expect(store.isSubtitlesDefault, isFalse);
@@ -126,6 +133,7 @@ void main() {
           'autoNextEpisode': true,
           'episodeActionLeadSeconds': 0,
           'audioLanguage': 'japanese',
+          'voiceLanguage': 'russian',
           'subtitles': 'english',
         };
         final expected = Map<String, dynamic>.of(backup);

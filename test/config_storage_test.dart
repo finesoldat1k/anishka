@@ -8,9 +8,9 @@ import 'package:anishka/data/storage/app_backup_service.dart';
 import 'package:anishka/data/storage/app_data_files_native.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
-import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/theme_repository.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +30,17 @@ class _FailingFiles extends NativeAppDataFiles {
   }
 }
 
+class _MissingSourceAsset extends CachingAssetBundle {
+  _MissingSourceAsset(this.missing);
+  final String missing;
+
+  @override
+  Future<ByteData> load(String key) async {
+    if (key.endsWith(missing)) throw const FormatException('missing asset');
+    return rootBundle.load(key);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
@@ -46,10 +57,33 @@ void main() {
 
   Future<AppStorage> open() async {
     final storage = await AppStorage.open(preferences, files: files);
+    addTearDown(storage.library.dispose);
     addTearDown(storage.config.dispose);
     addTearDown(storage.themes.dispose);
+    addTearDown(storage.sourceModules.dispose);
     return storage;
   }
+
+  test(
+    'damaged video assets do not prevent startup or hide healthy modules',
+    () async {
+      for (final missing in ['manifest.json', 'kodik.js']) {
+        final storage = await AppStorage.open(
+          preferences,
+          files: files,
+          sourceAssets: _MissingSourceAsset(missing),
+        );
+        final ids = storage.sourceModules.bundledModules.map(
+          (module) => module.id,
+        );
+        expect(ids, hasLength(missing == 'manifest.json' ? 0 : 7));
+        expect(ids, isNot(contains('kodik')));
+        storage.config.dispose();
+        storage.themes.dispose();
+        storage.sourceModules.dispose();
+      }
+    },
+  );
 
   test('documented config imports with the shipped default settings', () async {
     final storage = await open();
@@ -337,13 +371,11 @@ void main() {
       config: storage.config,
       sourceModules: storage.sourceModules,
     );
-    final library = LibraryStore(preferences);
     addTearDown(settings.dispose);
     addTearDown(playback.dispose);
     addTearDown(services.dispose);
-    addTearDown(library.dispose);
     final backup = AppBackupService(
-      library: library,
+      library: storage.library,
       appearance: settings,
       playback: playback,
       services: services,
@@ -369,7 +401,7 @@ void main() {
       hasLength(services.canRunSourceModules ? 8 : 0),
     );
     expect(services.sourceUsage, {'yani': 3});
-    expect(library.countFavorites(), 0);
+    expect(storage.library.countFavorites(), 0);
   });
 
   test(
@@ -539,11 +571,9 @@ void main() {
         config: storage.config,
         sourceModules: storage.sourceModules,
       );
-      final library = LibraryStore(preferences);
       addTearDown(settings.dispose);
       addTearDown(playback.dispose);
       addTearDown(services.dispose);
-      addTearDown(library.dispose);
       final theme = await settings.importCssTheme(
         name: 'исходная',
         css: ThemePalette.forest.toCss(),
@@ -552,7 +582,7 @@ void main() {
       final path = 'themes/${theme.id}.css';
       final originalTheme = await files.read(path);
       final backup = AppBackupService(
-        library: library,
+        library: storage.library,
         appearance: settings,
         playback: playback,
         services: services,

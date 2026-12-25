@@ -46,9 +46,7 @@ class _AnimeCardState extends State<AnimeCard> {
     final libraryId = adapter.libraryId;
     final status = libraryId != null ? library.statusOf(libraryId) : null;
     final favorite = libraryId != null ? library.isFavorite(libraryId) : false;
-    final progress =
-        library.progressFor(adapter.id) ??
-        (libraryId != null ? library.progressFor(libraryId) : null);
+    final progress = library.progressFor(libraryId ?? adapter.id);
 
     final pillLabel = status != null
         ? (status == CollectionStatus.watching && progress != null

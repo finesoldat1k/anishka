@@ -248,6 +248,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('копия перед импортом'), findsOneWidget);
+    expect(find.text('папка библиотеки'), findsOneWidget);
     expect(find.byTooltip('скопировать путь: настройки'), findsNothing);
     expect(find.byTooltip('открыть папку: настройки'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -654,7 +655,7 @@ Future<_Services> _pumpSettings(
   );
   final playback = PlaybackSettingsStore(prefs, config: storage?.config);
   final services = _Services(prefs, config: storage?.config);
-  final library = LibraryStore(prefs);
+  final library = storage?.library ?? LibraryStore(prefs);
   addTearDown(library.dispose);
   if (storage != null) {
     addTearDown(storage.config.dispose);

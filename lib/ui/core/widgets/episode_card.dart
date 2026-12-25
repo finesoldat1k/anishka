@@ -20,6 +20,7 @@ class EpisodeCard extends StatefulWidget {
     super.key,
     required this.episode,
     required this.current,
+    this.watched = false,
     required this.compact,
     required this.onTap,
     this.currentLabel = 'сейчас',
@@ -27,6 +28,7 @@ class EpisodeCard extends StatefulWidget {
 
   final AnimeEpisode episode;
   final bool current;
+  final bool watched;
   final bool compact;
   final VoidCallback? onTap;
   final String currentLabel;
@@ -197,6 +199,17 @@ class _EpisodeCardState extends State<EpisodeCard>
                         ],
                       ),
                     ),
+                    if (widget.watched) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'просмотрено',
+                        child: AppIcon(
+                          AppIcons.checkCircle,
+                          size: widget.compact ? 19 : 22,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 10),
                     AnimatedOpacity(
                       opacity: enabled && _hovered ? 1 : 0.72,

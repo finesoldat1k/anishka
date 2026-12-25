@@ -1,9 +1,13 @@
 import 'package:anishka/data/cache/cache_service.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
+import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/widgets/language_preferences.dart';
 import 'package:anishka/ui/core/widgets/playback_preferences.dart';
+import 'package:anishka/ui/core/widgets/preference_card.dart';
+import 'package:anishka/ui/core/widgets/preference_choices.dart';
 import 'package:anishka/ui/settings/widgets/about_tab.dart';
 import 'package:anishka/ui/settings/widgets/appearance_tab.dart';
 import 'package:anishka/ui/settings/widgets/data_tab.dart';
@@ -84,6 +88,27 @@ class SettingsContent extends StatelessWidget {
           settings: playback,
           showPlayback: false,
           showLanguages: false,
+        ),
+        const SizedBox(height: 12),
+        PreferenceCard(
+          icon: AppIcons.waveform,
+          title: 'язык при выборе озвучки',
+          subtitle: 'какие переводы показывать первыми, если в источнике есть оба языка',
+          child: PreferenceChoices<MediaLanguage>(
+            value: playback.voiceLanguage,
+            options: [
+              for (final language in [
+                MediaLanguage.russian,
+                MediaLanguage.japanese,
+              ])
+                PreferenceOption(
+                  key: ValueKey('voice-default-${language.code}'),
+                  value: language,
+                  title: language.label,
+                ),
+            ],
+            onChanged: playback.setVoiceLanguage,
+          ),
         ),
         const SizedBox(height: 12),
         LanguagePreferences(settings: playback, showSubtitles: false),

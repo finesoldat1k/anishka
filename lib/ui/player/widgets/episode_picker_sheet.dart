@@ -17,6 +17,7 @@ Future<AnimeEpisode?> showEpisodePickerSheet(
   String? voiceLogoUrl,
   String? voiceSource,
   int? currentOrdinal,
+  Set<int> watchedEpisodes = const {},
 }) {
   if (episodes.isEmpty) return Future<AnimeEpisode?>.value();
   final sorted = [...episodes]..sort((a, b) => a.ordinal.compareTo(b.ordinal));
@@ -32,6 +33,7 @@ Future<AnimeEpisode?> showEpisodePickerSheet(
       voiceLogoUrl: voiceLogoUrl,
       voiceSource: voiceSource,
       currentOrdinal: currentOrdinal,
+      watchedEpisodes: watchedEpisodes,
     ),
   );
 }
@@ -43,12 +45,14 @@ class _EpisodePickerSheet extends StatefulWidget {
     this.voiceLogoUrl,
     this.voiceSource,
     this.currentOrdinal,
+    required this.watchedEpisodes,
   });
 
   final List<AnimeEpisode> episodes;
   final String voiceTitle;
   final String? voiceLogoUrl, voiceSource;
   final int? currentOrdinal;
+  final Set<int> watchedEpisodes;
 
   @override
   State<_EpisodePickerSheet> createState() => _EpisodePickerSheetState();
@@ -121,6 +125,7 @@ class _EpisodePickerSheetState extends State<_EpisodePickerSheet> {
             return EpisodeCard(
               episode: episode,
               current: episode.ordinal == widget.currentOrdinal,
+              watched: widget.watchedEpisodes.contains(episode.ordinal),
               currentLabel: 'сейчас',
               compact: compact,
               onTap: episode.hasStream

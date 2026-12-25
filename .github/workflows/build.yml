@@ -135,6 +135,11 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter build linux --release
 
+      - name: Check bundled QuickJS and player symbol isolation
+        env:
+          LIBQUICKJSC_TEST_PATH: ${{ github.workspace }}/build/linux/x64/release/bundle/lib/libquickjs_c_bridge_plugin.so
+        run: flutter test --no-pub test/source_module*_test.dart
+
       - name: Build self-contained AppImage
         run: bash tool/package_linux.sh
 

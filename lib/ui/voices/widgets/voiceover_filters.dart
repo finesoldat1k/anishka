@@ -1,209 +1,199 @@
-import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
-import 'package:anishka/ui/core/theme/app_theme.dart';
-import 'package:anishka/ui/core/widgets/preference_card.dart';
+import 'package:anishka/ui/core/widgets/app_ink_well.dart';
+import 'package:anishka/ui/voices/models/voice_catalog_data.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Search and translation filters for the voiceover catalog.
-///
-/// The page owns filter state and applies changes; this widget only renders
-/// the current selection and reports user actions through callbacks.
-class VoiceoverFilters extends StatelessWidget {
-  const VoiceoverFilters({
+class VoiceSearchBar extends StatelessWidget {
+  const VoiceSearchBar({
     super.key,
-    required this.sources,
-    required this.language,
-    required this.kind,
-    required this.onLanguageChanged,
-    required this.onKindChanged,
+    required this.catalog,
     required this.searchController,
-    required this.onQueryChanged,
-    required this.onReset,
+    required this.focusNode,
+    required this.onSearch,
+    required this.onLanguage,
   });
-
-  final List<AnimeSource> sources;
-  final MediaLanguage? language;
-  final TranslationKind? kind;
-  final ValueChanged<MediaLanguage?> onLanguageChanged;
-  final ValueChanged<TranslationKind?> onKindChanged;
+  final VoiceCatalogData catalog;
   final TextEditingController searchController;
-  final ValueChanged<String> onQueryChanged;
-  final VoidCallback onReset;
+  final FocusNode focusNode;
+  final ValueChanged<String> onSearch;
+  final ValueChanged<MediaLanguage> onLanguage;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final theme = Theme.of(context).textTheme;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final compact = constraints.maxWidth < 450 * scale;
+      final languages = [
+        MediaLanguage.russian,
+        MediaLanguage.japanese,
+        // Community libraries can supply other tracks. Keep these reachable
+        // only where they actually exist.
+        if (catalog.languages.contains(MediaLanguage.english))
+          MediaLanguage.english,
+        if (catalog.languages.contains(MediaLanguage.unknown))
+          MediaLanguage.unknown,
+      ];
+      final stacked =
+          constraints.maxWidth < (118 + languages.length * 52) * scale;
+      final search = TextField(
+        controller: searchController,
+        focusNode: focusNode,
+        onChanged: onSearch,
+        textInputAction: TextInputAction.search,
+        style: theme.bodyMedium?.copyWith(color: AppColors.text),
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 13,
+            horizontal: 12,
+          ),
+          hintText: compact ? 'поиск' : 'найти озвучку или субтитры',
+          hintStyle: theme.bodyMedium?.copyWith(color: AppColors.textMuted),
+          hintMaxLines: 1,
+          prefixIcon: !stacked && constraints.maxWidth < 294 * scale
+              ? null
+              : const AppIcon(AppIcons.magnifyingGlass, size: 19),
+          suffixIcon: searchController.text.isNotEmpty
+              ? IconButton(
+                  tooltip: 'очистить поиск',
+                  onPressed: () {
+                    searchController.clear();
+                    onSearch('');
+                  },
+                  icon: const AppIcon(AppIcons.x, size: 17),
+                )
+              : constraints.maxWidth >= 610 * scale
+              ? Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: Text(
+                      'ctrl + f',
+                      style: theme.labelMedium?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+        ),
+      );
+      final buttons = Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(15),
+          side: BorderSide(color: AppColors.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final language in languages)
+                Flexible(
+                  child: _LanguageButton(
+                    language: language,
+                    compact: compact,
+                    selected: catalog.language == language,
+                    onPressed: catalog.languages.contains(language)
+                        ? () => onLanguage(language)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (stacked) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            search,
+            Align(alignment: Alignment.centerRight, child: buttons),
+          ],
+        );
+      }
+      return Row(
+        spacing: compact ? 6 : 12,
+        children: [
+          Expanded(child: search),
+          buttons,
+        ],
+      );
+    },
+  );
+}
+
+class _LanguageButton extends StatelessWidget {
+  const _LanguageButton({
+    required this.language,
+    required this.compact,
+    required this.selected,
+    required this.onPressed,
+  });
+  final MediaLanguage language;
+  final bool compact, selected;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final languages = MediaLanguage.values
-        .where(
-          (value) => sources.any(
-            (source) => source.voiceover.translation.audioLanguage == value,
+    final radius = BorderRadius.circular(12);
+    final text = switch (language) {
+      MediaLanguage.russian => 'ру',
+      MediaLanguage.japanese => '日本',
+      MediaLanguage.english => 'en',
+      MediaLanguage.unknown => '—',
+    };
+    return Material(
+      color: selected
+          ? AppColors.planned.withValues(alpha: .22)
+          : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: selected
+              ? AppColors.planned.withValues(alpha: .5)
+              : Colors.transparent,
+        ),
+      ),
+      child: AppInkWell(
+        key: ValueKey('audio-filter-${language.code}'),
+        selected: selected,
+        tooltip: onPressed == null
+            ? '${language.label} · нет в этом источнике'
+            : language.label,
+        onTap: onPressed,
+        borderRadius: radius,
+        child: Container(
+          alignment: Alignment.center,
+          constraints: BoxConstraints(
+            minHeight: 42,
+            minWidth: compact ? 46 : 68,
           ),
-        )
-        .toList();
-    final kinds = TranslationKind.values
-        .where(
-          (value) => sources.any(
-            (source) => source.voiceover.translation.kind == value,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 7 : 14,
+            vertical: 6,
           ),
-        )
-        .toList();
-
-    return PreferenceCard(
-      title: 'варианты просмотра',
-      subtitle: 'язык аудио и тип перевода',
-      icon: AppIcons.funnel,
-      trailing:
-          language != null || kind != null || searchController.text.isNotEmpty
-          ? IconButton(
-              tooltip: 'сбросить фильтры',
-              icon: const AppIcon(AppIcons.arrowCounterClockwise, size: 18),
-              onPressed: onReset,
-            )
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-              final scrollable = constraints.maxWidth < 480 * scale;
-              final audio = _FilterGroup(
-                label: 'язык аудио',
-                scrollable: scrollable,
-                children: [
-                  PreferenceChip(
-                    label: 'все',
-                    selected: language == null,
-                    onPressed: () => onLanguageChanged(null),
-                  ),
-                  for (final value in languages)
-                    PreferenceChip(
-                      key: ValueKey('audio-filter-${value.code}'),
-                      label: value.label,
-                      selected: language == value,
-                      onPressed: () => onLanguageChanged(value),
-                    ),
-                ],
-              );
-              final translations = _FilterGroup(
-                label: 'тип перевода',
-                scrollable: scrollable,
-                children: [
-                  PreferenceChip(
-                    label: 'все',
-                    selected: kind == null,
-                    onPressed: () => onKindChanged(null),
-                  ),
-                  for (final value in kinds)
-                    PreferenceChip(
-                      key: ValueKey('translation-filter-${value.name}'),
-                      label: value.label,
-                      selected: kind == value,
-                      onPressed: () => onKindChanged(value),
-                    ),
-                ],
-              );
-              if (constraints.maxWidth >= 740 * scale) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: audio),
-                    const SizedBox(width: 24),
-                    Expanded(child: translations),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [audio, const SizedBox(height: 16), translations],
-              );
-            },
-          ),
-          if (sources.length > 6) ...[
-            const SizedBox(height: 16),
-            _VoiceSearch(
-              controller: searchController,
-              onChanged: onQueryChanged,
+          child: Text(
+            text,
+            maxLines: 1,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontFamily: language == MediaLanguage.japanese ? 'VoiceLabelJP' : null,
+              fontSize: 14,
+              color: selected
+                  ? AppColors.text
+                  : onPressed == null
+                  ? AppColors.textFaint
+                  : AppColors.textSoft,
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
-}
-
-class _VoiceSearch extends StatelessWidget {
-  const _VoiceSearch({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    onChanged: onChanged,
-    style: TextStyle(
-      fontFamily: AppFonts.body,
-      fontSize: 13,
-      color: AppColors.text,
-    ),
-    decoration: InputDecoration(
-      isDense: true,
-      hintText: 'найти студию или перевод',
-      fillColor: AppColors.backgroundLift,
-      prefixIcon: AppIcon(
-        AppIcons.magnifyingGlass,
-        size: 18,
-        color: AppColors.textMuted,
-      ),
-      suffixIcon: controller.text.isEmpty
-          ? null
-          : IconButton(
-              tooltip: 'очистить поиск',
-              onPressed: () {
-                controller.clear();
-                onChanged('');
-              },
-              icon: const AppIcon(AppIcons.x, size: 17),
-            ),
-    ),
-  );
-}
-
-class _FilterGroup extends StatelessWidget {
-  const _FilterGroup({
-    required this.label,
-    required this.children,
-    this.scrollable = false,
-  });
-
-  final String label;
-  final List<Widget> children;
-  final bool scrollable;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppFonts.body,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textMuted,
-        ),
-      ),
-      const SizedBox(height: 8),
-      if (scrollable)
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(spacing: 8, children: children),
-        )
-      else
-        Wrap(spacing: 8, runSpacing: 8, children: children),
-    ],
-  );
 }

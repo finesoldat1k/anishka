@@ -3,7 +3,6 @@ import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/services/discord/discord_presence_service.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
-import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/onboarding_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/data/storage/search_store.dart';
@@ -22,7 +21,6 @@ Future<void> main() async {
     config: storage.config,
     sourceModules: storage.sourceModules,
   );
-  final library = LibraryStore(preferences);
   final search = SearchStore(preferences);
   final playback = PlaybackSettingsStore(preferences, config: storage.config);
   final settings = AppSettingsStore(
@@ -34,7 +32,7 @@ Future<void> main() async {
   runApp(
     AnishkaApp(
       services: services,
-      library: library,
+      library: storage.library,
       search: search,
       playback: playback,
       settings: settings,

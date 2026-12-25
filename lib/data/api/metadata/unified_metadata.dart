@@ -8,6 +8,7 @@ class UnifiedMetadata {
     required this.id,
     required this.shikimoriId,
     required this.title,
+    this.romajiTitle,
     this.englishTitle,
     this.japaneseTitle,
     this.synopsis,
@@ -38,6 +39,9 @@ class UnifiedMetadata {
 
   /// Main title (prefer Russian)
   final String title;
+
+  /// Romanized title used by catalogs that do not index the English release name.
+  final String? romajiTitle;
 
   /// English title
   final String? englishTitle;
@@ -108,6 +112,7 @@ class UnifiedMetadata {
     int? id,
     int? shikimoriId,
     String? title,
+    String? romajiTitle,
     String? englishTitle,
     String? japaneseTitle,
     String? synopsis,
@@ -133,6 +138,7 @@ class UnifiedMetadata {
       id: id ?? this.id,
       shikimoriId: shikimoriId ?? this.shikimoriId,
       title: title ?? this.title,
+      romajiTitle: romajiTitle ?? this.romajiTitle,
       englishTitle: englishTitle ?? this.englishTitle,
       japaneseTitle: japaneseTitle ?? this.japaneseTitle,
       synopsis: synopsis ?? this.synopsis,
@@ -169,6 +175,7 @@ class UnifiedMetadata {
     'id': id,
     'shikimoriId': shikimoriId,
     'title': title,
+    if (romajiTitle != null) 'romajiTitle': romajiTitle,
     if (englishTitle != null) 'englishTitle': englishTitle,
     if (japaneseTitle != null) 'japaneseTitle': japaneseTitle,
     if (synopsis != null) 'synopsis': synopsis,
@@ -196,6 +203,7 @@ class UnifiedMetadata {
       id: asInt(json['id']) ?? 0,
       shikimoriId: asInt(json['shikimoriId']) ?? 0,
       title: asString(json['title']) ?? '',
+      romajiTitle: asString(json['romajiTitle']),
       englishTitle: asString(json['englishTitle']),
       japaneseTitle: asString(json['japaneseTitle']),
       synopsis: asString(json['synopsis']),

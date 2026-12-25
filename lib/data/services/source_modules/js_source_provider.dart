@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/sources/source_provider.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -45,18 +48,29 @@ class JsSourceModuleProvider
     int shikimoriId, {
     required List<String> queries,
   }) async {
-    final result = await _execute('findSources', {
+    // The loader isolates providers. Propagate a failed lookup there instead
+    // of turning a transport/worker failure into a negative cache entry.
+    final result = await manager.execute(module, 'findSources', {
       'shikimoriId': shikimoriId,
       'queries': queries.take(8).toList(growable: false),
     });
-    return result == null ? null : _parseSources(result);
+    if (result == null) return null;
+    final rows = result is Map ? result['sources'] : result;
+    final parsed = _parseSources(result);
+    if (rows is! List || rows.isNotEmpty && parsed.isEmpty) {
+      throw const FormatException('некорректный список источников.');
+    }
+    return parsed;
   }
 
   @override
   Future<UnifiedSource?> getSource(String sourceId) async {
     final result = await _execute('getSource', {'sourceId': sourceId});
-    final json = asMap(result);
-    return json.isEmpty ? null : _parseSource(json);
+    try {
+      return _parseSource(asMap(result));
+    } on FormatException {
+      return null;
+    }
   }
 
   @override
@@ -76,8 +90,11 @@ class JsSourceModuleProvider
       'ordinal': ordinal,
       'quality': quality,
     });
-    final json = asMap(result);
-    return json.isEmpty ? null : _parseResolvedStream(json);
+    try {
+      return _parseResolvedStream(asMap(result));
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<Object?> _execute(
@@ -124,10 +141,16 @@ class JsSourceModuleProvider
     final episodes = <UnifiedEpisode>[];
     final seenOrdinals = <int>{};
     final episodeValues = rawEpisodes is List ? rawEpisodes : const <Object?>[];
-    for (final value in episodeValues) {
-      final episode = _parseEpisode(asMap(value));
-      if (seenOrdinals.add(episode.ordinal)) episodes.add(episode);
-      if (episodes.length >= 500) break;
+    for (final value in episodeValues.take(500)) {
+      try {
+        final episode = _parseEpisode(asMap(value));
+        if (seenOrdinals.add(episode.ordinal)) episodes.add(episode);
+      } on FormatException {
+        // A bad episode must not hide the rest of the translation.
+      }
+    }
+    if (episodeValues.isNotEmpty && episodes.isEmpty) {
+      throw const FormatException('нет корректных эпизодов js-источника.');
     }
     episodes.sort((a, b) => a.ordinal.compareTo(b.ordinal));
     final translation = json['translation'] is Map
@@ -214,19 +237,29 @@ class JsSourceModuleProvider
     ).immutableSnapshot();
   }
 
-  ResolvedStream _parseResolvedStream(Map<String, dynamic> json) {
+  ResolvedStream _parseResolvedStream(
+    Map<String, dynamic> json, {
+    bool includeVariants = true,
+  }) {
     final url = _url(json['url']);
     if (url == null) {
       throw const FormatException('поток js-источника не содержит url.');
     }
     final variants = <String, ResolvedStream>{};
     final rawVariants = json['variants'];
-    if (rawVariants is Map && rawVariants.length <= 20) {
+    if (includeVariants && rawVariants is Map && rawVariants.length <= 20) {
       for (final entry in rawVariants.entries) {
-        if (entry.key is! String || entry.value is! Map) continue;
+        final quality = entry.key;
+        if (quality is! String ||
+            quality.isEmpty ||
+            quality.length > 20 ||
+            entry.value is! Map) {
+          continue;
+        }
         try {
-          variants[entry.key as String] = _parseResolvedStream(
+          variants[quality] = _parseResolvedStream(
             asMap(entry.value),
+            includeVariants: false,
           );
         } on FormatException {
           // Ignore one malformed quality variant.
@@ -271,10 +304,10 @@ class JsSourceModuleProvider
     for (final entry in values.entries) {
       final name = entry.key.trim();
       final value = entry.value.trim();
-      if (name.isEmpty ||
+      if (!RegExp(r'^[a-zA-Z0-9!#$%&*+.^_`|~-]+$').hasMatch(name) ||
           name.length > 100 ||
           value.length > 4096 ||
-          value.contains('\n')) {
+          value.contains(RegExp(r'[\r\n\x00]'))) {
         throw const FormatException('заголовок потока js-источника неверен.');
       }
       result[name] = value;
@@ -329,13 +362,14 @@ class JsSourceModuleManager {
   SourceModuleTrustPrompt? trustPrompt;
   final _limiters = <String, SourceModuleRateLimiter>{};
   final _trustRequests = <String, Future<bool>>{};
+  Future<void> _promptQueue = Future.value();
 
   Future<Object?> execute(
     SourceModule module,
     String operation,
     Map<String, dynamic> payload,
   ) async {
-    if (!await _isTrusted(module)) return null;
+    if (!await _isTrusted(module) || !store.isCurrent(module)) return null;
     final limiter = _limiters.putIfAbsent(
       module.id,
       SourceModuleRateLimiter.new,
@@ -345,8 +379,60 @@ class JsSourceModuleManager {
       rateLimiter: limiter,
       requestLimit: store.isBundled(module) ? 64 : 12,
     );
-    return executor.execute(module, operation, payload, client.request);
+    // Adapters may catch transport errors to try a title alias or mirror.
+    // Report those errors only if no fallback supplied a usable result.
+    Object? failure;
+    Future<Map<String, dynamic>> request(Object? raw) async {
+      try {
+        final response = await client.request(raw);
+        final status = response['status'] as int;
+        final body = response['text'] as String;
+        if (_browserCheck.hasMatch(body.substring(0, body.length.clamp(0, 4096)))) {
+          failure = const ApiException('сайт требует проверку браузера.');
+        } else if (status >= 400 && status != 404) {
+          failure = ApiException(
+            'сервер ответил http $status.',
+            statusCode: status,
+          );
+        }
+        return response;
+      } catch (error) {
+        failure = error is TimeoutException || error is FormatException
+            ? error
+            : const ApiException('нет соединения с сервером.');
+        rethrow;
+      }
+    }
+
+    try {
+      final discovery = operation == 'findSources';
+      final Object? result;
+      try {
+        result = await executor.execute(
+          module,
+          operation,
+          payload,
+          discovery ? request : client.request,
+        );
+      } on FormatException {
+        if (failure != null) throw failure!;
+        rethrow;
+      }
+      if (!store.isCurrent(module)) return null;
+      final rows = result is Map ? result['sources'] : result;
+      if (failure != null && (rows == null || rows is List && rows.isEmpty)) {
+        throw failure!;
+      }
+      return result;
+    } finally {
+      client.close();
+    }
   }
+
+  static final _browserCheck = RegExp(
+    r'<title[^>]*>\s*(?:checking your browser|just a moment|проверка (?:вашего )?браузера|проверяем (?:ваш )?браузер)',
+    caseSensitive: false,
+  );
 
   Future<bool> _isTrusted(SourceModule module) async {
     final saved = await store.trustFor(module);
@@ -354,7 +440,10 @@ class JsSourceModuleManager {
     final key = '${module.id}:${module.fingerprint}';
     final pending = _trustRequests[key];
     if (pending != null) return pending;
-    final request = _askAndSave(module);
+    // A details page may discover several new modules at once. Don't stack
+    // multiple dialogs or let their decisions overwrite each other.
+    final request = _promptQueue.then((_) => _askAndSave(module));
+    _promptQueue = request.then<void>((_) {});
     _trustRequests[key] = request;
     try {
       return await request;
@@ -365,9 +454,10 @@ class JsSourceModuleManager {
 
   Future<bool> _askAndSave(SourceModule module) async {
     final prompt = trustPrompt;
-    if (prompt == null) return false;
+    if (prompt == null || !store.isCurrent(module)) return false;
     try {
       final allowed = await prompt(module);
+      if (!store.isCurrent(module)) return false;
       await store.saveTrust(module, allowed);
       return allowed;
     } catch (_) {

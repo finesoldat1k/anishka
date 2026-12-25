@@ -1208,8 +1208,8 @@ void main() {
           expect(tester.widget<EpisodeCard>(current).episode.ordinal, 65);
           expect(current.hitTestable(), findsOneWidget);
           expect(tester.getCenter(current).dy, closeTo(450, 1));
-          expect(fixture.library.progressFor(42)?.episode, 65);
-          expect(fixture.library.progressFor(42)?.voice, voice.id);
+          expect(fixture.library.progressFor(anime.id)?.episode, 65);
+          expect(fixture.library.progressFor(anime.id)?.voice, voice.id);
           if (!recovering) {
             fixture.repository.stream.complete(null);
             await tester.pump();
@@ -1331,6 +1331,113 @@ void main() {
     expect(router.state.uri.path, '/anime/shikimori/${anime.id}');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'play goes to the saved episode and back through voices and details',
+    (tester) async {
+      final fixture = await _Fixture.create(tester, grid: true);
+      final anime = _items.first.toDetailsPreview();
+      final release = AnimeRelease.fromJson({
+        'id': 42,
+        'shikimori': {'id': anime.id},
+        'episodes': [
+          for (var index = 1; index <= 90; index++)
+            {
+              'id': 'ep-$index',
+              'ordinal': index,
+              'resolver_source': 'test',
+              'resolver_id': '$index',
+            },
+        ],
+      });
+      AnimeSource track(String id) => AnimeSource(
+        id: id,
+        shikimoriAnime: anime,
+        release: release,
+        voiceover: GenericVoiceover(
+          id: id,
+          title: id,
+          subtitle: '',
+          source: 'test',
+        ),
+        sourceType: 'test',
+      );
+      final saved = track('вторая / студия');
+      fixture.repository.playbackSource = track('первая');
+      fixture.repository.additionalSources = [saved];
+      fixture.library
+        ..saveProgress(
+          releaseId: anime.id,
+          episode: 63,
+          voice: 'первая',
+          watched: true,
+        )
+        ..saveProgress(
+          releaseId: anime.id,
+          episode: 64,
+          voice: saved.voiceover.id,
+          positionSeconds: 231,
+        );
+      await tester.pumpWidget(fixture.app);
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+      router.push('/anime/shikimori/${anime.id}');
+      await tester.pumpAndSettle();
+      final play = find.widgetWithText(GradientButton, 'воспроизвести');
+      expect(find.text('сменить озвучку'), findsNothing);
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceoverScreen), findsNothing);
+      final screen = tester.widget<EpisodesScreen>(find.byType(EpisodesScreen));
+      expect(screen.voiceId, saved.voiceover.id);
+      expect(screen.initialEpisodeOrdinal, 64);
+      final current = find.byWidgetPredicate(
+        (w) => w is EpisodeCard && w.current,
+      );
+      expect(tester.getCenter(current).dy, closeTo(450, 1));
+      expect(find.byTooltip('просмотрено').hitTestable(), findsOneWidget);
+      expect(fixture.library.progressFor(anime.id)?.positionSeconds, 231);
+      await _navigateBack(tester, 'system back');
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceoverScreen), findsOneWidget);
+      expect(find.text('первая'), findsOneWidget);
+      expect(find.text(saved.voiceover.title), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppInkWell, 'первая'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EpisodesScreen>(find.byType(EpisodesScreen)).voiceId,
+        'первая',
+      );
+      expect(fixture.library.progressFor(anime.id)?.voice, saved.voiceover.id);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceoverScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('назад'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailsScreen), findsOneWidget);
+      expect(router.canPop(), isTrue);
+      fixture.library.saveProgress(
+        releaseId: anime.id,
+        episode: 5,
+        voice: 'unavailable',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceoverScreen), findsOneWidget);
+      expect(fixture.library.progressFor(anime.id)?.voice, 'unavailable');
+    },
+  );
 
   testWidgets('playback back chain retains all voices and the anime page', (
     tester,

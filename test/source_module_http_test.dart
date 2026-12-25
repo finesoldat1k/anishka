@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anishka/data/services/source_modules/source_module.dart';
 import 'package:anishka/data/services/source_modules/source_module_http.dart';
 import 'package:anishka/utils/windows1251.dart';
@@ -6,6 +8,34 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test(
+    'a closed operation cannot send requests queued behind another worker',
+    () async {
+      final limiter = SourceModuleRateLimiter();
+      final gate = Completer<void>();
+      final first = limiter.schedule(() => gate.future);
+      var sends = 0;
+      final bridge = SourceModuleHttpClient(
+        module: _module(),
+        rateLimiter: limiter,
+        clientFactory: () => MockClient((_) async {
+          sends++;
+          return http.Response('', 200);
+        }),
+      );
+      final queued = bridge.request({'url': 'https://example.org/queued'});
+      bridge.close();
+      gate.complete();
+      await first;
+      await expectLater(queued, throwsStateError);
+      await expectLater(
+        bridge.request({'url': 'https://example.org/late'}),
+        throwsStateError,
+      );
+      expect(sends, 0);
+    },
+  );
+
   test(
     'http bridge rejects non-https and hosts outside the allowlist',
     () async {

@@ -358,6 +358,18 @@ class CacheKeys {
   static String sourcesByShikimori(int shikimoriId) =>
       'unified:sources:translations-v2:$shikimoriId';
 
+  static String providerSources(String providerId, int shikimoriId) =>
+      'library:${Uri.encodeComponent(providerId)}:$shikimoriId';
+
+  static bool dependsOnSources(String key, Set<String> changed) {
+    if (key.startsWith('unified:')) return true;
+    if (key.startsWith('library:')) return changed.contains(key.split(':')[1]);
+    if (key.startsWith('stream:detail:')) {
+      return changed.contains(key.split(':')[2]);
+    }
+    return false;
+  }
+
   // Resolved streams
   static String resolvedStreamDetail(
     String resolverSource,

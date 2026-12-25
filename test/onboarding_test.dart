@@ -781,6 +781,9 @@ class _MemoryFiles implements AppDataFiles {
   }
 
   @override
+  Future<List<String>> listLibraryAnime() async => const [];
+
+  @override
   Future<List<String>> listThemes() async => [];
   @override
   Stream<void> watchThemes() => const Stream.empty();

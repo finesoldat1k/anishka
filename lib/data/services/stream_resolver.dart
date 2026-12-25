@@ -98,7 +98,7 @@ class StreamResolver {
     // Older cached releases may store the embed implementation name rather
     // than the owning Yani module. Keep compatibility by delegating only to
     // the JS module; there is deliberately no Dart embed-resolver fallback.
-    if (resolverSource != 'yani') {
+    if (const {'aniboom', 'cdnvideohub', 'aksor'}.contains(resolverSource)) {
       final yani = _registry.getSourceProvider('yani');
       if (yani is StreamResolvableSourceProvider) {
         final streamProvider = yani as StreamResolvableSourceProvider;

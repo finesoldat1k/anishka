@@ -36,7 +36,7 @@ class SourceModuleHttpResponse {
 /// Serializes requests for one module and applies a small global throttle.
 class SourceModuleRateLimiter {
   Future<void> _tail = Future.value();
-  DateTime? _lastRequest;
+  final _sinceLastRequest = Stopwatch();
 
   Future<T> schedule<T>(Future<T> Function() action) {
     final previous = _tail;
@@ -45,14 +45,14 @@ class SourceModuleRateLimiter {
     return () async {
       try {
         await previous;
-        final last = _lastRequest;
-        if (last != null) {
+        if (_sinceLastRequest.isRunning) {
           final remaining =
-              const Duration(milliseconds: 100) -
-              DateTime.now().difference(last);
+              const Duration(milliseconds: 100) - _sinceLastRequest.elapsed;
           if (remaining > Duration.zero) await Future<void>.delayed(remaining);
         }
-        _lastRequest = DateTime.now();
+        _sinceLastRequest
+          ..reset()
+          ..start();
         return await action();
       } finally {
         if (!done.isCompleted) done.complete();
@@ -75,13 +75,28 @@ class SourceModuleHttpClient {
   final int requestLimit;
   final http.Client Function() _clientFactory;
   int _requestCount = 0;
+  bool _closed = false;
+  http.Client? _client;
+
+  /// Release the transport on worker exit, including timeouts while a request
+  /// is in flight. A queued request must not start after that point either.
+  void close() {
+    _closed = true;
+    _client?.close();
+    _client = null;
+  }
+
+  void _checkOpen() {
+    if (_closed) throw StateError('операция js-источника завершена.');
+  }
 
   Future<Map<String, dynamic>> request(Object? raw) async {
-    final request = _parseRequest(raw);
+    _checkOpen();
     _requestCount++;
     if (_requestCount > requestLimit) {
       throw const FormatException('js-источник превысил лимит http-запросов.');
     }
+    final request = _parseRequest(raw);
     final response = await rateLimiter.schedule(() => _send(request));
     return response.toJson();
   }
@@ -90,7 +105,7 @@ class SourceModuleHttpClient {
     final json = asMap(raw);
     final urlText = asString(json['url']) ?? '';
     final uri = Uri.tryParse(urlText);
-    if (uri == null || !_isAllowedUri(uri)) {
+    if (urlText.length > 8192 || uri == null || !_isAllowedUri(uri)) {
       throw const FormatException('js-источник запросил запрещённый url.');
     }
     final method = (asString(json['method']) ?? 'GET').toUpperCase();
@@ -118,6 +133,9 @@ class SourceModuleHttpClient {
       uri: uri,
       headers: headers,
       body: body,
+      timeout: Duration(
+        milliseconds: (asInt(json['timeoutMs']) ?? 8000).clamp(250, 8000),
+      ),
     );
   }
 
@@ -132,7 +150,8 @@ class SourceModuleHttpClient {
     for (final entry in values.entries) {
       final name = entry.key.trim().toLowerCase();
       final value = entry.value.trim();
-      if (!RegExp(r'^[a-z0-9!#$%&*+.^_`|~-]+$').hasMatch(name) ||
+      if (name.length > 100 ||
+          !RegExp(r'^[a-z0-9!#$%&*+.^_`|~-]+$').hasMatch(name) ||
           value.contains('\r') ||
           value.contains('\n') ||
           value.length > 4096 ||
@@ -171,61 +190,73 @@ class SourceModuleHttpClient {
   }
 
   Future<SourceModuleHttpResponse> _send(_ModuleRequest request) async {
-    final client = _clientFactory();
+    _checkOpen();
+    // Reuse connections for the duration of one lookup (e.g. episode lists).
+    final client = _client ??= _clientFactory();
     try {
-      var uri = request.uri;
-      var method = request.method;
-      var body = request.body;
-      var headers = Map<String, String>.of(request.headers);
-      for (var redirect = 0; ; redirect++) {
-        if (!_isAllowedUri(uri)) {
-          throw const FormatException('http-переход js-источника запрещён.');
-        }
-        final outgoing = http.Request(method, uri)
-          ..followRedirects = false
-          ..maxRedirects = 0
-          ..headers.addAll(headers);
-        if (body != null && method != 'GET' && method != 'HEAD') {
-          outgoing.body = body;
-        }
-        final response = await client
-            .send(outgoing)
-            .timeout(const Duration(seconds: 8));
-        final bytes = await _readBounded(response)
-            .timeout(const Duration(seconds: 8));
-        final location = response.headers['location'];
-        if (response.isRedirect && location != null && location.isNotEmpty) {
-          if (redirect >= _maxRedirects) {
-            throw const FormatException(
-              'http-переход js-источника слишком длинный.',
-            );
-          }
-          final nextUri = uri.resolve(location);
-          if (nextUri.origin != uri.origin) {
-            headers = {
-              'user-agent': request.headers['user-agent']!,
-              'accept': request.headers['accept']!,
-            };
-          }
-          uri = nextUri;
-          if (response.statusCode == 303 ||
-              ((response.statusCode == 301 || response.statusCode == 302) &&
-                  method != 'GET' &&
-                  method != 'HEAD')) {
-            method = 'GET';
-            body = null;
-          }
-          continue;
-        }
-        return SourceModuleHttpResponse(
-          status: response.statusCode,
-          url: uri.toString(),
-          headers: Map.unmodifiable(response.headers),
-          text: _decodeText(response.headers, bytes),
-        );
+      return await _followRedirects(request, client).timeout(request.timeout);
+    } catch (_) {
+      _client?.close();
+      _client = null;
+      rethrow;
+    }
+  }
+
+  Future<SourceModuleHttpResponse> _followRedirects(
+    _ModuleRequest request,
+    http.Client client,
+  ) async {
+    var uri = request.uri;
+    var method = request.method;
+    var body = request.body;
+    var headers = Map<String, String>.of(request.headers);
+    for (var redirect = 0; ; redirect++) {
+      _checkOpen();
+      if (!identical(_client, client)) {
+        throw TimeoutException('http-запрос прерван.');
       }
-    } finally {
-      client.close();
+      if (!_isAllowedUri(uri)) {
+        throw const FormatException('http-переход js-источника запрещён.');
+      }
+      final outgoing = http.Request(method, uri)
+        ..followRedirects = false
+        ..maxRedirects = 0
+        ..headers.addAll(headers);
+      if (body != null && method != 'GET' && method != 'HEAD') {
+        outgoing.body = body;
+      }
+      final response = await client.send(outgoing);
+      final bytes = await _readBounded(response);
+      final location = response.headers['location'];
+      if (response.isRedirect && location != null && location.isNotEmpty) {
+        if (redirect >= _maxRedirects) {
+          throw const FormatException(
+            'http-переход js-источника слишком длинный.',
+          );
+        }
+        final nextUri = uri.resolve(location);
+        if (nextUri.origin != uri.origin) {
+          headers = {
+            'user-agent': request.headers['user-agent']!,
+            'accept': request.headers['accept']!,
+          };
+        }
+        uri = nextUri;
+        if (response.statusCode == 303 ||
+            ((response.statusCode == 301 || response.statusCode == 302) &&
+                method != 'GET' &&
+                method != 'HEAD')) {
+          method = 'GET';
+          body = null;
+        }
+        continue;
+      }
+      return SourceModuleHttpResponse(
+        status: response.statusCode,
+        url: uri.toString(),
+        headers: Map.unmodifiable(response.headers),
+        text: _decodeText(response.headers, bytes),
+      );
     }
   }
 
@@ -269,10 +300,12 @@ class _ModuleRequest {
     required this.uri,
     required this.headers,
     required this.body,
+    required this.timeout,
   });
 
   final String method;
   final Uri uri;
   final Map<String, String> headers;
   final String? body;
+  final Duration timeout;
 }

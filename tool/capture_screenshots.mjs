@@ -302,7 +302,21 @@ try {
       status: ['watching', 'planned', 'completed'][index % 3],
       favorite: true, updated_at: '2026-12-07T12:00:00.000Z',
     }));
-    await page.evaluate(value => localStorage.setItem('flutter.anishka.library.v1', JSON.stringify(JSON.stringify(value))), entries);
+    await page.evaluate(items => {
+      const write = (name, value) => localStorage.setItem(
+        `flutter.anishka.files.library/${name}.json`, JSON.stringify(JSON.stringify(value)),
+      );
+      for (const status of ['watching', 'planned', 'completed', 'favorites']) {
+        const selected = items.filter(item => status === 'favorites' ? item.favorite : item.status === status);
+        write(status, selected.map(item => item.anime.shikimori_id));
+      }
+      for (const { anime, updated_at } of items) {
+        write(`anime/${anime.shikimori_id}`, {
+          shikimori_id: anime.shikimori_id, anime, collection_updated_at: updated_at,
+          watched_episodes: [], episode: null, position_seconds: 0, voice: null,
+        });
+      }
+    }, entries);
     await go('/');
     await page.reload({ waitUntil: 'load' });
     await accessible();

@@ -1,154 +1,141 @@
 import 'package:anishka/data/models/anime_source.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
 import 'package:anishka/ui/core/widgets/app_ink_well.dart';
 import 'package:anishka/ui/core/widgets/voice_avatar.dart';
-import 'package:anishka/ui/voices/widgets/voice_option_details.dart';
+import 'package:anishka/ui/voices/models/voice_catalog_data.dart';
+import 'package:anishka/utils/format.dart';
 import 'package:material_ui/material_ui.dart';
 
-class VoiceOptionTile extends StatefulWidget {
+class VoiceOptionTile extends StatelessWidget {
   const VoiceOptionTile({
     super.key,
-    required this.source,
-    required this.current,
-    required this.lastEpisode,
-    required this.compact,
-    required this.onTap,
+    required this.choice,
+    required this.onOpen,
   });
-
-  final AnimeSource source;
-  final bool current;
-  final int? lastEpisode;
-  final bool compact;
-  final VoidCallback onTap;
+  final VoiceChoice choice;
+  final ValueChanged<AnimeSource> onOpen;
 
   @override
-  State<VoiceOptionTile> createState() => _VoiceOptionTileState();
-}
-
-class _VoiceOptionTileState extends State<VoiceOptionTile>
-    with SingleTickerProviderStateMixin {
-  bool _hovered = false;
-  bool _pressed = false;
-  late final AnimationController _pressController;
-  late final Animation<double> _pressAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pressController = AnimationController(
-      duration: const Duration(milliseconds: 100),
-      vsync: this,
-    );
-    _pressAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pressController.dispose();
-    super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails _) {
-    _pressController.forward();
-    setState(() => _pressed = true);
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    _pressController.reverse();
-    setState(() => _pressed = false);
-  }
-
-  void _handleTapCancel() {
-    _pressController.reverse();
-    setState(() => _pressed = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final voice = widget.source.voiceover;
-    final tone = widget.current ? AppColors.planned : AppColors.accent;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) {
-        setState(() => _hovered = false);
-        if (_pressed) {
-          _pressController.reverse();
-          setState(() => _pressed = false);
-        }
-      },
-      child: ScaleTransition(
-        scale: _pressAnimation,
-        child: Material(
-          color: Colors.transparent,
-          child: AppInkWell(
-            onTap: widget.onTap,
-            onTapDown: _handleTapDown,
-            onTapUp: _handleTapUp,
-            onTapCancel: _handleTapCancel,
-            borderRadius: BorderRadius.circular(16),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 170),
-              curve: Curves.easeOutCubic,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final compact = constraints.maxWidth < 520 * scale;
+      final source = choice.source;
+      final voice = source.voiceover;
+      final current = choice.lastEpisode != null;
+      final count = episodesLabel(source.episodes.length);
+      final theme = Theme.of(context).textTheme;
+      final translation = voice.translation;
+      final subtitles = translation.kind == TranslationKind.subtitles;
+      final language = subtitles
+          ? translation.subtitleLanguage
+          : translation.audioLanguage;
+      final label = [
+        translation.kind.label,
+        if (language != MediaLanguage.unknown) language.label,
+      ].join(' · ');
+      final episodes = Text(
+        count,
+        style: theme.labelLarge?.copyWith(
+          color: AppColors.textSoft,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
+      final radius = BorderRadius.circular(15);
+      return Material(
+        borderRadius: radius,
+        color: current
+            ? AppColors.planned.withValues(alpha: .1)
+            : Colors.transparent,
+        child: AppInkWell(
+          label:
+              'выбрать ${choice.title}, $label, $count${current ? ', смотрели серию ${choice.lastEpisode}' : ''}',
+          borderRadius: radius,
+          onTap: () => onOpen(source),
+          child: ExcludeSemantics(
+            child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: widget.compact ? 13 : 16,
-                vertical: widget.compact ? 12 : 14,
-              ),
-              decoration: BoxDecoration(
-                color: widget.current
-                    ? tone.withValues(alpha: 0.07)
-                    : _hovered
-                    ? AppColors.surfaceHigh
-                    : AppColors.surface.withValues(alpha: 0.74),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: widget.current
-                      ? tone.withValues(alpha: 0.42)
-                      : _hovered
-                      ? AppColors.borderStrong
-                      : AppColors.border,
-                ),
+                horizontal: compact ? 5 : 12,
+                vertical: compact ? 12 : 14,
               ),
               child: Row(
                 children: [
                   VoiceAvatar(
-                    title: voice.title,
+                    title: choice.title,
                     logoUrl: voice.logoUrl,
-                    source: voice.source,
-                    size: widget.compact ? 46 : 52,
+                    source: source.sourceType,
+                    size: compact ? 40 : 46,
+                    radius: 13,
                   ),
-                  SizedBox(width: widget.compact ? 13 : 16),
+                  SizedBox(width: compact ? 12 : 16),
                   Expanded(
-                    child: VoiceOptionDetails(
-                      source: widget.source,
-                      current: widget.current,
-                      lastEpisode: widget.lastEpisode,
-                      compact: widget.compact,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          choice.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.titleSmall?.copyWith(
+                            fontSize: compact ? 13 : 14.5,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              label,
+                              style: theme.bodySmall?.copyWith(
+                                height: 1.3,
+                                color: subtitles
+                                    ? AppColors.textSoft
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                            if (compact) episodes,
+                            if (choice.lastEpisode case final episode?)
+                              Text(
+                                'смотрели серию $episode',
+                                style: theme.labelMedium?.copyWith(
+                                  color: Color.lerp(
+                                    AppColors.planned,
+                                    AppColors.text,
+                                    .5,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  AnimatedSlide(
-                    offset: _hovered ? const Offset(0.16, 0) : Offset.zero,
-                    duration: const Duration(milliseconds: 170),
-                    curve: Curves.easeOutCubic,
-                    child: AppIcon(
-                      AppIcons.caretRight,
-                      size: 20,
-                      color: _hovered || widget.current
-                          ? AppColors.textSoft
-                          : AppColors.textFaint,
+                  if (!compact) ...[
+                    const SizedBox(width: 12),
+                    AppIcon(
+                      AppIcons.filmStrip,
+                      size: 16,
+                      color: AppColors.textMuted,
                     ),
+                    const SizedBox(width: 7),
+                    episodes,
+                  ],
+                  SizedBox(width: compact ? 8 : 24),
+                  AppIcon(
+                    AppIcons.caretRight,
+                    size: 18,
+                    color: AppColors.textMuted,
                   ),
                 ],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }

@@ -1,21 +1,19 @@
 const apiBase = 'https://api.yani.tv';
 
-async function get(path) {
-  try {
-    const response = await api.request({
-      url: apiBase + path,
-      headers: { accept: 'application/json', 'user-agent': 'anishka/1.0' },
-    });
-    if (response.status < 200 || response.status >= 300) return null;
-    return JSON.parse(response.text);
-  } catch (_) {
-    return null;
-  }
+async function get(path, timeoutMs = 6000) {
+  const response = await api.request({
+    url: apiBase + path, timeoutMs,
+    headers: { accept: 'application/json', 'user-agent': 'anishka/1.0' },
+  });
+  if (response.status === 404) return [];
+  if (response.status < 200 || response.status >= 300) throw new Error('yani unavailable');
+  return JSON.parse(response.text);
 }
 
 function asList(value) {
   const list = value?.response ?? value;
-  return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  if (!Array.isArray(list)) throw new Error('invalid yani response');
+  return list.filter((item) => item && typeof item === 'object');
 }
 
 function number(value, fallback = 0) {
@@ -60,16 +58,14 @@ function resolverKind(url) {
   if (/kodik|anivod|aniqit/.test(host)) return 'kodik';
   if (host.includes('aniboom')) return 'aniboom';
   if (host.includes('sibnet')) return 'sibnet';
-  if (/cdnvideohub|animego/.test(host)) return 'cdnvideohub';
+  if (/cdnvideohub|animego/.test(host) || isYaniCvh(url)) return 'cdnvideohub';
   if (host.includes('aksor')) return 'aksor';
-  if (host.includes('alloha')) return 'alloha';
   return null;
 }
 
 function playerRank(player) {
   const value = String(player ?? '').toLowerCase();
   if (value.includes('kodik')) return 0;
-  if (value.includes('alloha')) return 1;
   if (value.includes('aksor')) return 2;
   if (value.includes('cvh') || value.includes('cdnvideohub')) return 3;
   return 5;
@@ -170,29 +166,54 @@ function attribute(tag, name) {
   return match?.[1] ?? '';
 }
 
+function isYaniCvh(url) {
+  return /^https:\/\/(?:ru\.)?yummyani\.me\/iframeCVH\.html\?/i.test(url);
+}
+
+function cvhParam(url, key) {
+  const value = new RegExp('[?&]' + key + '=([^&#]*)').exec(url)?.[1] ?? '';
+  try { return decodeURIComponent(value.replace(/\+/g, ' ')); } catch (_) { return ''; }
+}
+
 async function resolveCdnVideoHub(url, quality) {
   let vkId = /\/video\/([^/?#]+)/.exec(url)?.[1] ?? '';
   if (!vkId) {
-    const page = await request(url, { headers: { referer: 'https://animego.me/' } });
-    if (!page) return null;
-    const tag = /<video-player\b[^>]*>/i.exec(page.text)?.[0] ?? '';
-    const titleId = attribute(tag, 'data-title-id');
-    const publisherId = attribute(tag, 'data-publisher-id');
-    const aggregator = attribute(tag, 'data-aggregator') || attribute(tag, 'ident');
-    if (!titleId || !publisherId) return null;
+    let titleId, publisherId, aggregator, studio, season, episode;
+    if (isYaniCvh(url)) {
+      // Yani's wrapper supplies a MAL title ID and voice code, no season.
+      // Read the CVH playlist directly; the wrapper itself is a JS-only page.
+      publisherId = '745';
+      aggregator = 'mali';
+      titleId = cvhParam(url, 'anime_id');
+      studio = cvhParam(url, 'dubbing_code');
+      episode = Number(cvhParam(url, 'episode'));
+      if (!/^\d+$/.test(titleId)) return null;
+    } else {
+      const parts = /cdn-iframe\/([^/?#]+)\/([^/?#]+)\/(\d+)\/(\d+)/i.exec(url);
+      if (!parts) return null;
+      const page = await request(url, { headers: { referer: 'https://animego.me/' } });
+      if (!page) return null;
+      const tag = /<video-player\b[^>]*>/i.exec(page.text)?.[0] ?? '';
+      titleId = attribute(tag, 'data-title-id');
+      publisherId = attribute(tag, 'data-publisher-id');
+      aggregator = attribute(tag, 'data-aggregator') || attribute(tag, 'ident');
+      studio = decodeURIComponent(parts[2].replace(/\+/g, ' '));
+      season = Number(parts[3]);
+      episode = Number(parts[4]);
+    }
+    if (!titleId || !publisherId || !studio || !(episode > 0)) return null;
     const playlistUrl = 'https://plapi.cdnvideohub.com/api/v1/player/sv/playlist?' +
       `pub=${encodeURIComponent(publisherId)}&aggr=${encodeURIComponent(aggregator)}&id=${encodeURIComponent(titleId)}`;
     const playlistResponse = await request(playlistUrl, { accept: 'application/json, text/plain, */*' });
     if (!playlistResponse) return null;
     let playlist;
     try { playlist = JSON.parse(playlistResponse.text); } catch (_) { return null; }
-    const parts = /cdn-iframe\/([^/?#]+)\/([^/?#]+)\/(\d+)\/(\d+)/i.exec(url);
-    if (!parts || !Array.isArray(playlist?.items)) return null;
-    const match = playlist.items.find((item) => Number(item?.season) === Number(parts[3])
-      && Number(item?.episode) === Number(parts[4])
-      && String(item?.voiceStudio ?? '').toLowerCase() === decodeURIComponent(parts[2]).replace(/\+/g, ' ').toLowerCase())
-      ?? playlist.items.find((item) => Number(item?.season) === Number(parts[3]) && Number(item?.episode) === Number(parts[4]));
-    vkId = String(match?.vkId ?? '');
+    if (!Array.isArray(playlist?.items)) return null;
+    const matches = playlist.items.filter((item) => item?.vkId && Number(item.episode) === episode
+      && (season == null || Number(item.season) === season)
+      && String(item.voiceStudio ?? '').toLowerCase() === studio.toLowerCase());
+    if (new Set(matches.map((item) => Number(item.season))).size !== 1) return null;
+    vkId = String(matches[0].vkId);
   }
   if (!vkId) return null;
   const response = await request(`https://plapi.cdnvideohub.com/api/v1/player/sv/video/${encodeURIComponent(vkId)}`, {
@@ -272,9 +293,7 @@ async function fetchAnime(query, shikimoriId) {
   return null;
 }
 
-async function buildSources(anime, animeId) {
-  const details = await get('/anime/' + animeId);
-  if (!details) return [];
+async function buildSources(animeId, withPreviews = false) {
   const videos = asList(await get('/anime/' + animeId + '/videos'))
     .map((video) => ({
       ...video,
@@ -293,10 +312,13 @@ async function buildSources(anime, animeId) {
     if (!group.byOrdinal.has(video.ordinal)) group.byOrdinal.set(video.ordinal, []);
     group.byOrdinal.get(video.ordinal).push(video);
   }
+  if (!grouped.size) return [];
   const screenshots = new Map();
-  for (const shot of details.random_screenshots ?? []) {
-    const ordinal = number(shot.episode);
-    const url = normalizeUrl(shot.sizes?.full ?? shot.sizes?.small);
+  const details = withPreviews ? await get('/anime/' + animeId, 1200).catch(() => null) : null;
+  const shots = (details?.response ?? details)?.random_screenshots;
+  for (const shot of Array.isArray(shots) ? shots : []) {
+    const ordinal = number(shot?.episode);
+    const url = normalizeUrl(shot?.sizes?.full ?? shot?.sizes?.small);
     if (ordinal > 0 && url && !screenshots.has(ordinal)) screenshots.set(ordinal, url);
   }
   const result = [];
@@ -324,7 +346,7 @@ async function buildSources(anime, animeId) {
         endingStop: number(embed.skips?.ending?.time) + number(embed.skips?.ending?.length) || null,
         embedUrl: embed.iframeUrl,
         embedLabel: player || kind,
-        resolverSource: kind === 'sibnet' ? 'sibnet' : 'yani',
+        resolverSource: kind === 'sibnet' || kind === 'kodik' ? kind : 'yani',
         resolverId: embed.iframeUrl,
         ...group.translation,
       });
@@ -352,7 +374,7 @@ module.exports = {
     const anime = await fetchAnime(query, null);
     if (!anime) return [];
     const id = number(anime.anime_id ?? anime.id);
-    return id > 0 ? buildSources(anime, id) : [];
+    return id > 0 ? buildSources(id) : [];
   },
   async findByShikimoriId() { return []; },
   async findSources(input) {
@@ -364,7 +386,7 @@ module.exports = {
       const anime = await fetchAnime(query, shikimoriId);
       if (!anime) continue;
       const id = number(anime.anime_id ?? anime.id);
-      if (id > 0) return buildSources(anime, id);
+      if (id > 0) return buildSources(id);
     }
     return null;
   },
@@ -372,8 +394,7 @@ module.exports = {
     const match = /^yani:(\d+):([a-f0-9]{8})$/.exec(String(input?.sourceId ?? ''));
     if (!match) return null;
     const id = Number(match[1]);
-    const anime = await get('/anime/' + id);
-    return anime ? (await buildSources(anime, id)).find((source) => source.id === input.sourceId) ?? null : null;
+    return (await buildSources(id, true)).find((source) => source.id === input.sourceId) ?? null;
   },
   resolveStream,
 };

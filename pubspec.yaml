@@ -53,7 +53,12 @@ flutter:
     - assets/branding/logo.png
     - assets/source_modules/
     - assets/voiceovers/
+    - assets/fonts/OFL-VoiceLabelJP.txt
   fonts:
+    - family: VoiceLabelJP
+      fonts:
+        - asset: assets/fonts/VoiceLabelJP.otf
+          weight: 500
     - family: Unbounded
       fonts:
         - asset: assets/fonts/Unbounded-400.ttf

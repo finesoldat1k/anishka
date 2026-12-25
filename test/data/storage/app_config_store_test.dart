@@ -416,6 +416,9 @@ class _Files implements AppDataFiles {
   @override
   Future<void> delete(String name) async => contents.remove(name);
   @override
+  Future<List<String>> listLibraryAnime() async => const [];
+
+  @override
   Future<List<String>> listThemes() async => [];
   @override
   Stream<void> watchThemes() => const Stream.empty();
