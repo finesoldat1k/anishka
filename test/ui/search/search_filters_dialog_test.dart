@@ -57,9 +57,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('экшен').last);
       await tester.pumpAndSettle();
+      final sort = find.byKey(const ValueKey('search-sort-ranked'));
+      await tester.ensureVisible(sort);
+      await tester.tap(sort);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('search-filters-apply')));
       await tester.pumpAndSettle();
-      expect(result, const AnimeSearchFilters(kind: 'movie', genreId: 1));
+      expect(
+        result,
+        const AnimeSearchFilters(kind: 'movie', genreId: 1, order: 'ranked'),
+      );
       expect(tester.takeException(), isNull);
     });
   }

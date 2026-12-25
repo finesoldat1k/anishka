@@ -5,6 +5,7 @@ import 'package:anishka/app/routing/app_router.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/services/discord/discord_presence_service.dart';
+import 'package:anishka/data/services/source_modules/source_module.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/onboarding_store.dart';
@@ -62,6 +63,7 @@ class _AnishkaAppState extends State<AnishkaApp> {
   @override
   void initState() {
     super.initState();
+    widget.services.setSourceModuleTrustPrompt(_confirmSourceModule);
     widget.discord?.start();
     _lifecycle = AppLifecycleListener(
       onInactive: () => unawaited(_flushSettings()),
@@ -84,12 +86,46 @@ class _AnishkaAppState extends State<AnishkaApp> {
 
   @override
   void dispose() {
+    widget.services.setSourceModuleTrustPrompt(null);
     _lifecycle.dispose();
     _navigation.dispose();
     _router.dispose();
     _discordObserver.dispose();
     widget.discord?.dispose();
     super.dispose();
+  }
+
+  Future<bool> _confirmSourceModule(SourceModule module) async {
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (context == null || !mounted) return false;
+    final hosts = module.hosts.map((host) => '• $host').join('\n');
+    final trusted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('доверять внешнему источнику?'),
+        content: SingleChildScrollView(
+          child: Text(
+            'источник «${module.displayName.toLowerCase()}» будет выполнять javascript-код '
+            'версии ${module.version.toLowerCase()}.\n\n'
+            'сеть разрешена только по https к этим хостам:\n$hosts\n\n'
+            'код не получает доступ к файлам приложения или системным api. '
+            'решение сохранится для этого скрипта и будет запрошено заново '
+            'после его изменения.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('не доверять'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('доверять'),
+          ),
+        ],
+      ),
+    );
+    return trusted == true;
   }
 
   @override

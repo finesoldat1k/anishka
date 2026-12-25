@@ -26,6 +26,7 @@ class RelatedInfo extends StatelessWidget {
     final episodeCount = anime.episodeCount;
     final score = anime.score;
     final statusLabel = anime.statusLabel;
+    final relationLabel = anime.relationLabel;
     final descriptionSnippet = description;
 
     return Column(
@@ -65,6 +66,7 @@ class RelatedInfo extends StatelessWidget {
             Expanded(
               child: Text(
                 [
+                  ?relationLabel,
                   if (year != null) '$year',
                   if (episodeCount != null && episodeCount > 0)
                     '$episodeCount сер.',

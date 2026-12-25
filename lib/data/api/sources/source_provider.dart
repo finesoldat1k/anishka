@@ -37,11 +37,11 @@ abstract interface class MultiTitleSourceProvider implements SourceProvider {
   });
 }
 
-/// Optional capability for providers that resolve streams lazily.
+/// Optional capability for JavaScript providers that resolve streams lazily.
 ///
-/// Implemented by scraped sources (HDRezka, Kodik, ...) where episode URLs are
-/// signed and only valid for a short time. [sourceId] is the provider-specific
-/// resolver payload stored on the episode, not the source id.
+/// Implemented by source modules where episode URLs are signed or point to an
+/// embed. [sourceId] is the provider-specific resolver payload stored on the
+/// episode, not the source id.
 abstract interface class StreamResolvableSourceProvider {
   Future<ResolvedStream?> resolveStream(
     String sourceId, {

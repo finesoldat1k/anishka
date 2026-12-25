@@ -1,5 +1,6 @@
 // Unified metadata model that all metadata providers map to.
 // This is the single type used throughout the app for anime metadata.
+import 'package:anishka/data/models/anime_relation.dart';
 import 'package:anishka/utils/json_utils.dart';
 
 class UnifiedMetadata {
@@ -217,4 +218,17 @@ class UnifiedMetadata {
       franchise: asString(json['franchise']),
     );
   }
+}
+
+/// Metadata returned by the authoritative related-anime endpoint.
+class RelatedAnimeMetadata {
+  const RelatedAnimeMetadata({required this.anime, required this.relationType});
+
+  final UnifiedMetadata anime;
+  final AnimeRelationType relationType;
+
+  RelatedAnimeMetadata immutableSnapshot() => RelatedAnimeMetadata(
+    anime: anime.immutableSnapshot(),
+    relationType: relationType,
+  );
 }

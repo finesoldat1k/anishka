@@ -53,6 +53,19 @@ void main() {
 
   test('documented config imports with the shipped default settings', () async {
     final storage = await open();
+    expect(
+      storage.sourceModules.bundledModules.map((module) => module.id).toSet(),
+      {
+        'anilibria',
+        'anilibme',
+        'animevost',
+        'hdrezka',
+        'kodik',
+        'sameband',
+        'sibnet',
+        'yani',
+      },
+    );
     final source = File('docs/examples/config.json').readAsStringSync();
     final preview = AppConfigPreview.parse(source);
     final defaults = jsonDecode(await storage.config.exportJson()) as Map;
@@ -99,7 +112,11 @@ void main() {
         preferences,
         config: storage.config,
       );
-      final services = AppServices(prefs: preferences, config: storage.config);
+      final services = AppServices(
+        prefs: preferences,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
       addTearDown(settings.dispose);
       addTearDown(playback.dispose);
       addTearDown(services.dispose);
@@ -122,17 +139,27 @@ void main() {
       expect(json['settings']['playback']['volume'], 37);
       expect(json['settings']['images']['proxyEnabled'], isFalse);
       expect(json['settings']['sources']['videoEnabled'], contains('kodik'));
-      expect(json['settings']['sources']['videoUsage']['kodik'], 1);
+      expect(
+        json['settings']['sources']['videoUsage']['kodik'],
+        services.canRunSourceModules ? 1 : isNull,
+      );
       expect(preferences.containsKey('anishka.playback.volume.v1'), isFalse);
 
       final restored = await open();
       final restoredServices = AppServices(
         prefs: preferences,
         config: restored.config,
+        sourceModules: restored.sourceModules,
       );
       addTearDown(restoredServices.dispose);
-      expect(restoredServices.sourceUsage, {'kodik': 1});
-      expect(restoredServices.preferredSourceOrder.first, 'kodik');
+      expect(
+        restoredServices.sourceUsage,
+        restoredServices.canRunSourceModules ? {'kodik': 1} : isEmpty,
+      );
+      expect(
+        restoredServices.preferredSourceOrder,
+        restoredServices.canRunSourceModules ? contains('kodik') : isEmpty,
+      );
       expect(restored.config.getValue('anishka.playback.volume.v1'), 37);
       expect(restored.config.getValue('anishka.appearance.holiday.v1'), isTrue);
       expect(
@@ -157,14 +184,17 @@ void main() {
         source,
         themeIds: storage.themes.themeIds,
       );
-      final services = AppServices(prefs: preferences, config: storage.config);
+      final services = AppServices(
+        prefs: preferences,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
       addTearDown(services.dispose);
       expect(services.sourceUsage, isEmpty);
-      expect(services.preferredSourceOrder.take(3), [
-        'anilibria',
-        'yani',
-        'kodik',
-      ]);
+      expect(
+        services.preferredSourceOrder.take(3).toList(),
+        services.canRunSourceModules ? ['anilibria', 'yani', 'kodik'] : isEmpty,
+      );
     },
   );
 
@@ -302,7 +332,11 @@ void main() {
       themeRepository: storage.themes,
     );
     final playback = PlaybackSettingsStore(preferences, config: storage.config);
-    final services = AppServices(prefs: preferences, config: storage.config);
+    final services = AppServices(
+      prefs: preferences,
+      config: storage.config,
+      sourceModules: storage.sourceModules,
+    );
     final library = LibraryStore(preferences);
     addTearDown(settings.dispose);
     addTearDown(playback.dispose);
@@ -330,7 +364,10 @@ void main() {
     expect(await backup.exportConfigJson(), source);
     expect(settings.viewMode, AnimeViewMode.list);
     expect(playback.volume, 22);
-    expect(services.enabledSources.map((source) => source.id), hasLength(8));
+    expect(
+      services.enabledSources,
+      hasLength(services.canRunSourceModules ? 8 : 0),
+    );
     expect(services.sourceUsage, {'yani': 3});
     expect(library.countFavorites(), 0);
   });
@@ -497,7 +534,11 @@ void main() {
         preferences,
         config: storage.config,
       );
-      final services = AppServices(prefs: preferences, config: storage.config);
+      final services = AppServices(
+        prefs: preferences,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
       final library = LibraryStore(preferences);
       addTearDown(settings.dispose);
       addTearDown(playback.dispose);

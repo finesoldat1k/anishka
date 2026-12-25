@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/api/sources/embed/embed_http.dart';
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -185,7 +184,6 @@ void main() {
         prefs: await SharedPreferences.getInstance(),
         sourceProviders: [provider],
         metadataProviders: const [],
-        embedResolvers: EmbedResolverRegistry(),
         streamResolutionTimeout: const Duration(milliseconds: 100),
       );
     });

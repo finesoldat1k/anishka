@@ -1,5 +1,6 @@
 import 'package:anishka/config/image_proxy.dart';
 import 'package:anishka/data/cache/cache_service.dart';
+import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
@@ -12,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 class DataTab extends StatelessWidget {
   const DataTab({
     super.key,
+    required this.services,
     required this.settings,
     required this.stats,
     required this.loading,
@@ -23,9 +25,13 @@ class DataTab extends StatelessWidget {
     required this.onImportBackup,
     required this.onExportConfig,
     required this.onImportConfig,
+    required this.transferringSourceModule,
+    required this.onImportSourceModule,
+    required this.onRemoveSourceModule,
     required this.apiCacheCount,
   });
 
+  final AppServices services;
   final AppSettingsStore settings;
   final CacheStats stats;
   final bool loading;
@@ -37,6 +43,9 @@ class DataTab extends StatelessWidget {
   final VoidCallback onImportBackup;
   final VoidCallback onExportConfig;
   final VoidCallback onImportConfig;
+  final bool transferringSourceModule;
+  final VoidCallback onImportSourceModule;
+  final void Function(String id) onRemoveSourceModule;
   final int apiCacheCount;
 
   @override
@@ -187,6 +196,84 @@ class DataTab extends StatelessWidget {
         const SizedBox(height: 20),
         ConfigFilesCard(settings: settings),
       ],
+      const SizedBox(height: 20),
+      _SourceModulesCard(
+        services: services,
+        transferring: transferringSourceModule,
+        onImport: onImportSourceModule,
+        onRemove: onRemoveSourceModule,
+      ),
     ],
   );
+}
+
+class _SourceModulesCard extends StatelessWidget {
+  const _SourceModulesCard({
+    required this.services,
+    required this.transferring,
+    required this.onImport,
+    required this.onRemove,
+  });
+
+  final AppServices services;
+  final bool transferring;
+  final VoidCallback onImport;
+  final void Function(String id) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final modules = services.installedSourceModules;
+    return PreferenceCard(
+      title: 'внешние источники',
+      subtitle: 'javascript-модули без пересборки приложения',
+      icon: AppIcons.plugs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            services.canRunSourceModules
+                ? 'модули выполняются в ограниченном runtime и запрашивают сеть только через разрешённые https-хосты.'
+                : 'внешние модули отключены на этой платформе.',
+            style: preferenceHintStyle,
+          ),
+          if (modules.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            for (final module in modules)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(module.displayName.toLowerCase()),
+                subtitle: Text(
+                  'версия ${module.version.toLowerCase()} · ${module.hosts.join(', ')}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'удалить источник',
+                  onPressed: transferring ? null : () => onRemove(module.id),
+                  icon: const AppIcon(AppIcons.trash, size: 18),
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: !services.canRunSourceModules || transferring
+                  ? null
+                  : onImport,
+              icon: transferring
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const AppIcon(AppIcons.plugs, size: 16),
+              label: Text(
+                transferring ? 'устанавливаем' : 'установить json-модуль',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

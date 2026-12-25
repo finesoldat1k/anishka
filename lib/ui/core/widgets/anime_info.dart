@@ -59,6 +59,7 @@ class AnimeCardInfo extends StatelessWidget {
             Expanded(
               child: Text(
                 [
+                  if (anime.relationLabel != null) anime.relationLabel!,
                   if (anime.year != null) '${anime.year}',
                   if (anime.episodeCount != null) '${anime.episodeCount} сер.',
                   if (anime.score == null && anime.year == null)

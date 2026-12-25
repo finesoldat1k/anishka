@@ -9,7 +9,7 @@ import 'package:anishka/ui/core/view_models/view_model.dart';
 import 'package:anishka/ui/settings/models/backup_import_mode.dart';
 import 'package:anishka/utils/errors.dart';
 
-enum _Transfer { data, config, theme }
+enum _Transfer { data, config, theme, sourceModule }
 
 class SettingsViewModel extends ViewModel {
   SettingsViewModel({
@@ -34,6 +34,8 @@ class SettingsViewModel extends ViewModel {
   bool get transferringData => _transfers.contains(_Transfer.data);
   bool get transferringConfig => _transfers.contains(_Transfer.config);
   bool get transferringTheme => _transfers.contains(_Transfer.theme);
+  bool get transferringSourceModule =>
+      _transfers.contains(_Transfer.sourceModule);
 
   Future<void> refreshStats() async {
     if (isDisposed) return;
@@ -193,6 +195,29 @@ class SettingsViewModel extends ViewModel {
     if (isDisposed) return;
     try {
       if (await _settings.removeCustomTheme(id)) publishNotice('тема удалена');
+    } catch (error) {
+      publishNotice(fileError(error));
+    }
+  }
+
+  Future<void> importSourceModule() =>
+      _transfer(_Transfer.sourceModule, () async {
+        final file = await _files.pick(
+          title: 'выбрать js-источник',
+          extensions: const ['json'],
+          maxBytes: 1024 * 1024,
+          tooLargeMessage: 'пакет js-источника превышает 1 мб.',
+        );
+        if (isDisposed || file == null) return null;
+        final module = await _services.installSourceModule(file.contents);
+        return 'источник «${module.displayName.toLowerCase()}» установлен';
+      });
+
+  Future<void> removeSourceModule(String id) async {
+    if (isDisposed) return;
+    try {
+      await _services.removeSourceModule(id);
+      publishNotice('внешний источник удалён');
     } catch (error) {
       publishNotice(fileError(error));
     }

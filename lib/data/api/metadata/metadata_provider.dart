@@ -29,6 +29,16 @@ abstract interface class MetadataProvider implements ServiceInfo {
   });
 }
 
+/// Optional capability for providers that can return confirmed relationships
+/// for one canonical anime ID. A repository can supplement these direct links
+/// with franchise matches when the provider's relation graph is incomplete.
+abstract interface class RelatedMetadataProvider implements MetadataProvider {
+  Future<List<RelatedAnimeMetadata>> getRelatedByAnimeId(
+    int shikimoriId, {
+    int limit = 30,
+  });
+}
+
 /// Optional capability for catalogs with pagination and structured filters.
 abstract interface class CatalogMetadataProvider implements MetadataProvider {
   Future<List<UnifiedMetadata>> getPopular({

@@ -7,27 +7,16 @@ import 'package:anishka/data/api/metadata/anilist_posters.dart';
 import 'package:anishka/data/api/metadata/shikimori.dart';
 import 'package:anishka/data/api/service_info.dart';
 import 'package:anishka/data/api/service_registry.dart';
-import 'package:anishka/data/api/sources/anilibme.dart';
-import 'package:anishka/data/api/sources/anilibria.dart';
-import 'package:anishka/data/api/sources/animevost.dart';
-import 'package:anishka/data/api/sources/embed/aksor_resolver.dart';
-import 'package:anishka/data/api/sources/embed/alloha_resolver.dart';
-import 'package:anishka/data/api/sources/embed/aniboom_resolver.dart';
-import 'package:anishka/data/api/sources/embed/cdnvideohub_resolver.dart';
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
-import 'package:anishka/data/api/sources/embed/kodik_resolver.dart';
-import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
-import 'package:anishka/data/api/sources/hdrezka.dart';
-import 'package:anishka/data/api/sources/kodik.dart';
-import 'package:anishka/data/api/sources/sameband.dart';
-import 'package:anishka/data/api/sources/sibnet.dart';
-import 'package:anishka/data/api/sources/yani.dart' as yani_src;
 import 'package:anishka/data/cache/cache_service.dart';
 import 'package:anishka/data/cache/persistent_cache.dart';
 import 'package:anishka/data/cache/unified_cache.dart' hide CacheStats;
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
+import 'package:anishka/data/services/source_modules/js_source_provider.dart';
+import 'package:anishka/data/services/source_modules/source_module.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor.dart';
+import 'package:anishka/data/services/source_modules/source_module_store.dart';
 import 'package:anishka/data/services/source_preferences.dart';
 import 'package:anishka/data/services/stream_resolver.dart';
 import 'package:anishka/data/storage/app_config_store.dart';
@@ -68,7 +57,7 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
     AppConfigStore? config,
     List<MetadataProvider>? metadataProviders,
     List<SourceProvider>? sourceProviders,
-    EmbedResolverRegistry? embedResolvers,
+    SourceModuleStore? sourceModules,
     this.streamResolutionTimeout = const Duration(seconds: 20),
   }) : _settings = ServiceSettingsStore(prefs, config: config),
        _metadataProvidersOverride = metadataProviders == null
@@ -77,22 +66,16 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
        _sourceProvidersOverride = sourceProviders == null
            ? null
            : List<SourceProvider>.unmodifiable(sourceProviders),
+       _sourceModules = sourceModules,
+       _sourceModuleManager = sourceModules == null
+           ? null
+           : JsSourceModuleManager(store: sourceModules),
        _cache = UnifiedCache(),
        _persistent = PersistentCache(prefs) {
     _cache.usePersistent(_persistent);
     _streamResolver = StreamResolver(
       registry: _registry,
       cache: _cache,
-      embedResolvers:
-          embedResolvers ??
-          EmbedResolverRegistry([
-            KodikResolver(),
-            AniboomResolver(),
-            SibnetResolver(),
-            CdnVideoHubResolver(),
-            AksorResolver(),
-            AllohaResolver(),
-          ]),
       timeout: streamResolutionTimeout,
     );
     _rebuildRegistry();
@@ -106,6 +89,8 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
   late final StreamResolver _streamResolver;
   final List<MetadataProvider>? _metadataProvidersOverride;
   final List<SourceProvider>? _sourceProvidersOverride;
+  final SourceModuleStore? _sourceModules;
+  final JsSourceModuleManager? _sourceModuleManager;
   final Duration streamResolutionTimeout;
   final AniListPosterService _posterFallback = AniListPosterService();
 
@@ -157,6 +142,47 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
 
   /// All source providers (enabled + disabled).
   List<SourceProvider> get allSources => _registry.allSources;
+
+  /// Installed external modules. They are empty on platforms where the
+  /// restricted JavaScript runtime is unavailable.
+  List<SourceModule> get installedSourceModules =>
+      canRunSourceModules ? _sourceModules!.installedModules : const [];
+
+  /// Bundled and imported module metadata, regardless of runtime availability.
+  /// This is suitable for attribution UI; execution still uses
+  /// [canRunSourceModules] as a hard gate.
+  List<SourceModule> get availableSourceModules =>
+      _sourceModules?.modules ?? const [];
+
+  bool get canRunSourceModules =>
+      _sourceModules != null && sourceModuleRuntimeSupported;
+
+  /// Installs or updates one JSON package without rebuilding the application.
+  Future<SourceModule> installSourceModule(String packageJson) async {
+    final store = _sourceModules;
+    final manager = _sourceModuleManager;
+    if (store == null || manager == null || !canRunSourceModules) {
+      throw UnsupportedError('js-источники недоступны на этой платформе.');
+    }
+    final module = await store.installJson(packageJson);
+    _cache.clear();
+    _rebuildRegistry();
+    notifyListeners();
+    return module;
+  }
+
+  Future<void> removeSourceModule(String id) async {
+    final store = _sourceModules;
+    if (store == null) return;
+    await store.remove(id);
+    _cache.clear();
+    _rebuildRegistry();
+    notifyListeners();
+  }
+
+  void setSourceModuleTrustPrompt(SourceModuleTrustPrompt? prompt) {
+    _sourceModuleManager?.trustPrompt = prompt;
+  }
 
   /// The number of times each video library has been selected.
   Map<String, int> get sourceUsage => _settings.sourceUsage;
@@ -323,17 +349,15 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
   }
 
   List<SourceProvider> _buildSourceProviders() {
-    return _sourceProvidersOverride ??
-        [
-          AniLibria(),
-          yani_src.Yani(),
-          Kodik(),
-          HDRezka(),
-          AnimeVost(),
-          SameBand(),
-          AnilibMe(),
-          Sibnet(),
-        ];
+    final override = _sourceProvidersOverride;
+    if (override != null) return List<SourceProvider>.of(override);
+    final manager = _sourceModuleManager;
+    if (manager == null || !canRunSourceModules) return const [];
+    return manager.store.modules
+        .map(
+          (module) => JsSourceModuleProvider(module: module, manager: manager),
+        )
+        .toList(growable: false);
   }
 
   @override

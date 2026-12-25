@@ -4,7 +4,9 @@ import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_backup_service.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/app_storage.dart';
 import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,12 +25,14 @@ AnimeRelease release(int id, {String name = 'тестовое аниме'}) {
 
 class BackupStores {
   BackupStores({
+    required this.storage,
     required this.library,
     required this.settings,
     required this.playback,
     required this.services,
   });
 
+  final AppStorage storage;
   final LibraryStore library;
   final AppSettingsStore settings;
   final PlaybackSettingsStore playback;
@@ -46,16 +50,27 @@ class BackupStores {
     settings.dispose();
     playback.dispose();
     services.dispose();
+    storage.config.dispose();
+    storage.themes.dispose();
   }
 }
 
 Future<BackupStores> stores() async {
   final prefs = await SharedPreferences.getInstance();
+  final storage = await AppStorage.open(
+    prefs,
+    files: BrowserAppDataFiles(prefs),
+  );
   return BackupStores(
+    storage: storage,
     library: LibraryStore(prefs),
     settings: AppSettingsStore(prefs),
     playback: PlaybackSettingsStore(prefs),
-    services: AppServices(prefs: prefs),
+    services: AppServices(
+      prefs: prefs,
+      config: storage.config,
+      sourceModules: storage.sourceModules,
+    ),
   );
 }
 
@@ -119,7 +134,10 @@ void main() {
     expect(preview.progressCount, 1);
     expect(preview.library.progress[1]!.episode, 4);
     expect(preview.library.progress[1]!.positionSeconds, 321.5);
-    expect(preview.settings['sources']['videoUsage'], {'yani': 1});
+    expect(
+      preview.settings['sources']['videoUsage'],
+      source.services.canRunSourceModules ? {'yani': 1} : isEmpty,
+    );
   });
 
   test('replace restores data and merge keeps local additions', () async {
@@ -164,7 +182,10 @@ void main() {
     expect(target.settings.viewMode, AnimeViewMode.list);
     expect(target.settings.selectedTheme.name, 'тестовая тема');
     expect(target.playback.volume, 37);
-    expect(target.services.sourceUsage, {'kodik': 1});
+    expect(
+      target.services.sourceUsage,
+      target.services.canRunSourceModules ? {'kodik': 1} : isEmpty,
+    );
 
     target.library.setStatus(extra, CollectionStatus.planned);
     await target.backup.importJson(preview, replaceLibrary: false);
@@ -185,11 +206,21 @@ void main() {
 
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
+      final storage = await AppStorage.open(
+        prefs,
+        files: BrowserAppDataFiles(prefs),
+      );
       final failure = StateError('library write failed');
       final library = _FailingLibraryStore(prefs, failure);
       final settings = AppSettingsStore(prefs);
       final playback = PlaybackSettingsStore(prefs);
-      final services = AppServices(prefs: prefs);
+      final services = AppServices(
+        prefs: prefs,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
+      addTearDown(storage.config.dispose);
+      addTearDown(storage.themes.dispose);
       addTearDown(library.dispose);
       addTearDown(settings.dispose);
       addTearDown(playback.dispose);
@@ -227,12 +258,16 @@ void main() {
         replaceLibrary: false,
       );
       expect(source.services.sourceUsage, isEmpty);
-      expect(source.services.enabledSources, hasLength(8));
-      expect(source.services.preferredSourceOrder.take(3), [
-        'anilibria',
-        'yani',
-        'kodik',
-      ]);
+      expect(
+        source.services.enabledSources,
+        hasLength(source.services.canRunSourceModules ? 8 : 0),
+      );
+      expect(
+        source.services.preferredSourceOrder.take(3).toList(),
+        source.services.canRunSourceModules
+            ? ['anilibria', 'yani', 'kodik']
+            : isEmpty,
+      );
     },
   );
 

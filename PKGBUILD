@@ -15,8 +15,8 @@ options=('!strip' '!debug')
 source=('anishka::git+https://github.com/finesoldat1k/anishka.git#branch=main')
 sha256sums=('SKIP')
 
-# Prefer an existing SDK. Bootstrap this version once only when needed.
-_flutter_version=3.50.2
+# Prefer an existing compatible SDK. Bootstrap this baseline only when needed.
+_flutter_version=3.50.3
 
 _supports_flutter() {
   local info version dart_version
@@ -24,7 +24,7 @@ _supports_flutter() {
   version=$(sed -nE 's/^Flutter ([^[:space:]]+).*/\1/p' <<< "$info")
   dart_version=$(sed -nE 's/.*Dart ([^[:space:]]+).*/\1/p' <<< "$info")
   [[ -n "$version" && -n "$dart_version" ]] || return 1
-  [[ "$version" == "$_flutter_version" ]] || return 1
+  (( $(vercmp "$version" "$_flutter_version") >= 0 )) || return 1
   (( $(vercmp "$dart_version" 3.14.2) >= 0 &&
      $(vercmp "$dart_version" 4.0.0) < 0 ))
 }
@@ -64,7 +64,7 @@ _setup_flutter() {
     }
     _flutter_bin=$(realpath -e "$candidate") || return 1
     if ! _supports_flutter "$_flutter_bin"; then
-      error 'ANISHKA_FLUTTER requires exactly Flutter %s with Dart >= 3.14.2 and < 4.0.0.' "$_flutter_version"
+      error 'ANISHKA_FLUTTER requires Flutter >= %s with Dart >= 3.14.2 and < 4.0.0.' "$_flutter_version"
       return 1
     fi
   elif candidate=$(command -v flutter) && _supports_flutter "$candidate"; then

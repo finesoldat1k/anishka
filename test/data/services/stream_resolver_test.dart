@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:anishka/data/api/service_registry.dart';
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
@@ -17,70 +16,65 @@ void main() {
   );
 
   test(
-    'injected resolver takes priority and receives requested quality',
+    'JavaScript provider resolves the episode with requested quality',
     () async {
-      final embed = _EmbedResolver(
-        id: 'source',
-        resolve: (_, _) async => stream,
-      );
-      final provider = _SourceProvider();
-      final resolver = _resolver(embeds: [embed], providers: [provider]);
+      final provider = _SourceProvider()..stream = stream;
+      final resolver = _resolver(providers: [provider]);
 
       final result = await resolver.resolve(_episode(), quality: '720');
       expect(result?.url, stream.url);
       expect(result, isNot(same(stream)));
       expect(() => result!.headers.clear(), throwsUnsupportedError);
-      expect(embed.requests, [('episode-1', '720')]);
-      expect(provider.requests, isEmpty);
+      expect(provider.requests, [('episode-1', 3, '720')]);
     },
   );
 
-  test('failed embed attempts fall back to the provider capability', () async {
-    final embed = _EmbedResolver(
-      id: 'source',
-      resolve: (_, _) async => throw StateError('unavailable'),
-    );
-    final provider = _SourceProvider()..stream = stream;
-    final resolver = _resolver(embeds: [embed], providers: [provider]);
+  test(
+    'failed JavaScript resolution does not fall back to Dart embed code',
+    () async {
+      final provider = _SourceProvider();
+      final resolver = _resolver(providers: [provider]);
 
-    expect(
-      (await resolver.resolve(_episode(), quality: '720'))?.url,
-      stream.url,
-    );
-    expect(embed.requests, [
-      ('episode-1', '720'),
-      ('https://player.example/watch/1', '720'),
-    ]);
-    expect(provider.requests, [('episode-1', 3, '720')]);
-  });
+      expect(await resolver.resolve(_episode(), quality: '720'), isNull);
+      expect(provider.requests, [('episode-1', 3, '720')]);
+    },
+  );
 
   test(
-    'invalid provider streams fall back to an injected URL resolver',
+    'legacy resolver names are routed to the Yani JavaScript module',
     () async {
-      final embed = _EmbedResolver(
-        id: 'player',
-        resolve: (_, _) async => stream,
-        matches: (url) => url.startsWith('https://player.example/'),
-      );
+      final yani = _SourceProvider(id: 'yani')..stream = stream;
+      final resolver = _resolver(providers: [yani]);
+      final episode = AnimeEpisode.fromJson({
+        'id': 'old:yani',
+        'ordinal': 3,
+        'resolver_source': 'aniboom',
+        'resolver_id': 'https://aniboom.one/embed/123',
+        'embed_url': 'https://aniboom.one/embed/123',
+      });
+
+      expect((await resolver.resolve(episode))?.url, stream.url);
+      expect(yani.requests, [('https://aniboom.one/embed/123', 3, 'auto')]);
+    },
+  );
+
+  test(
+    'invalid JavaScript provider result is rejected without fallback',
+    () async {
       final provider = _SourceProvider()
         ..stream = const ResolvedStream(url: '<html>blocked</html>');
-      final resolver = _resolver(embeds: [embed], providers: [provider]);
+      final resolver = _resolver(providers: [provider]);
 
-      expect(
-        (await resolver.resolve(_episode(), quality: '720'))?.url,
-        stream.url,
-      );
+      expect(await resolver.resolve(_episode(), quality: '720'), isNull);
       expect(provider.requests, [('episode-1', 3, '720')]);
-      expect(embed.requests, [('https://player.example/watch/1', '720')]);
     },
   );
 
   test(
     'direct streams preserve headers and bypass injected resolvers',
     () async {
-      final embed = _EmbedResolver(id: 'source', resolve: (_, _) async => null);
       final provider = _SourceProvider();
-      final resolver = _resolver(embeds: [embed], providers: [provider]);
+      final resolver = _resolver(providers: [provider]);
       final episode = _episode().copyWith(
         hls1080: 'https://cdn.example/1080.m3u8',
         hls720: stream.url,
@@ -92,7 +86,6 @@ void main() {
       expect(result?.url, stream.url);
       expect(result?.headers, stream.headers);
       expect(result?.kind, StreamKind.hls);
-      expect(embed.requests, isEmpty);
       expect(provider.requests, isEmpty);
     },
   );
@@ -140,9 +133,10 @@ void main() {
 
   test('cache clear during resolution prevents late variant writes', () async {
     final gate = Completer<ResolvedStream?>();
-    final embed = _EmbedResolver(id: 'source', resolve: (_, _) => gate.future);
+    final provider = _SourceProvider()
+      ..resolveStreamResult = (_, _, _) => gate.future;
     final cache = UnifiedCache();
-    final resolver = _resolver(embeds: [embed], cache: cache);
+    final resolver = _resolver(providers: [provider], cache: cache);
     const resolved = ResolvedStream(
       url: 'https://cdn.example/1080.m3u8',
       quality: '1080',
@@ -197,11 +191,8 @@ void main() {
         variants: variants,
         subtitles: subtitles,
       );
-      final embed = _EmbedResolver(
-        id: 'source',
-        resolve: (_, _) async => supplied,
-      );
-      final resolver = _resolver(embeds: [embed]);
+      final provider = _SourceProvider()..stream = supplied;
+      final resolver = _resolver(providers: [provider]);
 
       final first = await resolver.resolve(_episode());
       headers['Referer'] = 'https://cdn.example/after';
@@ -230,7 +221,7 @@ void main() {
 
       final cached = await resolver.resolve(_episode());
       expect(cached?.headers['Referer'], 'https://cdn.example/before');
-      expect(embed.requests, hasLength(1));
+      expect(provider.requests, hasLength(1));
     },
   );
 
@@ -277,7 +268,6 @@ AnimeEpisode _episode() => AnimeEpisode.fromJson({
 });
 
 StreamResolver _resolver({
-  List<EmbedResolver> embeds = const [],
   List<SourceProvider> providers = const [],
   UnifiedCache? cache,
 }) => StreamResolver(
@@ -292,40 +282,18 @@ StreamResolver _resolver({
     ),
   ),
   cache: cache ?? UnifiedCache(),
-  embedResolvers: EmbedResolverRegistry(embeds),
 );
-
-class _EmbedResolver implements EmbedResolver {
-  _EmbedResolver({
-    required this.id,
-    required this._resolve,
-    bool Function(String)? matches,
-  }) : _matches = matches ?? ((_) => false);
-
-  @override
-  final String id;
-  final Future<ResolvedStream?> Function(String, String) _resolve;
-  final bool Function(String) _matches;
-  final requests = <(String, String)>[];
-
-  @override
-  bool canResolve(String url) => _matches(url);
-
-  @override
-  Future<ResolvedStream?> resolve(String url, {String quality = 'auto'}) {
-    requests.add((url, quality));
-    return _resolve(url, quality);
-  }
-}
 
 class _SourceProvider
     implements SourceProvider, StreamResolvableSourceProvider {
-  ResolvedStream? stream;
-  Map<int, ResolvedStream> ordinalStreams = const {};
-  final requests = <(String, int?, String)>[];
+  _SourceProvider({this.id = 'source'});
 
   @override
-  String get id => 'source';
+  final String id;
+  ResolvedStream? stream;
+  Future<ResolvedStream?> Function(String, int?, String)? resolveStreamResult;
+  Map<int, ResolvedStream> ordinalStreams = const {};
+  final requests = <(String, int?, String)>[];
 
   @override
   String get displayName => id;
@@ -337,6 +305,8 @@ class _SourceProvider
     String quality = 'auto',
   }) async {
     requests.add((sourceId, ordinal, quality));
+    final resolver = resolveStreamResult;
+    if (resolver != null) return resolver(sourceId, ordinal, quality);
     return ordinal == null ? stream : ordinalStreams[ordinal] ?? stream;
   }
 

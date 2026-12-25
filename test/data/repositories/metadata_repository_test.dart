@@ -6,6 +6,7 @@ import 'package:anishka/data/api/metadata/poster_provider.dart';
 import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/persistent_cache.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
+import 'package:anishka/data/models/anime_relation.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -299,6 +300,61 @@ void main() {
     expect(provider.franchises, ['test', 'test']);
   });
 
+  test(
+    'related releases merge direct links with same-kind franchise entries',
+    () async {
+      const direct = UnifiedMetadata(
+        id: 43,
+        shikimoriId: 43,
+        title: 'Direct prequel',
+        kind: 'tv',
+      );
+      const franchiseOnly = UnifiedMetadata(
+        id: 44,
+        shikimoriId: 44,
+        title: 'Earlier season',
+        kind: 'tv',
+      );
+      const otherFormat = UnifiedMetadata(
+        id: 45,
+        shikimoriId: 45,
+        title: 'Short spin-off',
+        kind: 'ona',
+      );
+      final provider = _RelatedMetadata(
+        id: 'shikimori',
+        details: canonical.copyWith(franchise: 'test', kind: 'tv'),
+        directRelated: const [
+          RelatedAnimeMetadata(
+            anime: direct,
+            relationType: AnimeRelationType.prequel,
+          ),
+        ],
+        franchiseResults: const [
+          direct,
+          franchiseOnly,
+          otherFormat,
+          canonical,
+          UnifiedMetadata(id: 46, shikimoriId: 46, title: ''),
+        ],
+      );
+      final repository = _repository([provider]);
+
+      final result = await repository.getAnimeWithSources(42);
+
+      expect(result.related.map((anime) => anime.id).toSet(), {43, 44});
+      final directResult = result.related.singleWhere(
+        (anime) => anime.id == 43,
+      );
+      final franchiseResult = result.related.singleWhere(
+        (anime) => anime.id == 44,
+      );
+      expect(directResult.relationType, AnimeRelationType.prequel);
+      expect(franchiseResult.relationType, AnimeRelationType.franchise);
+      expect(provider.franchises, ['test']);
+    },
+  );
+
   test('cached anime source results cannot be changed by callers', () async {
     final metadata = _Metadata(
       'shikimori',
@@ -405,6 +461,33 @@ class _Metadata implements MetadataProvider {
   }) async {
     franchises.add(franchise);
     return results;
+  }
+}
+
+class _RelatedMetadata extends _Metadata implements RelatedMetadataProvider {
+  _RelatedMetadata({
+    required String id,
+    required UnifiedMetadata? details,
+    required this.directRelated,
+    required this.franchiseResults,
+  }) : super(id, details: details);
+
+  final List<RelatedAnimeMetadata> directRelated;
+  final List<UnifiedMetadata> franchiseResults;
+
+  @override
+  Future<List<RelatedAnimeMetadata>> getRelatedByAnimeId(
+    int shikimoriId, {
+    int limit = 30,
+  }) async => directRelated.take(limit).toList();
+
+  @override
+  Future<List<UnifiedMetadata>> getRelatedByFranchise(
+    String franchise, {
+    int limit = 30,
+  }) async {
+    franchises.add(franchise);
+    return franchiseResults.take(limit).toList();
   }
 }
 

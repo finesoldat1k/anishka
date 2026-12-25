@@ -22,6 +22,7 @@ class SettingsContent extends StatelessWidget {
     required this.transferringData,
     required this.transferringConfig,
     required this.transferringTheme,
+    required this.transferringSourceModule,
     required this.onClearCache,
     required this.onExportBackup,
     required this.onImportBackup,
@@ -33,6 +34,8 @@ class SettingsContent extends StatelessWidget {
     required this.onCreateTheme,
     required this.onCloneTheme,
     required this.onEditTheme,
+    required this.onImportSourceModule,
+    required this.onRemoveSourceModule,
   });
 
   final int index;
@@ -45,6 +48,7 @@ class SettingsContent extends StatelessWidget {
   final bool transferringData;
   final bool transferringConfig;
   final bool transferringTheme;
+  final bool transferringSourceModule;
   final VoidCallback onClearCache;
   final VoidCallback onExportBackup;
   final VoidCallback onImportBackup;
@@ -56,6 +60,8 @@ class SettingsContent extends StatelessWidget {
   final VoidCallback onCreateTheme;
   final VoidCallback onCloneTheme;
   final VoidCallback onEditTheme;
+  final VoidCallback onImportSourceModule;
+  final void Function(String id) onRemoveSourceModule;
 
   @override
   Widget build(BuildContext context) => switch (index) {
@@ -96,6 +102,7 @@ class SettingsContent extends StatelessWidget {
       ],
     ),
     6 => DataTab(
+      services: services,
       settings: settings,
       stats: stats,
       loading: loadingStats,
@@ -107,8 +114,11 @@ class SettingsContent extends StatelessWidget {
       onImportBackup: onImportBackup,
       onExportConfig: onExportConfig,
       onImportConfig: onImportConfig,
+      transferringSourceModule: transferringSourceModule,
+      onImportSourceModule: onImportSourceModule,
+      onRemoveSourceModule: onRemoveSourceModule,
       apiCacheCount: services.persistentCacheCount,
     ),
-    _ => const AboutTab(),
+    _ => AboutTab(services: services),
   };
 }

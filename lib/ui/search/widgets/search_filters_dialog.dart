@@ -1,5 +1,7 @@
 import 'package:anishka/data/models/anime_search_filters.dart';
+import 'package:anishka/ui/core/icons/app_icons.dart';
 import 'package:anishka/ui/core/theme/app_colors.dart';
+import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SearchFiltersDialog extends StatefulWidget {
@@ -163,18 +165,9 @@ class _SearchFiltersDialogState extends State<SearchFiltersDialog> {
                 ),
               ),
               SizedBox(
-                width: width,
-                child: _FilterSelect(
-                  id: 'order',
-                  label: 'сортировка',
+                width: contentWidth,
+                child: _SortSelect(
                   value: _order,
-                  options: const {
-                    'popularity': 'по популярности',
-                    'ranked': 'по оценке',
-                    'aired_on': 'по дате выхода',
-                    'name': 'по названию',
-                    'id_desc': 'сначала новые в каталоге',
-                  },
                   onChanged: (value) => setState(() => _order = value),
                 ),
               ),
@@ -210,6 +203,119 @@ class _SearchFiltersDialogState extends State<SearchFiltersDialog> {
       );
     },
   );
+}
+
+class _SortSelect extends StatelessWidget {
+  const _SortSelect({required this.value, required this.onChanged});
+
+  static const _options = <String, String>{
+    'popularity': 'популярность',
+    'ranked': 'оценка',
+    'aired_on': 'дата выхода',
+    'name': 'название',
+    'id_desc': 'новые в каталоге',
+  };
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final narrow = MediaQuery.sizeOf(context).width < 620 * scale;
+    final selected = _options[value] ?? _options.values.first;
+    return Container(
+      key: const ValueKey('search-filter-order-panel'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (narrow) ...[
+            Row(
+              children: [
+                AppIcon(AppIcons.list, size: 17, color: AppColors.textMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'сортировка',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.only(left: 25),
+              child: Text(
+                selected,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ),
+          ] else
+            Row(
+              children: [
+                AppIcon(AppIcons.list, size: 17, color: AppColors.textMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'сортировка',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSoft,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    selected,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              for (final option in _options.entries)
+                PreferenceChip(
+                  key: ValueKey('search-sort-${option.key}'),
+                  label: option.value,
+                  selected: value == option.key,
+                  onPressed: () => onChanged(option.key),
+                  fontSize: 11,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _FilterSelect<T> extends StatelessWidget {

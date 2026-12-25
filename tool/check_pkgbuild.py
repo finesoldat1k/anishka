@@ -90,11 +90,11 @@ class RecipeTests(unittest.TestCase):
         }
         self.env.pop('ANISHKA_FLUTTER', None)
         self.env.pop('ANISHKA_TEST_CLONE_FAIL', None)
-        self.flutter(self.root / 'sdk-template', version='3.50.2')
+        self.flutter(self.root / 'sdk-template', version='3.50.3')
         executable(self.bin / 'git', GIT)
         self.source = self.fixture('source')
 
-    def flutter(self, path, version='3.50.2', dart='3.14.2'):
+    def flutter(self, path, version='3.50.3', dart='3.14.2'):
         return executable(path, FLUTTER.replace('@VERSION@', version).replace('@DART@', dart))
 
     def fixture(self, name):
@@ -171,14 +171,21 @@ error() { printf '%s\n' "$*" >&2; }
         self.assertIn('not found', self.run_recipe(ok=False).stderr)
         self.assertEqual(self.clones(), [])
 
-    def test_explicit_unsupported_versions_fail_before_build(self):
-        for version, dart in [('3.50.1', '3.14.2'), ('3.50.3', '3.14.2'),
-                              ('3.51.0', '3.14.2'), ('3.50.2', '3.14.1'),
-                              ('3.50.2', '4.0.0')]:
+    def test_explicit_sdk_versions_respect_minimum(self):
+        cases = [
+            ('3.50.2', '3.14.2', False),
+            ('3.50.3', '3.14.2', True),
+            ('3.51.0', '3.14.2', True),
+            ('3.50.3', '3.14.1', False),
+            ('3.50.3', '4.0.0', False),
+        ]
+        for version, dart, supported in cases:
             with self.subTest(version=version, dart=dart):
                 sdk = self.flutter(self.root / 'unsupported/flutter', version, dart)
                 self.env['ANISHKA_FLUTTER'] = str(sdk)
-                self.assertIn('requires exactly Flutter', self.run_recipe(ok=False).stderr)
+                result = self.run_recipe(ok=supported)
+                if not supported:
+                    self.assertIn('requires Flutter >=', result.stderr)
         self.assertEqual(self.clones(), [])
 
     def test_cached_sdk_survives_a_new_source_directory(self):
@@ -187,7 +194,7 @@ error() { printf '%s\n' "$*" >&2; }
         self.run_recipe(source=self.fixture('clean source'))
         self.assertEqual(len(self.clones()), 1)
         self.assertIn('--depth=1', self.clones()[0]['git'])
-        self.assertTrue((Path(self.env['ANISHKA_BUILD_CACHE']) / 'flutter-3.50.2/bin/flutter').is_file())
+        self.assertTrue((Path(self.env['ANISHKA_BUILD_CACHE']) / 'flutter-3.50.3/bin/flutter').is_file())
         self.assertFalse((self.source / 'pub-cache').exists())
 
     def test_offline_cache_miss_downloads_dependencies_only_once(self):
@@ -204,7 +211,7 @@ error() { printf '%s\n' "$*" >&2; }
         self.flutter(self.bin / 'flutter', '3.49.0')
         self.env['ANISHKA_TEST_CLONE_FAIL'] = '1'
         self.run_recipe(ok=False)
-        cached = Path(self.env['ANISHKA_BUILD_CACHE']) / 'flutter-3.50.2'
+        cached = Path(self.env['ANISHKA_BUILD_CACHE']) / 'flutter-3.50.3'
         self.assertFalse(cached.exists())
         self.env.pop('ANISHKA_TEST_CLONE_FAIL')
         self.run_recipe()
@@ -267,14 +274,14 @@ error() { printf '%s\n' "$*" >&2; }
         generated = subprocess.check_output(['makepkg', '--printsrcinfo'], cwd=ROOT, text=True)
         self.assertEqual(generated, (ROOT / '.SRCINFO').read_text())
 
-    def test_sdk_version_agrees_across_build_entry_points(self):
+    def test_sdk_minimum_agrees_across_build_entry_points(self):
         expected = json.loads((ROOT / '.fvmrc').read_text())['flutter']
         selected = self.run_recipe('printf "%s" "$_flutter_version"').stdout
         self.assertEqual(selected, expected)
-        self.assertIn(f"flutter: '{expected}'", (ROOT / 'pubspec.yaml').read_text())
+        self.assertIn(f"flutter: '>={expected}'", (ROOT / 'pubspec.yaml').read_text())
         self.assertIn(f'FLUTTER_VERSION: {expected}', (ROOT / '.github/workflows/build.yml').read_text())
 
-    def test_sdk_guard_accepts_only_the_exact_pinned_version(self):
+    def test_sdk_guard_accepts_the_minimum_and_newer_versions(self):
         for version in ['3.50.1', '3.50.2', '3.50.3', '3.51.0']:
             with self.subTest(version=version):
                 sdk = self.flutter(self.bin / 'flutter', version)
@@ -282,11 +289,11 @@ error() { printf '%s\n' "$*" >&2; }
                     [sys.executable, ROOT / 'tool/check_flutter_version.py', '--flutter', sdk],
                     env=self.env, capture_output=True, text=True, timeout=20,
                 )
-                if version == '3.50.2':
+                if version in ['3.50.3', '3.51.0']:
                     self.assertEqual(result.returncode, 0, result.stderr)
                 else:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn('Flutter 3.50.2 is required', result.stderr)
+                    self.assertIn('Flutter >= 3.50.3 is required', result.stderr)
 
 
 if __name__ == '__main__':

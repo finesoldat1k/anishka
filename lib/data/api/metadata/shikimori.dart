@@ -5,13 +5,17 @@ import 'package:anishka/config/shikimori_config.dart';
 import 'package:anishka/data/api/exceptions.dart';
 import 'package:anishka/data/api/metadata/metadata_provider.dart';
 import 'package:anishka/data/api/metadata/unified_metadata.dart';
+import 'package:anishka/data/models/anime_relation.dart';
 import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/utils/json_utils.dart';
 import 'package:dio/dio.dart';
 
 class Shikimori
-    implements CatalogMetadataProvider, FilteredSearchMetadataProvider {
+    implements
+        CatalogMetadataProvider,
+        FilteredSearchMetadataProvider,
+        RelatedMetadataProvider {
   Shikimori({Dio? dio})
     : _dio =
           dio ??
@@ -146,6 +150,49 @@ class Shikimori
         },
       );
       return _animeList(response.data);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  @override
+  Future<List<RelatedAnimeMetadata>> getRelatedByAnimeId(
+    int shikimoriId, {
+    int limit = 30,
+  }) async {
+    if (shikimoriId <= 0 || limit <= 0) return const [];
+    try {
+      final response = await _dio.get('/animes/$shikimoriId/related');
+      if (response.data is! List) {
+        throw const FormatException('Ответ Shikimori должен быть списком.');
+      }
+
+      final results = <RelatedAnimeMetadata>[];
+      final seenIds = <int>{};
+      for (final item in response.data as List) {
+        if (item is! Map) continue;
+        final relation = AnimeRelationType.fromApi(asString(item['relation']));
+        final animeMap = asMap(item['anime']);
+        if (relation == null || animeMap.isEmpty) continue;
+
+        // The endpoint also returns manga relations. Only anime entries can
+        // be opened by the app's canonical anime route.
+        final anime = ShikimoriAnime.fromJson(animeMap);
+        if (anime.id <= 0 ||
+            anime.id == shikimoriId ||
+            !seenIds.add(anime.id)) {
+          continue;
+        }
+
+        results.add(
+          RelatedAnimeMetadata(
+            anime: _toUnifiedFromCompact(anime),
+            relationType: relation,
+          ),
+        );
+        if (results.length >= limit) break;
+      }
+      return List.unmodifiable(results);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

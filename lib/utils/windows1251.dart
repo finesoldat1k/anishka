@@ -1,0 +1,220 @@
+import 'dart:convert';
+
+/// The Windows-1251 codec used by Sibnet's legacy search pages.
+///
+/// Dart's standard library provides UTF encodings and Latin-1, but not the
+/// Cyrillic Windows code page. Keeping this small codec local avoids pulling a
+/// charset package into the application for one legacy endpoint.
+class Windows1251Codec extends Encoding {
+  const Windows1251Codec({this.allowInvalid = false});
+
+  final bool allowInvalid;
+
+  @override
+  Windows1251Decoder get decoder =>
+      Windows1251Decoder(allowInvalid: allowInvalid);
+
+  @override
+  Windows1251Encoder get encoder =>
+      Windows1251Encoder(allowInvalid: allowInvalid);
+
+  @override
+  String get name => 'windows-1251';
+}
+
+class Windows1251Decoder extends Converter<List<int>, String> {
+  const Windows1251Decoder({this.allowInvalid = false});
+
+  final bool allowInvalid;
+
+  @override
+  String convert(List<int> input, [int start = 0, int? end]) {
+    final usedEnd = RangeError.checkValidRange(start, end, input.length);
+    final output = StringBuffer();
+    for (var index = start; index < usedEnd; index++) {
+      final byte = input[index];
+      if (byte < 0 || byte > 0xff) {
+        if (!allowInvalid) {
+          throw FormatException(
+            'Invalid Windows-1251 byte $byte at position $index.',
+          );
+        }
+        output.write('\u{FFFD}');
+      } else if (byte < 0x80) {
+        output.writeCharCode(byte);
+      } else {
+        output.writeCharCode(_windows1251Symbols.codeUnitAt(byte - 0x80));
+      }
+    }
+    return output.toString();
+  }
+}
+
+class Windows1251Encoder extends Converter<String, List<int>> {
+  const Windows1251Encoder({this.allowInvalid = false});
+
+  final bool allowInvalid;
+
+  @override
+  List<int> convert(String input, [int start = 0, int? end]) {
+    final runes = input.runes.toList(growable: false);
+    final usedEnd = RangeError.checkValidRange(start, end, runes.length);
+    final output = <int>[];
+    for (var index = start; index < usedEnd; index++) {
+      final rune = runes[index];
+      if (rune < 0x80) {
+        output.add(rune);
+        continue;
+      }
+      final byte = _windows1251Encoding[rune];
+      if (byte != null) {
+        output.add(byte);
+        continue;
+      }
+      if (!allowInvalid) {
+        throw FormatException(
+          'Character U+${rune.toRadixString(16).toUpperCase()} cannot be '
+          'encoded as Windows-1251.',
+        );
+      }
+      output.add(0x3f);
+    }
+    return output;
+  }
+}
+
+// The 128 code points mapped by bytes 0x80..0xff. A question mark denotes an
+// undefined byte in the standard code page and is intentionally preserved as
+// the replacement used by the original endpoint codec.
+const String _windows1251Symbols =
+    'ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—?™љ›њќћџ\u{00A0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{00AD}®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя';
+
+const Map<int, int> _windows1251Encoding = {
+  1026: 128,
+  1027: 129,
+  8218: 130,
+  1107: 131,
+  8222: 132,
+  8230: 133,
+  8224: 134,
+  8225: 135,
+  8364: 136,
+  8240: 137,
+  1033: 138,
+  8249: 139,
+  1034: 140,
+  1036: 141,
+  1035: 142,
+  1039: 143,
+  1106: 144,
+  8216: 145,
+  8217: 146,
+  8220: 147,
+  8221: 148,
+  8226: 149,
+  8211: 150,
+  8212: 151,
+  8482: 153,
+  1113: 154,
+  8250: 155,
+  1114: 156,
+  1116: 157,
+  1115: 158,
+  1119: 159,
+  160: 160,
+  1038: 161,
+  1118: 162,
+  1032: 163,
+  164: 164,
+  1168: 165,
+  166: 166,
+  167: 167,
+  1025: 168,
+  169: 169,
+  1028: 170,
+  171: 171,
+  172: 172,
+  173: 173,
+  174: 174,
+  1031: 175,
+  176: 176,
+  177: 177,
+  1030: 178,
+  1110: 179,
+  1169: 180,
+  181: 181,
+  182: 182,
+  183: 183,
+  1105: 184,
+  8470: 185,
+  1108: 186,
+  187: 187,
+  1112: 188,
+  1029: 189,
+  1109: 190,
+  1111: 191,
+  1040: 192,
+  1041: 193,
+  1042: 194,
+  1043: 195,
+  1044: 196,
+  1045: 197,
+  1046: 198,
+  1047: 199,
+  1048: 200,
+  1049: 201,
+  1050: 202,
+  1051: 203,
+  1052: 204,
+  1053: 205,
+  1054: 206,
+  1055: 207,
+  1056: 208,
+  1057: 209,
+  1058: 210,
+  1059: 211,
+  1060: 212,
+  1061: 213,
+  1062: 214,
+  1063: 215,
+  1064: 216,
+  1065: 217,
+  1066: 218,
+  1067: 219,
+  1068: 220,
+  1069: 221,
+  1070: 222,
+  1071: 223,
+  1072: 224,
+  1073: 225,
+  1074: 226,
+  1075: 227,
+  1076: 228,
+  1077: 229,
+  1078: 230,
+  1079: 231,
+  1080: 232,
+  1081: 233,
+  1082: 234,
+  1083: 235,
+  1084: 236,
+  1085: 237,
+  1086: 238,
+  1087: 239,
+  1088: 240,
+  1089: 241,
+  1090: 242,
+  1091: 243,
+  1092: 244,
+  1093: 245,
+  1094: 246,
+  1095: 247,
+  1096: 248,
+  1097: 249,
+  1098: 250,
+  1099: 251,
+  1100: 252,
+  1101: 253,
+  1102: 254,
+  1103: 255,
+};

@@ -715,6 +715,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(fixture.app);
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'after home loaded');
       final settings = tester
           .widget<AnishkaApp>(find.byType(AnishkaApp))
           .settings;
@@ -722,6 +723,7 @@ void main() {
       settings.setHolidayDecorations(true);
       await tester.pump();
       await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'after enabling holiday');
       final garland = find.byKey(const ValueKey('holiday-garland'));
       final snow = find.byKey(const ValueKey('holiday-snow'));
       expect(garland, findsOneWidget);
@@ -737,6 +739,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(SearchScreen), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'after opening search');
       expect(
         tester.getRect(garland).bottom,
         lessThanOrEqualTo(tester.getRect(find.byTooltip('назад')).top),
@@ -747,9 +750,11 @@ void main() {
       );
       await tester.enterText(find.byType(TextField), 'зимнее аниме');
       await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.takeException(), isNull, reason: 'after search query');
       if (size.height > 600) {
         tester.view.viewInsets = const FakeViewPadding(bottom: 280);
         await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'with keyboard open');
         expect(snow, findsOneWidget);
         expect(garland, findsOneWidget);
         expect(find.text('зимнее аниме'), findsOneWidget);
@@ -759,18 +764,31 @@ void main() {
       }
       await tester.tap(find.byKey(const ValueKey('search-filters-button')));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'with filters open');
       expect(snow, findsNothing);
       expect(garland, findsNothing);
       await tester.tap(find.text('отмена'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.takeException(), isNull, reason: 'after closing filters');
       expect(garland, findsOneWidget);
 
       router.go('/anime/shikimori/1');
       await tester.pump();
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'during details transition',
+      );
       await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'after details transition',
+      );
       await tester.pump();
       expect(find.byType(DetailsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'after opening details');
       expect(garland, findsOneWidget);
       expect(
         tester.getRect(garland).bottom,
@@ -799,6 +817,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'after opening settings');
       expect(
         tester.getRect(garland).bottom,
         lessThanOrEqualTo(tester.getRect(find.byTooltip('назад')).top),
@@ -806,12 +825,13 @@ void main() {
       final toggle = find.byKey(const ValueKey('holiday-decorations-switch'));
       await tester.ensureVisible(toggle);
       await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull, reason: 'after revealing toggle');
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(settings.holidayDecorations, isFalse);
       expect(garland, findsNothing);
       expect(snow, findsNothing);
-      expect(tester.takeException(), isNull);
+      expect(tester.takeException(), isNull, reason: 'after holiday toggle');
     });
   }
 

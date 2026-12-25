@@ -339,6 +339,9 @@ class CacheKeys {
   static String shikimoriFranchise(String franchise, int limit) =>
       'shikimori:franchise:$franchise:$limit';
 
+  static String shikimoriRelated(int shikimoriId, int limit) =>
+      'shikimori:related:$shikimoriId:$limit';
+
   // Enriched metadata
   static String animeMetadata(int shikimoriId) => 'metadata:anime:$shikimoriId';
 
@@ -350,7 +353,7 @@ class CacheKeys {
 
   // Unified
   static String animeWithSources(int shikimoriId) =>
-      'unified:anime:$shikimoriId';
+      'unified:anime:related-franchise-v2:$shikimoriId';
 
   static String sourcesByShikimori(int shikimoriId) =>
       'unified:sources:translations-v2:$shikimoriId';

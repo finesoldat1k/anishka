@@ -1,0 +1,110 @@
+{
+  "format": "anishka.source-modules",
+  "version": 1,
+  "modules": [
+    {
+      "abi": 1,
+      "id": "anilibria",
+      "displayName": "anilibria",
+      "version": "builtin-1",
+      "homepage": "https://anilibria.top",
+      "description": "озвучка студии, прямые hls-серии",
+      "hosts": ["anilibria.top"],
+      "scriptAsset": "assets/source_modules/anilibria.js"
+    },
+    {
+      "abi": 1,
+      "id": "yani",
+      "displayName": "yani",
+      "version": "builtin-1",
+      "homepage": "https://yani.tv",
+      "description": "агрегатор студий озвучивания и серий",
+      "hosts": [
+        "api.yani.tv",
+        "yani.tv",
+        "aniboom.one",
+        "animego.me",
+        "cdnvideohub.com",
+        "aksor.tv",
+        "video.sibnet.ru"
+      ],
+      "scriptAsset": "assets/source_modules/yani.js"
+    },
+    {
+      "abi": 1,
+      "id": "kodik",
+      "displayName": "kodik",
+      "version": "builtin-1",
+      "homepage": "https://kodik.info",
+      "description": "каталог озвучек и потоки kodik",
+      "hosts": [
+        "kodik-api.com",
+        "kodik.info",
+        "anivod.com",
+        "aniqit.com",
+        "kodik.biz",
+        "kodik.cc",
+        "kodik.club",
+        "kodik.online",
+        "kodikua.com"
+      ],
+      "scriptAsset": "assets/source_modules/kodik.js"
+    },
+    {
+      "abi": 1,
+      "id": "hdrezka",
+      "displayName": "hdrezka",
+      "version": "builtin-1",
+      "homepage": "https://hdrezka-home.tv",
+      "description": "озвучки, сериалы, фильмы и потоки",
+      "hosts": ["hdrezka-home.tv"],
+      "scriptAsset": "assets/source_modules/hdrezka.js"
+    },
+    {
+      "abi": 1,
+      "id": "animevost",
+      "displayName": "animevost",
+      "version": "builtin-1",
+      "homepage": "https://animevost.org",
+      "description": "озвучка и прямые mp4-серии",
+      "hosts": ["api.animevost.org", "animevost.org"],
+      "scriptAsset": "assets/source_modules/animevost.js"
+    },
+    {
+      "abi": 1,
+      "id": "sameband",
+      "displayName": "sameband",
+      "version": "builtin-1",
+      "homepage": "https://sameband.studio",
+      "description": "озвучка sameband studio",
+      "hosts": ["sameband.studio"],
+      "scriptAsset": "assets/source_modules/sameband.js"
+    },
+    {
+      "abi": 1,
+      "id": "anilibme",
+      "displayName": "anilib.me",
+      "version": "builtin-1",
+      "homepage": "https://animelib.org",
+      "description": "озвучка animelib и прямые потоки",
+      "hosts": [
+        "api.cdnlibs.org",
+        "animelib.org",
+        "v3.animelib.org",
+        "video1.cdnlibs.org",
+        "kodik.info"
+      ],
+      "scriptAsset": "assets/source_modules/anilibme.js"
+    },
+    {
+      "abi": 1,
+      "id": "sibnet",
+      "displayName": "sibnet",
+      "version": "builtin-1",
+      "homepage": "https://video.sibnet.ru",
+      "description": "видеохостинг и поиск серий",
+      "hosts": ["video.sibnet.ru", "api.yani.tv"],
+      "scriptAsset": "assets/source_modules/sibnet.js"
+    }
+  ]
+}

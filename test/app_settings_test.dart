@@ -1,6 +1,8 @@
 import 'package:anishka/config/image_proxy.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
+import 'package:anishka/data/storage/app_storage.dart';
 import 'package:anishka/data/storage/service_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -158,7 +160,7 @@ void main() {
   );
 
   test(
-    'video libraries are always available in the familiar default order',
+    'bundled video libraries keep their order and obey the runtime gate',
     () async {
       SharedPreferences.setMockInitialValues({
         'enabled_metadata_providers': <String>[],
@@ -167,26 +169,37 @@ void main() {
         'anishka.sources.video.order.v1': ['yani', 'anilibria'],
       });
       final prefs = await SharedPreferences.getInstance();
-      final services = AppServices(prefs: prefs);
+      final storage = await AppStorage.open(
+        prefs,
+        files: BrowserAppDataFiles(prefs),
+      );
+      addTearDown(storage.config.dispose);
+      addTearDown(storage.themes.dispose);
+      final services = AppServices(
+        prefs: prefs,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
       addTearDown(services.dispose);
       expect(services.enabledMetadata.map((provider) => provider.id), [
         'shikimori',
       ]);
       expect(services.enabledSources.map((provider) => provider.id), [
-        'anilibria',
-        'yani',
-        'kodik',
-        'hdrezka',
-        'animevost',
-        'sameband',
-        'anilibme',
-        'sibnet',
+        if (services.canRunSourceModules) ...[
+          'anilibria',
+          'yani',
+          'kodik',
+          'hdrezka',
+          'animevost',
+          'sameband',
+          'anilibme',
+          'sibnet',
+        ],
       ]);
-      expect(services.preferredSourceOrder.take(3), [
-        'anilibria',
-        'yani',
-        'kodik',
-      ]);
+      expect(
+        services.preferredSourceOrder.take(3).toList(),
+        services.canRunSourceModules ? ['anilibria', 'yani', 'kodik'] : isEmpty,
+      );
     },
   );
 
@@ -194,8 +207,23 @@ void main() {
     'voiceover choices update and persist source preference order',
     () async {
       final prefs = await SharedPreferences.getInstance();
-      final services = AppServices(prefs: prefs);
-      expect(services.preferredSourceOrder.take(3), [
+      final storage = await AppStorage.open(
+        prefs,
+        files: BrowserAppDataFiles(prefs),
+      );
+      addTearDown(storage.config.dispose);
+      addTearDown(storage.themes.dispose);
+      final services = AppServices(
+        prefs: prefs,
+        config: storage.config,
+        sourceModules: storage.sourceModules,
+      );
+      if (!services.canRunSourceModules) {
+        expect(services.preferredSourceOrder, isEmpty);
+        services.dispose();
+        return;
+      }
+      expect(services.preferredSourceOrder.take(3).toList(), [
         'anilibria',
         'yani',
         'kodik',
@@ -203,23 +231,33 @@ void main() {
       await services.recordSourceSelection('kodik');
       await services.recordSourceSelection('kodik');
       await services.recordSourceSelection('yani');
-      expect(services.preferredSourceOrder.take(3), [
+      expect(services.preferredSourceOrder.take(3).toList(), [
         'kodik',
         'yani',
         'anilibria',
       ]);
       services.dispose();
 
-      final restored = AppServices(prefs: prefs);
+      final restoredStorage = await AppStorage.open(
+        prefs,
+        files: BrowserAppDataFiles(prefs),
+      );
+      addTearDown(restoredStorage.config.dispose);
+      addTearDown(restoredStorage.themes.dispose);
+      final restored = AppServices(
+        prefs: prefs,
+        config: restoredStorage.config,
+        sourceModules: restoredStorage.sourceModules,
+      );
       addTearDown(restored.dispose);
-      expect(restored.preferredSourceOrder.take(3), [
+      expect(restored.preferredSourceOrder.take(3).toList(), [
         'kodik',
         'yani',
         'anilibria',
       ]);
       expect(
         restored.enabledSources.map((provider) => provider.id),
-        hasLength(8),
+        hasLength(restored.canRunSourceModules ? 8 : 0),
       );
     },
   );

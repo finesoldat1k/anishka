@@ -5,8 +5,8 @@ import 'package:anishka/data/api/sources/embed/embed_http.dart';
 import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:anishka/data/api/sources/yani.dart';
+import 'package:anishka/utils/windows1251.dart';
 import 'package:dio/dio.dart';
-import 'package:enough_convert/windows.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 

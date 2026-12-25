@@ -1,13 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
-import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/api/sources/sibnet.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/utils/windows1251.dart';
 import 'package:dio/dio.dart';
-import 'package:enough_convert/windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -136,7 +134,7 @@ void main() {
   });
 
   test(
-    'repository and playback use direct Sibnet with Yani disabled',
+    'Sibnet playback requires its JavaScript source and has no Dart fallback',
     () async {
       SharedPreferences.setMockInitialValues({
         'enabled_source_providers': ['sibnet'],
@@ -146,9 +144,6 @@ void main() {
         prefs: await SharedPreferences.getInstance(),
         metadataProviders: const [],
         sourceProviders: [_provider(adapter)],
-        embedResolvers: EmbedResolverRegistry([
-          SibnetResolver(dio: _dio(adapter)),
-        ]),
       );
       addTearDown(services.dispose);
       expect(services.isSourceEnabled('yani'), isFalse);
@@ -166,9 +161,7 @@ void main() {
           'resolver_id': episode.resolverId,
         }),
       );
-      expect(stream!.url, 'https://video.sibnet.ru/v/direct.mp4?token=test');
-      expect(stream.headers['Referer'], episode.embedUrl);
-      expect(stream.headers['User-Agent'], isNotEmpty);
+      expect(stream, isNull);
     },
   );
 

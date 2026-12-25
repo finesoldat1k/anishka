@@ -1,34 +1,29 @@
 import 'package:anishka/data/api/service_registry.dart';
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 
-/// Resolves episode streams from direct URLs, providers, or embed players.
+/// Resolves episode streams from direct URLs or registered JS providers.
 ///
 /// Keeps resolution order, timeout handling, and quality-variant caching out of
 /// the application service container, while sharing its provider registry and
-/// in-memory cache. Concrete embed adapters are supplied by the composition root.
+/// in-memory cache. Provider-specific stream extraction stays in JavaScript.
 class StreamResolver {
   StreamResolver({
     required this._registry,
     required this._cache,
-    required this._embedResolvers,
     this.timeout = const Duration(seconds: 20),
   });
 
   final ApiServiceRegistry _registry;
   final UnifiedCache _cache;
-  final EmbedResolverRegistry _embedResolvers;
   final Duration timeout;
 
   /// Resolves an episode to a direct stream with playback headers.
   ///
   /// Resolution order:
   /// 1. A usable direct HLS/MP4 URL attached to the episode, preferring quality.
-  /// 2. A resolver registered for the episode's resolver source.
-  /// 3. A source provider implementing [StreamResolvableSourceProvider].
-  /// 4. An embed resolver matched by the resolver or embed URL.
+  /// 2. The JavaScript source module registered for the episode's resolver.
   Future<ResolvedStream?> resolve(
     AnimeEpisode episode, {
     String quality = 'auto',
@@ -82,56 +77,43 @@ class StreamResolver {
   }) async {
     final resolverSource = episode.resolverSource!;
     final resolverId = episode.resolverId!;
-    final embedUrl = episode.embedUrl?.trim() ?? '';
     final deadline = DateTime.now().add(timeout);
 
     Future<ResolvedStream?> resolve(
       Future<ResolvedStream?> Function() action,
     ) => _safeResolve(action, timeout: deadline.difference(DateTime.now()));
 
-    ResolvedStream? stream;
-
-    final embedResolver = _embedResolvers.byId(resolverSource);
-    if (embedResolver != null) {
-      stream = await resolve(
-        () => embedResolver.resolve(resolverId, quality: quality),
+    final provider = _registry.getSourceProvider(resolverSource);
+    if (provider is StreamResolvableSourceProvider) {
+      final streamProvider = provider as StreamResolvableSourceProvider;
+      return resolve(
+        () => streamProvider.resolveStream(
+          resolverId,
+          ordinal: episode.ordinal,
+          quality: quality,
+        ),
       );
-      if (stream == null && embedUrl.isNotEmpty && embedUrl != resolverId) {
-        stream = await resolve(
-          () => embedResolver.resolve(embedUrl, quality: quality),
-        );
-      }
     }
 
-    if (stream == null) {
-      final provider = _registry.getSourceProvider(resolverSource);
-      if (provider is StreamResolvableSourceProvider) {
-        stream = await resolve(
-          () => (provider as StreamResolvableSourceProvider).resolveStream(
-            resolverId,
+    // Older cached releases may store the embed implementation name rather
+    // than the owning Yani module. Keep compatibility by delegating only to
+    // the JS module; there is deliberately no Dart embed-resolver fallback.
+    if (resolverSource != 'yani') {
+      final yani = _registry.getSourceProvider('yani');
+      if (yani is StreamResolvableSourceProvider) {
+        final streamProvider = yani as StreamResolvableSourceProvider;
+        return resolve(
+          () => streamProvider.resolveStream(
+            episode.embedUrl?.trim().isNotEmpty == true
+                ? episode.embedUrl!.trim()
+                : resolverId,
             ordinal: episode.ordinal,
             quality: quality,
           ),
         );
       }
     }
-
-    if (stream == null &&
-        _embedResolvers.findFor(resolverId)?.id != embedResolver?.id) {
-      stream = await resolve(
-        () => _embedResolvers.resolve(resolverId, quality: quality),
-      );
-    }
-    if (stream == null &&
-        embedUrl.isNotEmpty &&
-        embedUrl != resolverId &&
-        _embedResolvers.findFor(embedUrl)?.id != embedResolver?.id) {
-      stream = await resolve(
-        () => _embedResolvers.resolve(embedUrl, quality: quality),
-      );
-    }
-
-    return stream;
+    return null;
   }
 
   /// Caches the selected stream and every usable quality variant it returned.

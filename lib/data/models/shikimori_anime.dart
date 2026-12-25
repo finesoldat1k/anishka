@@ -1,5 +1,6 @@
 // Shikimori anime models for catalog/search.
 import 'package:anishka/config/shikimori_config.dart';
+import 'package:anishka/data/models/anime_relation.dart';
 import 'package:anishka/utils/format.dart';
 import 'package:anishka/utils/json_utils.dart';
 
@@ -18,6 +19,7 @@ class ShikimoriAnime {
     required this.url,
     this.airedOn,
     this.releasedOn,
+    this.relationType,
   });
 
   final int id;
@@ -33,6 +35,12 @@ class ShikimoriAnime {
   final String? airedOn;
   final String? releasedOn;
 
+  /// Relationship to the anime from which this entry was opened.
+  ///
+  /// It is populated only for related-release results and stays null for
+  /// ordinary catalog cards.
+  final AnimeRelationType? relationType;
+
   factory ShikimoriAnime.fromJson(Map<String, dynamic> json) {
     return ShikimoriAnime(
       id: asInt(json['id']) ?? 0,
@@ -47,14 +55,18 @@ class ShikimoriAnime {
       url: (asString(json['url']) ?? '').lc,
       airedOn: asString(json['aired_on']),
       releasedOn: asString(json['released_on']),
+      relationType: AnimeRelationType.fromApi(asString(json['relation'])),
     );
   }
 
   /// Display title (russian preferred).
   String get displayTitle => russian.isNotEmpty ? russian : name;
 
-  /// Copy with a replacement image, used by optional poster fallbacks.
-  ShikimoriAnime copyWith({ShikimoriImage? image}) {
+  /// Copy with optional presentation fields replaced.
+  ShikimoriAnime copyWith({
+    ShikimoriImage? image,
+    AnimeRelationType? relationType,
+  }) {
     return ShikimoriAnime(
       id: id,
       name: name,
@@ -68,8 +80,11 @@ class ShikimoriAnime {
       url: url,
       airedOn: airedOn,
       releasedOn: releasedOn,
+      relationType: relationType ?? this.relationType,
     );
   }
+
+  String? get relationLabel => relationType?.label;
 
   /// Poster URL for lists (preview size, with graceful fallbacks).
   String? get posterUrl =>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
@@ -55,6 +57,7 @@ class DetailsViewModel extends ViewModel {
 
   Future<void> load({bool refresh = false}) async {
     if (isDisposed) return;
+    _prefetchSources();
     final generation = beginRequest();
     _requestPending = true;
     _refreshing = refresh;
@@ -101,6 +104,17 @@ class DetailsViewModel extends ViewModel {
         notifyChanges();
       }
     }
+  }
+
+  void _prefetchSources() {
+    if (_anime?.hasEpisodes == true) return;
+    if (_repository is! AnimeSourcePrefetcher) return;
+    final prefetcher = _repository as AnimeSourcePrefetcher;
+    unawaited(
+      prefetcher
+          .prefetchAnimeSources(animeId, titleHint: preview?.displayTitle)
+          .catchError((Object _) {}),
+    );
   }
 
   void _rememberVisited(ShikimoriAnimeDetails details) {

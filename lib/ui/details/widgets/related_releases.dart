@@ -39,6 +39,7 @@ class RelatedReleases extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasItems = items.isNotEmpty;
+    final hasRelationTypes = items.any((anime) => anime.relationType != null);
     final cardWidth = compact ? 138.0 : 156.0;
     final railHeight = animeCardExtent(context, cardWidth, dense: true);
 
@@ -108,7 +109,7 @@ class RelatedReleases extends StatelessWidget {
           loading
               ? 'загружаем связанные релизы...'
               : hasItems
-              ? '${releasesLabel(items.length)} · вся история по порядку'
+              ? '${releasesLabel(items.length)} · ${hasRelationTypes ? 'с типами связей' : 'по франшизе'}'
               : 'в каталоге shikimori нет связанных релизов для этого тайтла.',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

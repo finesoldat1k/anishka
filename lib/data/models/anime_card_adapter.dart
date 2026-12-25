@@ -29,6 +29,7 @@ class AnimeCardAdapter {
       year: anime.year,
       episodeCount: _catalogEpisodeCount(anime.episodes, anime.episodesAired),
       statusLabel: anime.statusLabel,
+      relationLabel: anime.relationLabel,
       isOngoing: anime.status == 'ongoing',
       libraryId: anime.id,
     ),
@@ -58,6 +59,7 @@ class AnimeCardAdapter {
     required this.isOngoing,
     required this.libraryId,
     this.ageRating,
+    this.relationLabel,
   });
 
   final int id;
@@ -67,6 +69,7 @@ class AnimeCardAdapter {
   final int? year;
   final int? episodeCount;
   final String? ageRating;
+  final String? relationLabel;
   final String statusLabel;
   final bool isOngoing;
 

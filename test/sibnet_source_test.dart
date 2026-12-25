@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:anishka/data/api/sources/embed/embed_resolver.dart';
 import 'package:anishka/data/api/sources/embed/sibnet_resolver.dart';
 import 'package:anishka/data/api/sources/sibnet.dart';
 import 'package:anishka/data/models/anime_episode.dart';
@@ -68,7 +67,6 @@ void main() {
       final services = AppServices(
         prefs: await SharedPreferences.getInstance(),
         sourceProviders: [Sibnet(dio: dio, siteDio: dio)],
-        embedResolvers: EmbedResolverRegistry([SibnetResolver(dio: dio)]),
       );
       addTearDown(services.dispose);
       expect(services.isSourceEnabled('sibnet'), isTrue);
@@ -80,16 +78,7 @@ void main() {
           'resolver_id': 'https://video.sibnet.ru/shell.php?videoid=123',
         }),
       );
-      expect(stream, isNotNull);
-      expect(
-        stream!.url,
-        'https://video.sibnet.ru/v/episode.mp4?token=test&quality=720',
-      );
-      expect(
-        stream.headers['Referer'],
-        'https://video.sibnet.ru/shell.php?videoid=123',
-      );
-      expect(stream.headers['User-Agent'], isNotEmpty);
+      expect(stream, isNull);
     },
   );
 

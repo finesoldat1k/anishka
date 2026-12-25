@@ -27,3 +27,10 @@ abstract interface class AnimeDetailsRepository {
     void Function(AnimeWithSources partial)? onPartial,
   });
 }
+
+/// Optional capability for starting the source lookup before the user opens
+/// the voiceover picker. Implementations should share the same source cache as
+/// [AnimeDetailsRepository.getAnimeWithSources].
+abstract interface class AnimeSourcePrefetcher {
+  Future<void> prefetchAnimeSources(int shikimoriId, {String? titleHint});
+}

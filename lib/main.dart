@@ -17,7 +17,11 @@ Future<void> main() async {
 
   final preferences = await SharedPreferences.getInstance();
   final storage = await AppStorage.open(preferences);
-  final services = AppServices(prefs: preferences, config: storage.config);
+  final services = AppServices(
+    prefs: preferences,
+    config: storage.config,
+    sourceModules: storage.sourceModules,
+  );
   final library = LibraryStore(preferences);
   final search = SearchStore(preferences);
   final playback = PlaybackSettingsStore(preferences, config: storage.config);

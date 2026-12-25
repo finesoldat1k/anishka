@@ -1,3 +1,5 @@
+import 'package:anishka/data/api/sources/source_provider.dart';
+import 'package:anishka/data/api/sources/unified_source.dart';
 import 'package:anishka/data/models/anime_episode.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_source.dart';
@@ -24,7 +26,13 @@ void main() {
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      final services = AppServices(prefs: prefs);
+      final services = AppServices(
+        prefs: prefs,
+        sourceProviders: [
+          for (final id in ['anilibria', 'yani', 'kodik'])
+            _TestSourceProvider(id),
+        ],
+      );
       final library = LibraryStore(prefs);
       final settings = PlaybackSettingsStore(prefs);
       addTearDown(services.dispose);
@@ -249,4 +257,26 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+class _TestSourceProvider implements SourceProvider {
+  const _TestSourceProvider(this.id);
+
+  @override
+  final String id;
+
+  @override
+  String get displayName => id;
+
+  @override
+  Future<List<UnifiedSource>> findByShikimoriId(
+    int shikimoriId, {
+    String? nameHint,
+  }) async => const [];
+
+  @override
+  Future<UnifiedSource?> getSource(String sourceId) async => null;
+
+  @override
+  Future<List<UnifiedSource>> search(String query) async => const [];
 }

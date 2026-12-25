@@ -14,11 +14,13 @@ import 'package:anishka/data/api/service_registry.dart';
 import 'package:anishka/data/cache/unified_cache.dart';
 import 'package:anishka/data/mappers/anime_model_mapper.dart';
 import 'package:anishka/data/models/anime_episode.dart';
+import 'package:anishka/data/models/anime_relation.dart';
 import 'package:anishka/data/models/anime_release.dart';
 import 'package:anishka/data/models/anime_search_filters.dart';
 import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
+import 'package:anishka/data/repositories/anime_details_repository.dart';
 import 'package:anishka/data/repositories/anime_metadata_merger.dart';
 import 'package:anishka/data/repositories/anime_poster_enricher.dart';
 import 'package:anishka/data/repositories/anime_repository.dart';
@@ -39,7 +41,7 @@ const _searchTtl = Duration(minutes: 5);
 const _emptyListTtl = Duration(minutes: 1);
 
 /// Unified repository using the provider architecture.
-class UnifiedRepository implements AnimeRepository {
+class UnifiedRepository implements AnimeRepository, AnimeSourcePrefetcher {
   UnifiedRepository({
     required this._registry,
     required this._cache,
@@ -204,6 +206,9 @@ class UnifiedRepository implements AnimeRepository {
   List<T> _immutableItems<T>(Iterable<T> items) => List<T>.unmodifiable(
     items.map((item) {
       if (item is UnifiedMetadata) return item.immutableSnapshot() as T;
+      if (item is RelatedAnimeMetadata) {
+        return item.immutableSnapshot() as T;
+      }
       return item;
     }),
   );
@@ -408,7 +413,7 @@ class UnifiedRepository implements AnimeRepository {
     );
   }
 
-  /// Returns at most [limit] related entries for a trimmed franchise name.
+  /// Returns at most [limit] entries matching a Shikimori franchise.
   ///
   /// Concurrent requests and refreshes share one load. Non-empty lists are
   /// cached for twelve hours and successful empty responses for one minute.
@@ -430,6 +435,40 @@ class UnifiedRepository implements AnimeRepository {
         trimmed,
         limit: limit,
       )).take(limit).toList(),
+      ttl: _franchiseTtl,
+      refresh: refresh,
+    );
+  }
+
+  /// Loads confirmed anime-to-anime relationships from a provider that owns
+  /// the canonical ID graph. Manga entries, invalid IDs, the current anime and
+  /// duplicate target IDs are discarded before the result reaches the UI.
+  Future<List<RelatedAnimeMetadata>> getRelatedByAnimeId(
+    int shikimoriId, {
+    bool refresh = false,
+    int limit = 30,
+  }) async {
+    if (shikimoriId <= 0 || limit <= 0) return const [];
+    final providers = _registry.enabledMetadata
+        .whereType<RelatedMetadataProvider>()
+        .where((provider) => provider.id == 'shikimori')
+        .toList();
+    if (providers.isEmpty) return const [];
+
+    return _loadOptionalMetadataList<RelatedAnimeMetadata>(
+      cacheKey: CacheKeys.shikimoriRelated(shikimoriId, limit),
+      providers: providers,
+      load: (provider) async {
+        final relatedProvider = provider as RelatedMetadataProvider;
+        final items = await relatedProvider.getRelatedByAnimeId(
+          shikimoriId,
+          limit: limit,
+        );
+        return _sanitizeRelatedMetadata(
+          items,
+          currentId: shikimoriId,
+        ).take(limit).toList();
+      },
       ttl: _franchiseTtl,
       refresh: refresh,
     );
@@ -560,6 +599,22 @@ class UnifiedRepository implements AnimeRepository {
           : (_registry.enabledSources.isEmpty ? Duration.zero : _emptyListTtl),
       forceRefresh: refresh,
     );
+  }
+
+  /// Starts the source lookup from the anime details page. The request is
+  /// intentionally fire-and-forget at the UI boundary; failures remain
+  /// retryable and never turn a metadata page into an error.
+  @override
+  Future<void> prefetchAnimeSources(
+    int shikimoriId, {
+    String? titleHint,
+  }) async {
+    if (shikimoriId <= 0) return;
+    try {
+      await findSourcesByShikimoriId(shikimoriId, nameHint: titleHint);
+    } catch (_) {
+      // The actual voiceover page will retry through the same repository.
+    }
   }
 
   /// Supplies optional metadata to the source loader without requiring it.
@@ -704,28 +759,125 @@ class UnifiedRepository implements AnimeRepository {
     );
   }
 
-  /// Removes the current title from related entries and orders them by year.
-  /// Uses the shared, bounded franchise load and forwards explicit refreshes.
+  /// Combines confirmed relationships with same-kind franchise entries so
+  /// incomplete direct relation graphs do not hide other main releases.
+  /// Confirmed links keep their exact relation; franchise-only links are
+  /// labelled as `часть франшизы` to distinguish the inferred association.
   Future<List<ShikimoriAnime>> _loadRelated(
     UnifiedMetadata base, {
     required bool refresh,
   }) async {
+    final directProvider = _registry.enabledMetadata
+        .whereType<RelatedMetadataProvider>()
+        .where((provider) => provider.id == 'shikimori')
+        .firstOrNull;
+    if (directProvider != null) {
+      final related = <int, ShikimoriAnime>{};
+      final franchise = base.franchise?.trim() ?? '';
+      final directRequest = getRelatedByAnimeId(
+        base.shikimoriId,
+        refresh: refresh,
+      ).catchError((Object _) => <RelatedAnimeMetadata>[]);
+      final franchiseRequest = franchise.isEmpty
+          ? Future.value(const <UnifiedMetadata>[])
+          : getRelatedByFranchise(
+              franchise,
+              refresh: refresh,
+            ).catchError((Object _) => <UnifiedMetadata>[]);
+      final results = await Future.wait<Object>([
+        directRequest,
+        franchiseRequest,
+      ]);
+      final directItems = results[0] as List<RelatedAnimeMetadata>;
+      final franchiseItems = results[1] as List<UnifiedMetadata>;
+
+      for (final item in directItems) {
+        related[item.anime.shikimoriId] = _mapper
+            .toAnime(item.anime)
+            .copyWith(relationType: item.relationType);
+      }
+
+      final mainKind = base.kind?.trim().toLowerCase();
+      for (final metadata in franchiseItems) {
+        final id = metadata.shikimoriId;
+        final kind = metadata.kind?.trim().toLowerCase();
+        if (id <= 0 ||
+            metadata.id != id ||
+            id == base.shikimoriId ||
+            metadata.title.trim().isEmpty ||
+            (mainKind != null && mainKind.isNotEmpty && kind != mainKind)) {
+          continue;
+        }
+        related.putIfAbsent(
+          id,
+          () => _mapper
+              .toAnime(metadata)
+              .copyWith(relationType: AnimeRelationType.franchise),
+        );
+      }
+
+      return _sortRelated(related.values.take(30));
+    }
+
     final franchise = base.franchise;
     if (franchise == null || franchise.isEmpty) return const [];
     try {
       final items = await getRelatedByFranchise(franchise, refresh: refresh);
-      final filtered = items
-          .where((anime) => anime.shikimoriId != base.shikimoriId)
-          .toList();
-      filtered.sort((a, b) {
-        final aYear = a.year ?? 9999;
-        final bYear = b.year ?? 9999;
-        return aYear.compareTo(bYear);
-      });
-      return filtered.map(_mapper.toAnime).toList();
+      final seen = <int>{};
+      final fallback = <ShikimoriAnime>[];
+      for (final metadata in items) {
+        final id = metadata.shikimoriId;
+        if (id <= 0 ||
+            id == base.shikimoriId ||
+            metadata.title.trim().isEmpty ||
+            !seen.add(id)) {
+          continue;
+        }
+        fallback.add(
+          _mapper
+              .toAnime(metadata)
+              .copyWith(relationType: AnimeRelationType.franchise),
+        );
+      }
+      return _sortRelated(fallback);
     } catch (_) {
       return const [];
     }
+  }
+
+  List<RelatedAnimeMetadata> _sanitizeRelatedMetadata(
+    Iterable<RelatedAnimeMetadata> items, {
+    required int currentId,
+  }) {
+    final seen = <int>{};
+    final result = <RelatedAnimeMetadata>[];
+    for (final item in items) {
+      final metadata = item.anime;
+      final id = metadata.shikimoriId;
+      if (id <= 0 ||
+          metadata.id != id ||
+          id == currentId ||
+          metadata.title.trim().isEmpty ||
+          !seen.add(id)) {
+        continue;
+      }
+      result.add(item.immutableSnapshot());
+    }
+    return result;
+  }
+
+  List<ShikimoriAnime> _sortRelated(Iterable<ShikimoriAnime> items) {
+    final result = items.toList();
+    result.sort((a, b) {
+      final byYear = (a.year ?? 9999).compareTo(b.year ?? 9999);
+      if (byYear != 0) return byYear;
+      final byRelation = (a.relationLabel ?? '').compareTo(
+        b.relationLabel ?? '',
+      );
+      if (byRelation != 0) return byRelation;
+      return a.id.compareTo(b.id);
+    });
+    return List.unmodifiable(result);
   }
 
   /// Deduplicates studios within each provider and translation, then sorts them.
