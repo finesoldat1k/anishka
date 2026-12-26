@@ -347,6 +347,8 @@ void main() {
         'аудио',
         'субтитры',
         'воспроизведение',
+        'библиотека',
+        'источники',
         'данные',
         'о приложении',
       ]) {
@@ -357,7 +359,7 @@ void main() {
             find.byKey(const ValueKey('playback-volume-slider')),
             findsOneWidget,
           );
-          expect(find.text('язык аудио'), findsOneWidget);
+          expect(find.text('язык аудиодорожки'), findsOneWidget);
         }
         if (section == 'воспроизведение') {
           expect(
@@ -792,6 +794,7 @@ void main() {
             AnimeEpisode.fromJson({
               'id': 'episode-$index',
               'ordinal': index * 2,
+              'duration': 1440,
               'hls_1080': 'https://example.com/$index.m3u8',
             }),
         ],
@@ -802,11 +805,14 @@ void main() {
         subtitle: '',
         source: 'test',
       );
-      fixture.library.saveProgress(
-        releaseId: release.id,
-        episode: 148,
-        voice: voice.id,
-      );
+      // Return to an already watched row: show both history and resume state.
+      for (final ordinal in [148, 150, 148]) {
+        fixture.library.saveProgress(
+          releaseId: release.id,
+          episode: ordinal,
+          voice: voice.id,
+        );
+      }
       await fixture.pump(
         tester,
         EpisodesScreen(
@@ -831,6 +837,7 @@ void main() {
       );
       expect(current.hitTestable(), findsOneWidget);
       expect(tester.widget<EpisodeCard>(current).episode.ordinal, 148);
+      expect(tester.widget<EpisodeCard>(current).watched, isTrue);
       expect(
         tester.getCenter(current).dy,
         closeTo(viewport.size.height / 2, 1),

@@ -60,8 +60,7 @@ class DetailsHero extends StatelessWidget {
     final note = !hasEpisodes
         ? 'серии ещё не вышли — загляните позже'
         : progress != null
-        ? progress.watchedEpisodes.contains(progress.episode) &&
-                  progress.positionSeconds == 0
+        ? progress.episodeCompleted
               ? 'просмотрена серия ${progress.episode}'
               : 'вы остановились на серии ${progress.episode}'
         : null;

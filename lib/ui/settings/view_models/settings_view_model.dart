@@ -213,13 +213,22 @@ class SettingsViewModel extends ViewModel {
         return 'источник «${module.displayName.toLowerCase()}» установлен';
       });
 
-  Future<void> removeSourceModule(String id) async {
-    if (isDisposed) return;
-    try {
-      await _services.removeSourceModule(id);
-      publishNotice('внешний источник удалён');
-    } catch (error) {
-      publishNotice(fileError(error));
-    }
-  }
+  Future<void> removeSourceModule(String id) =>
+      _transfer(_Transfer.sourceModule, () async {
+        await _services.removeSourceModule(id);
+        return 'внешний источник удалён';
+      });
+
+  Future<void> reloadSources() => _transfer(_Transfer.sourceModule, () async {
+    await _services.reloadSourcePackages();
+    return _services.sourceWarnings.isEmpty
+        ? 'список источников обновлён'
+        : 'при загрузке источников возникли ошибки';
+  });
+
+  Future<void> resetSourceUsage() =>
+      _transfer(_Transfer.sourceModule, () async {
+        await _services.resetSourceUsage();
+        return 'статистика выбора источников сброшена';
+      });
 }

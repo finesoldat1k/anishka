@@ -91,6 +91,13 @@ void main() {
     expect(store.warnings, hasLength(5));
     expect(store.bundledModules, hasLength(8));
     expect(store.installedModules.single.id, 'good');
+    final package = store.packages.last;
+    expect(package.scriptNames['good'], 'example.js');
+    expect(package.warnings, hasLength(4));
+    expect(
+      package.warnings.every((warning) => warning.startsWith('community')),
+      isTrue,
+    );
     expect(await store.trustFor(store.installedModules.single), isNull);
   });
 
@@ -136,6 +143,7 @@ void main() {
     expect(registry.allSources.skip(8).map((p) => p.id), ['second', 'first']);
     final previous = store.modules.last;
     await store.saveTrust(previous, true);
+    expect(services.sourceTrust(previous), SourceModuleTrust.allowed);
     await change(
       () => files.writeAtomic(
         'sources/community/one.js',
@@ -144,6 +152,10 @@ void main() {
       () => !store.isCurrent(previous),
     );
     expect(await store.trustFor(store.modules.last), isNull);
+    expect(
+      services.sourceTrust(store.modules.last),
+      SourceModuleTrust.undecided,
+    );
     expect(store.isCurrent(builtIn), isTrue);
     await change(
       () => files.writeAtomic(

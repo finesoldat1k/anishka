@@ -1,6 +1,9 @@
 import 'package:anishka/data/cache/cache_service.dart';
 import 'package:anishka/data/models/theme_palette.dart';
 import 'package:anishka/data/services/app_services.dart';
+import 'package:anishka/data/services/source_modules/source_module.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor.dart';
+import 'package:anishka/data/services/source_modules/source_module_store.dart';
 import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
@@ -21,6 +24,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/anime_fixtures.dart';
 
 void main() {
   for (final width in [360.0, 1280.0]) {
@@ -86,6 +91,8 @@ void main() {
         'аудио',
         'субтитры',
         'воспроизведение',
+        'библиотека',
+        'источники',
         'данные',
         'о приложении',
       ]) {
@@ -97,12 +104,13 @@ void main() {
         }
         if (section == 'аудио') {
           expect(find.text('громкость'), findsOneWidget);
-          expect(find.text('язык аудио'), findsOneWidget);
+          expect(find.text('язык при выборе озвучки'), findsOneWidget);
+          expect(find.text('язык аудиодорожки'), findsOneWidget);
           expect(find.text('язык субтитров'), findsNothing);
         }
         if (section == 'субтитры') {
           expect(find.text('язык субтитров'), findsOneWidget);
-          expect(find.text('язык аудио'), findsNothing);
+          expect(find.text('язык аудиодорожки'), findsNothing);
         }
         if (section == 'воспроизведение') {
           expect(find.text('следующие серии'), findsOneWidget);
@@ -198,18 +206,130 @@ void main() {
     },
   );
 
-  testWidgets('data tab exposes JSON export and import actions', (
-    tester,
-  ) async {
-    await _pumpSettings(tester, const Size(1280, 900));
-    await tester.tap(find.byKey(const ValueKey('settings-tab-данные')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'library shows visits, playback and full backups separately from configuration',
+    (tester) async {
+      await _pumpSettings(tester, const Size(1280, 900), useFiles: true);
+      final library = tester
+          .element(find.byType(SettingsScreen))
+          .read<LibraryStore>();
+      final anime = animeDetails(21, playable: true).sources.single.release;
+      library
+        ..recordOpened(20)
+        ..toggleFavorite(anime)
+        ..setStatus(anime, CollectionStatus.watching)
+        ..saveProgress(releaseId: 21, episode: 1, voice: 'a')
+        ..saveProgress(releaseId: 21, episode: 5, voice: 'b')
+        ..saveProgress(releaseId: 42, episode: 2, voice: 'a');
+      await _selectSettingsSection(tester, 'библиотека');
 
-    expect(find.byKey(const ValueKey('backup-export')), findsOneWidget);
-    expect(find.byKey(const ValueKey('backup-import')), findsOneWidget);
-    expect(find.byKey(const ValueKey('config-export')), findsOneWidget);
-    expect(find.byKey(const ValueKey('config-import')), findsOneWidget);
-  });
+      void expectCount(String label, String value) {
+        final row = find
+            .ancestor(of: find.text(label), matching: find.byType(Row))
+            .first;
+        expect(
+          find.descendant(of: row, matching: find.text(value)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+
+      expectCount('записей аниме', '3');
+      expectCount('аниме с прогрессом', '2');
+      expectCount('просмотрено серий', '1');
+      library.saveProgress(releaseId: 21, episode: 6, voice: 'b');
+      await tester.pumpAndSettle();
+      expectCount('просмотрено серий', '2');
+
+      expect(find.byKey(const ValueKey('backup-export')), findsOneWidget);
+      expect(find.byKey(const ValueKey('backup-import')), findsOneWidget);
+      expect(find.byKey(const ValueKey('config-export')), findsNothing);
+      final files = find.text('файлы библиотеки');
+      await tester.ensureVisible(files);
+      await tester.tap(files);
+      await tester.pumpAndSettle();
+      expect(find.text('папка библиотеки'), findsOneWidget);
+      expect(find.text('хранилище браузера/library/anime'), findsOneWidget);
+      expect(find.byTooltip('открыть папку: папка библиотеки'), findsNothing);
+
+      await _selectSettingsSection(tester, 'данные');
+      expect(find.byKey(const ValueKey('backup-export')), findsNothing);
+      expect(find.text('пакеты источников'), findsNothing);
+      expect(find.byKey(const ValueKey('config-export')), findsOneWidget);
+      expect(find.byKey(const ValueKey('config-import')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'sources show manifest details and reset frequency independently of progress',
+    (tester) async {
+      final services = await _pumpSettings(
+        tester,
+        const Size(360, 800),
+        useFiles: true,
+      );
+      final library = tester
+          .element(find.byType(SettingsScreen))
+          .read<LibraryStore>();
+      library.saveProgress(releaseId: 21, episode: 64, voice: 'kodik_42');
+      await tester.runAsync(
+        () => services.settingsStore.setSourceUsage({'kodik': 5}),
+      );
+      await _selectSettingsSection(tester, 'источники');
+      expect(find.text('пакетов: 1 · видеобиблиотек: 8'), findsOneWidget);
+      final package = find.byKey(const ValueKey('source-package-anishka'));
+      await tester.ensureVisible(package);
+      await tester.tap(package);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kodik.js · выборов: 5'), findsOneWidget);
+      expect(find.textContaining('kodik-api.com'), findsOneWidget);
+      expect(find.text('встроенный модуль'), findsNWidgets(8));
+      expect(find.text('удалить источник'), findsNothing);
+      final reset = find.text('сбросить статистику');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(services.sourceUsage, isEmpty);
+      expect(find.textContaining('kodik.js · выборов: 0'), findsOneWidget);
+      expect(library.progressFor(21)?.voice, 'kodik_42');
+      expect(library.progressFor(21)?.episode, 64);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'imported module trust updates in place and only imported modules have removal',
+    (tester) async {
+      final services = await _pumpSettings(tester, const Size(1280, 900));
+      final module = SourceModule(
+        id: 'example',
+        displayName: 'Дополнительный источник',
+        version: '2',
+        hosts: ['example.org'],
+        script: 'module.exports = {};',
+      );
+      final store = services.modules;
+      await store.install(module);
+      await _selectSettingsSection(tester, 'источники');
+      expect(find.text('пакетов: 1 · видеобиблиотек: 1'), findsOneWidget);
+      final package = find.byKey(const ValueKey('source-package-example'));
+      await tester.ensureVisible(package);
+      await tester.tap(package);
+      await tester.pumpAndSettle();
+      expect(find.text('нужно разрешение на запуск'), findsOneWidget);
+      await store.saveTrust(module, false);
+      await tester.pumpAndSettle();
+      expect(find.text('запуск запрещён'), findsOneWidget);
+      final remove = find.text('удалить источник');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('пакетов: 0 · видеобиблиотек: 0'), findsOneWidget);
+      expect(store.importedModules, isEmpty);
+      expect(store.trustStatus(module), SourceModuleTrust.undecided);
+    },
+    skip: !sourceModuleRuntimeSupported,
+  );
 
   testWidgets('theme selection uses a quiet border and icon-only actions', (
     tester,
@@ -248,7 +368,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('копия перед импортом'), findsOneWidget);
-    expect(find.text('папка библиотеки'), findsOneWidget);
+    expect(find.text('папка библиотеки'), findsNothing);
     expect(find.byTooltip('скопировать путь: настройки'), findsNothing);
     expect(find.byTooltip('открыть папку: настройки'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -411,7 +531,7 @@ void main() {
     await tester.tap(subtitles);
     await tester.pumpAndSettle();
     expect(find.text('язык субтитров'), findsOneWidget);
-    expect(find.text('язык аудио'), findsNothing);
+    expect(find.text('язык аудиодорожки'), findsNothing);
     expect(find.text('разделы настроек'), findsNothing);
   });
 
@@ -654,13 +774,17 @@ Future<_Services> _pumpSettings(
     themeRepository: storage?.themes,
   );
   final playback = PlaybackSettingsStore(prefs, config: storage?.config);
-  final services = _Services(prefs, config: storage?.config);
+  final modules =
+      storage?.sourceModules ?? SourceModuleStore(BrowserAppDataFiles(prefs));
+  if (storage == null) await modules.initialize();
+  final services = _Services(prefs, config: storage?.config, modules: modules);
   final library = storage?.library ?? LibraryStore(prefs);
   addTearDown(library.dispose);
   if (storage != null) {
     addTearDown(storage.config.dispose);
     addTearDown(storage.themes.dispose);
   }
+  addTearDown(modules.dispose);
   addTearDown(settings.dispose);
   addTearDown(playback.dispose);
   addTearDown(services.dispose);
@@ -724,7 +848,9 @@ Future<void> _selectSettingsSection(WidgetTester tester, String section) async {
 }
 
 class _Services extends AppServices {
-  _Services(SharedPreferences prefs, {super.config}) : super(prefs: prefs);
+  _Services(SharedPreferences prefs, {super.config, required this.modules})
+    : super(prefs: prefs, sourceModules: modules);
+  final SourceModuleStore modules;
   int clears = 0;
   @override
   Future<CacheStats> cacheStats() async => CacheStats.empty;

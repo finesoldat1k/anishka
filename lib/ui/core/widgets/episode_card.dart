@@ -181,7 +181,16 @@ class _EpisodeCardState extends State<EpisodeCard>
                               spacing: 8,
                               runSpacing: 2,
                               children: [
-                                Text('серия ${episode.ordinal}'),
+                                if (widget.watched)
+                                  Text(
+                                    'просмотрено',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.success,
+                                    ),
+                                  )
+                                else
+                                  Text('серия ${episode.ordinal}'),
                                 if (episode.duration != null)
                                   Text(formatDuration(episode.duration!)),
                                 if (widget.current)

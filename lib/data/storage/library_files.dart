@@ -2,12 +2,20 @@ import 'dart:convert';
 
 import 'package:anishka/data/storage/app_data_files.dart';
 
+typedef LibraryPaths = ({String directory, String anime, bool isVirtual});
+
 /// JSON files belonging to the local library. A playback checkpoint only
 /// dirties its own file, even when there are many items in the collections.
 class LibraryFiles {
   LibraryFiles(this._files);
 
   final AppDataFiles _files;
+  LibraryPaths get paths => (
+    directory: _files.pathFor('library'),
+    anime: _files.pathFor('library/anime'),
+    isVirtual: _files.isVirtual,
+  );
+
   static const categories = ['favorites', 'watching', 'completed', 'planned'];
   static String listPath(String category) => 'library/$category.json';
   static String animePath(int id) => 'library/anime/$id.json';

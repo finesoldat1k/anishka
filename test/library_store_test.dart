@@ -201,6 +201,9 @@ void main() {
       ];
       store.saveProgress(releaseId: 42, episode: 9, voice: 'a', watched: true);
       expect(store.progressFor(42)!.continuationIn(episodes), 12);
+      final legacy = store.progressFor(42)!.toJson()
+        ..remove('episode_completed');
+      expect(WatchProgress.fromJson(legacy)!.continuationIn(episodes), 12);
       store.saveProgress(
         releaseId: -42,
         episode: 12,

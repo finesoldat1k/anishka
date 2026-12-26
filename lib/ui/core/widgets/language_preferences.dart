@@ -52,8 +52,8 @@ class AudioLanguagePreferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PreferenceCard(
     icon: AppIcons.speakerHigh,
-    title: 'язык аудио',
-    subtitle: 'предпочтительная звуковая дорожка в плеере',
+    title: 'язык аудиодорожки',
+    subtitle: 'какую дорожку выбрать в плеере, если у видео их несколько',
     child: PreferenceChoices<AudioLanguagePreference>(
       value: value,
       options: [

@@ -35,7 +35,16 @@ class SourceModuleStore extends ChangeNotifier {
   Future<void> _pending = Future.value();
 
   String get directory => files.pathFor('sources');
-  List<SourcePackage> get packages => _packages;
+  List<SourcePackage> get packages {
+    if (files is SourcePackageFiles || _modules.isEmpty) return _packages;
+    return List.unmodifiable([
+      ..._packages,
+      for (final module in _modules)
+        if (!_originals.containsKey(module.id))
+          SourcePackage.fromImport(module),
+    ]);
+  }
+
   List<String> get warnings => _warnings;
   int _revision = 0;
   int get revision => _revision;
@@ -178,6 +187,7 @@ class SourceModuleStore extends ChangeNotifier {
       await _watch(disk, folders);
       for (final folder in folders) {
         try {
+          final warningStart = warnings.length;
           final package = await SourcePackage.read(
             folder: folder,
             readFile: (file) => disk.readSourceFile(folder, file),
@@ -209,7 +219,9 @@ class SourceModuleStore extends ChangeNotifier {
             }
             if (package.imported) imports.add(current);
           }
-          packages.add(package.withModules(loaded));
+          packages.add(
+            package.withModules(loaded, warnings.skip(warningStart)),
+          );
         } catch (error) {
           final message = error is FormatException
               ? error.message
@@ -377,12 +389,23 @@ class SourceModuleStore extends ChangeNotifier {
   /// Returns null when the stored decision belongs to an older script.
   Future<bool?> trustFor(SourceModule module) async {
     await initialize();
-    if (isBundled(module)) return true;
+    return switch (trustStatus(module)) {
+      SourceModuleTrust.bundled || SourceModuleTrust.allowed => true,
+      SourceModuleTrust.denied => false,
+      SourceModuleTrust.undecided => null,
+    };
+  }
+
+  /// Read the current decision without running the script or prompting.
+  SourceModuleTrust trustStatus(SourceModule module) {
+    if (isBundled(module)) return SourceModuleTrust.bundled;
     final decision = _trust[module.id];
     if (decision == null || decision.fingerprint != module.fingerprint) {
-      return null;
+      return SourceModuleTrust.undecided;
     }
-    return decision.allowed;
+    return decision.allowed
+        ? SourceModuleTrust.allowed
+        : SourceModuleTrust.denied;
   }
 
   Future<void> saveTrust(SourceModule module, bool allowed) =>
@@ -394,6 +417,7 @@ class SourceModuleStore extends ChangeNotifier {
           );
         await _writeTrust(trust);
         _trust = Map.unmodifiable(trust);
+        if (!_disposed) notifyListeners();
       });
 
   Future<List<SourceModule>> _readModules() async {

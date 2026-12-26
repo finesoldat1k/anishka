@@ -224,7 +224,12 @@ try {
   await section('settings', async () => {
     await go('/settings');
     await screenshot('settings-appearance');
-    for (const [label, name] of [['темы', 'settings-themes'], ['видео', 'settings-video'], ['аудио', 'settings-audio'], ['субтитры', 'settings-subtitles'], ['воспроизведение', 'settings-playback'], ['данные', 'settings-data'], ['о приложении', 'about']]) {
+    for (const [label, name] of [
+      ['темы', 'settings-themes'], ['видео', 'settings-video'], ['аудио', 'settings-audio'],
+      ['субтитры', 'settings-subtitles'], ['воспроизведение', 'settings-playback'],
+      ['библиотека', 'settings-library'], ['источники', 'settings-sources'],
+      ['данные', 'settings-data'], ['о приложении', 'about'],
+    ]) {
       await page.getByRole('button', { name: label, exact: true }).first().evaluate(element => element.click());
       await page.waitForTimeout(500);
       await screenshot(name);

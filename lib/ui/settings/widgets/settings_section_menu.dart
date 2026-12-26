@@ -61,6 +61,8 @@ class SettingsSectionMenu extends StatelessWidget {
                     color: Colors.transparent,
                     child: ListTile(
                       key: ValueKey('settings-menu-${sections[section].$2}'),
+                      dense: true,
+                      minTileHeight: 50,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -76,10 +78,6 @@ class SettingsSectionMenu extends StatelessWidget {
                             : AppColors.textMuted,
                       ),
                       title: Text(sections[section].$2),
-                      subtitle: Text(
-                        sections[section].$3,
-                        style: preferenceHintStyle,
-                      ),
                       trailing: index == section
                           ? AppIcon(
                               AppIcons.check,

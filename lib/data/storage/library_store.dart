@@ -87,6 +87,7 @@ class WatchProgress {
     required this.voice,
     required this.updatedAt,
     this.positionSeconds = 0,
+    this.episodeCompleted = false,
     this.watchedEpisodes = const {},
   });
 
@@ -95,18 +96,20 @@ class WatchProgress {
   final DateTime updatedAt;
   final double positionSeconds;
 
+  /// A replay can be at 0:00 and still have a checkmark from an earlier visit.
+  final bool episodeCompleted;
+
   /// Ordinals belong to the anime, never to a particular voice or provider.
   final Set<int> watchedEpisodes;
 
   /// Prefer an unfinished episode. After the end, reveal the next available
   /// unwatched one without inferring that skipped episodes were watched.
   int? continuationIn(List<AnimeEpisode> episodes) {
-    final finished = positionSeconds == 0 && watchedEpisodes.contains(episode);
     int? next;
     for (final item in episodes) {
       if (!item.hasStream) continue;
-      if (!finished && item.ordinal == episode) return episode;
-      if (finished &&
+      if (!episodeCompleted && item.ordinal == episode) return episode;
+      if (episodeCompleted &&
           item.ordinal > episode &&
           !watchedEpisodes.contains(item.ordinal) &&
           (next == null || item.ordinal < next)) {
@@ -123,6 +126,7 @@ class WatchProgress {
       voice: latest.voice,
       updatedAt: latest.updatedAt,
       positionSeconds: latest.positionSeconds,
+      episodeCompleted: latest.episodeCompleted,
       watchedEpisodes: Set.unmodifiable({
         ...watchedEpisodes,
         ...other.watchedEpisodes,
@@ -135,6 +139,7 @@ class WatchProgress {
     'voice': voice,
     'updated_at': updatedAt.toIso8601String(),
     'position_seconds': positionSeconds,
+    'episode_completed': episodeCompleted,
     if (watchedEpisodes.isNotEmpty)
       'watched_episodes': watchedEpisodes.toList()..sort(),
   };
@@ -153,11 +158,16 @@ class WatchProgress {
     }
     final watched = json['watched_episodes'] ?? const [];
     if (watched is! List || watched.any((n) => n is! int || n < 1)) return null;
+    // Older files used a watched ordinal at zero seconds to mean the end.
+    final wasAtEnd = (rawPosition ?? 0) == 0 && watched.contains(episode);
+    final completed = json['episode_completed'] ?? wasAtEnd;
+    if (completed is! bool || (completed && !wasAtEnd)) return null;
     return WatchProgress(
       episode: episode,
       voice: asString(json['voice']) ?? 'anilibria',
       updatedAt: asDate(json['updated_at']) ?? DateTime.now(),
       positionSeconds: (rawPosition as num?)?.toDouble() ?? 0,
+      episodeCompleted: completed,
       watchedEpisodes: Set<int>.unmodifiable(watched.cast<int>()),
     );
   }
@@ -360,6 +370,18 @@ class LibraryStore extends ChangeNotifier {
   Completer<void>? _importDone;
   bool get _importing => _importDone != null;
   Object? get storageError => _files?.error;
+  LibraryPaths? get paths => _files?.paths;
+
+  /// Includes visits without a bookmark or playback checkpoint. The in-memory
+  /// constructor can also have legacy entries that haven't been migrated yet.
+  int get recordCount => _files == null
+      ? {..._knownIds, ..._entries.keys, ..._progress.keys}.length
+      : _knownIds.length;
+  int get progressCount => _progress.length;
+  int get watchedEpisodeCount => _progress.values.fold<int>(
+    0,
+    (total, item) => total + item.watchedEpisodes.length,
+  );
 
   _LibraryCollections get _collectionView =>
       _collections ??= _LibraryCollections(_entries.values);
@@ -802,8 +824,8 @@ class LibraryStore extends ChangeNotifier {
 
   /// Saves valid playback progress under the canonical library ID.
   ///
-  /// An omitted position preserves existing progress for the same episode and
-  /// translation; changing either starts at zero. Identical updates are ignored.
+  /// Moving the resume point to another ordinal marks only the previous one,
+  /// even across restarts. Changing the translation alone is not a view.
   void saveProgress({
     required int releaseId,
     required int episode,
@@ -818,6 +840,9 @@ class LibraryStore extends ChangeNotifier {
     final samePlayback =
         current != null && current.episode == episode && current.voice == voice;
     final history = current?.watchedEpisodes ?? const <int>{};
+    final previous = current?.episode;
+    final markPrevious =
+        previous != null && previous != episode && !history.contains(previous);
     final newlyWatched = watched && !history.contains(episode);
     final nextPosition =
         positionSeconds ?? (samePlayback ? current.positionSeconds : 0.0);
@@ -826,8 +851,10 @@ class LibraryStore extends ChangeNotifier {
         nextPosition > const Duration(days: 7).inSeconds) {
       return;
     }
+    final completed = watched && nextPosition == 0;
     if (!newlyWatched &&
         samePlayback &&
+        current.episodeCompleted == completed &&
         current.positionSeconds == nextPosition) {
       return;
     }
@@ -836,8 +863,13 @@ class LibraryStore extends ChangeNotifier {
       voice: voice,
       updatedAt: DateTime.now(),
       positionSeconds: nextPosition,
-      watchedEpisodes: newlyWatched
-          ? Set.unmodifiable({...history, episode})
+      episodeCompleted: completed,
+      watchedEpisodes: markPrevious || newlyWatched
+          ? Set.unmodifiable({
+              ...history,
+              if (markPrevious) previous,
+              if (newlyWatched) episode,
+            })
           : history,
     );
     _persistAnime(key);

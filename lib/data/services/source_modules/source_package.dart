@@ -11,7 +11,19 @@ class SourcePackage {
     required this.version,
     required this.modules,
     required this.imported,
+    required this.scriptNames,
+    this.warnings = const [],
   });
+
+  /// A single JSON import in storage without native package directories.
+  SourcePackage.fromImport(SourceModule module)
+    : id = module.id,
+      name = module.displayName,
+      version = module.version,
+      modules = List.unmodifiable([module]),
+      imported = true,
+      scriptNames = const {},
+      warnings = const [];
 
   static const bundledId = 'anishka';
   static const _format = 'anishka.source-package';
@@ -22,17 +34,25 @@ class SourcePackage {
   final String name;
   final String version;
   final List<SourceModule> modules;
+  // File names belong to the manifest, not the executable or its fingerprint.
+  final Map<String, String> scriptNames;
+  final List<String> warnings;
 
   /// Only single-file JSON imports are managed by the remove/update buttons.
   /// Manually copied directories are never rewritten by those actions.
   final bool imported;
 
-  SourcePackage withModules(List<SourceModule> active) => SourcePackage._(
+  SourcePackage withModules(
+    List<SourceModule> active,
+    Iterable<String> issues,
+  ) => SourcePackage._(
     id: id,
     name: name,
     version: version,
     modules: List.unmodifiable(active),
     imported: imported && active.isNotEmpty,
+    scriptNames: scriptNames,
+    warnings: List.unmodifiable(issues),
   );
 
   static Map<String, String> forImport(SourceModule module) => {
@@ -84,7 +104,7 @@ class SourcePackage {
       );
     }
     final modules = <SourceModule>[];
-    final ids = <String>{};
+    final scriptNames = <String, String>{};
     for (final (index, value) in items.indexed) {
       final item = asMap(value);
       final filename = item['script'];
@@ -99,9 +119,10 @@ class SourcePackage {
           throw FormatException('не удалось прочитать $filename.');
         }
         final module = SourceModule.fromJson({...item, 'script': script});
-        if (!ids.add(module.id)) {
+        if (scriptNames.containsKey(module.id)) {
           throw FormatException('повторный id ${module.id}.');
         }
+        scriptNames[module.id] = filename;
         modules.add(module);
       } catch (error) {
         final message = error is FormatException
@@ -115,6 +136,7 @@ class SourcePackage {
       name: name.trim(),
       version: version.trim(),
       modules: List.unmodifiable(modules),
+      scriptNames: Map.unmodifiable(scriptNames),
       imported:
           folder != bundledId &&
           json['imported'] == true &&

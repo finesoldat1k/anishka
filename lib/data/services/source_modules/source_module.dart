@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 /// ABI understood by the external source-module bridge.
 const sourceModuleAbi = 1;
 
+enum SourceModuleTrust { bundled, allowed, denied, undecided }
+
 /// A bundled or user-installed JavaScript source package.
 ///
 /// The script is deliberately plain JavaScript. It is evaluated as a regular

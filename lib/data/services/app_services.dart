@@ -171,6 +171,9 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
 
   Future<void> reloadSourcePackages() async => _sourceModules?.reload();
 
+  SourceModuleTrust sourceTrust(SourceModule module) =>
+      _sourceModules?.trustStatus(module) ?? SourceModuleTrust.undecided;
+
   /// Bundled and imported module metadata, regardless of runtime availability.
   /// This is suitable for attribution UI; execution still uses
   /// [canRunSourceModules] as a hard gate.
@@ -202,6 +205,8 @@ class AppServices extends ChangeNotifier implements SourcePreferences {
 
   /// The number of times each video library has been selected.
   Map<String, int> get sourceUsage => _settings.sourceUsage;
+
+  Future<void> resetSourceUsage() => _settings.setSourceUsage(const {});
 
   /// Library preference affects presentation, without excluding any provider.
   @override

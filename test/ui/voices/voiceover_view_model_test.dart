@@ -85,6 +85,32 @@ void main() {
     expect(model.failures, isEmpty);
   });
 
+  for (final searching in [false, true]) {
+    test(
+      'late saved library only takes priority before search: $searching',
+      () async {
+        final anime = _animeWithLibraries();
+        library.saveProgress(releaseId: 1, episode: 1, voice: 'kodik-voice-1');
+        final model = VoiceoverViewModel(
+          repository: FakeAnimeRepository()..details = (_, _, _) async => anime,
+          sourcePreferences: preferences,
+          library: library,
+          settings: settings,
+          anime: animeDetails(1, playable: true),
+        );
+        addTearDown(model.dispose);
+        expect(model.catalog.selectedId, 'anilibria');
+        if (searching) model.setQuery('студия');
+        await model.load();
+
+        expect(model.catalog.selectedId, searching ? 'anilibria' : 'kodik');
+        expect(model.catalog.libraries.first.id, 'anilibria');
+        expect(preferences.selections, isEmpty);
+        expect(settings.voiceLanguage, MediaLanguage.russian);
+      },
+    );
+  }
+
   test('voice selection records the source and translation preferences', () {
     final anime = _animeWithLibraries();
     final model = createModel(anime: anime);

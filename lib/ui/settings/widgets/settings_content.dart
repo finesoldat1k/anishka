@@ -1,4 +1,3 @@
-import 'package:anishka/data/cache/cache_service.dart';
 import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
@@ -8,64 +7,45 @@ import 'package:anishka/ui/core/widgets/language_preferences.dart';
 import 'package:anishka/ui/core/widgets/playback_preferences.dart';
 import 'package:anishka/ui/core/widgets/preference_card.dart';
 import 'package:anishka/ui/core/widgets/preference_choices.dart';
+import 'package:anishka/ui/settings/view_models/settings_view_model.dart';
 import 'package:anishka/ui/settings/widgets/about_tab.dart';
 import 'package:anishka/ui/settings/widgets/appearance_tab.dart';
 import 'package:anishka/ui/settings/widgets/data_tab.dart';
+import 'package:anishka/ui/settings/widgets/library_tab.dart';
+import 'package:anishka/ui/settings/widgets/sources_tab.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SettingsContent extends StatelessWidget {
   const SettingsContent({
     super.key,
     required this.index,
+    required this.model,
     required this.settings,
     required this.playback,
     required this.services,
-    required this.stats,
-    required this.loadingStats,
-    required this.clearing,
-    required this.transferringData,
-    required this.transferringConfig,
-    required this.transferringTheme,
-    required this.transferringSourceModule,
-    required this.onClearCache,
-    required this.onExportBackup,
     required this.onImportBackup,
-    required this.onExportConfig,
     required this.onImportConfig,
     required this.onImportTheme,
-    required this.onExportTheme,
     required this.onRemoveTheme,
     required this.onCreateTheme,
     required this.onCloneTheme,
     required this.onEditTheme,
-    required this.onImportSourceModule,
-    required this.onRemoveSourceModule,
   });
 
   final int index;
+  final SettingsViewModel model;
   final AppSettingsStore settings;
   final PlaybackSettingsStore playback;
   final AppServices services;
-  final CacheStats stats;
-  final bool loadingStats;
-  final bool clearing;
-  final bool transferringData;
-  final bool transferringConfig;
-  final bool transferringTheme;
-  final bool transferringSourceModule;
-  final VoidCallback onClearCache;
-  final VoidCallback onExportBackup;
   final VoidCallback onImportBackup;
-  final VoidCallback onExportConfig;
   final VoidCallback onImportConfig;
   final VoidCallback onImportTheme;
-  final VoidCallback onExportTheme;
   final VoidCallback onRemoveTheme;
   final VoidCallback onCreateTheme;
   final VoidCallback onCloneTheme;
   final VoidCallback onEditTheme;
-  final VoidCallback onImportSourceModule;
-  final void Function(String id) onRemoveSourceModule;
+
+  bool get _transferring => model.transferringData || model.transferringConfig;
 
   @override
   Widget build(BuildContext context) => switch (index) {
@@ -73,9 +53,9 @@ class SettingsContent extends StatelessWidget {
     1 => AppearanceTab(
       settings: settings,
       showThemes: true,
-      transferringTheme: transferringTheme,
+      transferringTheme: model.transferringTheme,
       onImportTheme: onImportTheme,
-      onExportTheme: onExportTheme,
+      onExportTheme: model.exportTheme,
       onRemoveTheme: onRemoveTheme,
       onCreateTheme: onCreateTheme,
       onCloneTheme: onCloneTheme,
@@ -93,7 +73,7 @@ class SettingsContent extends StatelessWidget {
         PreferenceCard(
           icon: AppIcons.waveform,
           title: 'язык при выборе озвучки',
-          subtitle: 'какие переводы показывать первыми, если в источнике есть оба языка',
+          subtitle: 'какие переводы показывать для нового аниме. при продолжении выбирается язык последней озвучки.',
           child: PreferenceChoices<MediaLanguage>(
             value: playback.voiceLanguage,
             options: [
@@ -126,22 +106,28 @@ class SettingsContent extends StatelessWidget {
         ),
       ],
     ),
-    6 => DataTab(
+    6 => LibraryTab(
+      busy: _transferring,
+      onExport: model.exportBackup,
+      onImport: onImportBackup,
+    ),
+    7 => SourcesTab(
       services: services,
+      busy: model.transferringSourceModule,
+      onReload: model.reloadSources,
+      onImport: model.importSourceModule,
+      onRemove: model.removeSourceModule,
+      onResetUsage: _transferring ? null : model.resetSourceUsage,
+    ),
+    8 => DataTab(
       settings: settings,
-      stats: stats,
-      loading: loadingStats,
-      clearing: clearing,
-      transferring: transferringData,
-      transferringConfig: transferringConfig,
-      onClearCache: onClearCache,
-      onExportBackup: onExportBackup,
-      onImportBackup: onImportBackup,
-      onExportConfig: onExportConfig,
+      stats: model.stats,
+      loading: model.loadingStats,
+      clearing: model.clearing,
+      transferring: _transferring,
+      onClearCache: model.clearCache,
+      onExportConfig: model.exportConfig,
       onImportConfig: onImportConfig,
-      transferringSourceModule: transferringSourceModule,
-      onImportSourceModule: onImportSourceModule,
-      onRemoveSourceModule: onRemoveSourceModule,
       apiCacheCount: services.persistentCacheCount,
     ),
     _ => AboutTab(services: services),

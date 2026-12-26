@@ -15,6 +15,7 @@ class PreferenceNavigationTile extends StatelessWidget {
     this.selected = false,
     this.trailing,
     this.emphasized = false,
+    this.verticalPadding = 13,
   });
 
   final String title;
@@ -24,6 +25,7 @@ class PreferenceNavigationTile extends StatelessWidget {
   final bool selected;
   final Widget? trailing;
   final bool emphasized;
+  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -43,7 +45,10 @@ class PreferenceNavigationTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       onTap: onPressed,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        padding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: verticalPadding,
+        ),
         child: Row(
           children: [
             IconTheme(

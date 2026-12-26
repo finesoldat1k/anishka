@@ -215,6 +215,7 @@ void main() {
         await model.playEpisode(model.nextEpisode!);
         expect(model.episode!.ordinal, 2);
         expect(library.progressFor(1)!.episode, 2);
+        expect(model.watchedEpisodes, {1});
         expect(model.previousEpisode?.ordinal, 1);
         expect(model.nextEpisode, isNull);
       },

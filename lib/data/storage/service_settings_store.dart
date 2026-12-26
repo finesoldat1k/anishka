@@ -91,12 +91,13 @@ class ServiceSettingsStore extends ChangeNotifier {
     if (!validSourceUsage(safe)) {
       throw const FormatException('частота выбора источников повреждена.');
     }
-    if (config case final config?) {
-      await config.setValue(_sourceUsageKey, safe);
-    } else {
-      await _prefs.setString(_sourceUsageKey, jsonEncode(safe));
-    }
+    final saved =
+        await (config?.setValue(_sourceUsageKey, safe) ??
+            _prefs.setString(_sourceUsageKey, jsonEncode(safe)));
     notifyListeners();
+    if (!saved) {
+      throw StateError('не удалось сохранить статистику источников.');
+    }
   }
 
   Future<void> recordSourceSelection(String id) async {

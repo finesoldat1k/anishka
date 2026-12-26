@@ -582,11 +582,7 @@ class PlayerViewModel extends ViewModel {
     Duration position = Duration.zero,
     bool retry = false,
   }) async {
-    final previousEpisode = _episode;
     final sameEpisode = _isCurrentEpisode(episode);
-    if (previousEpisode != null && !sameEpisode) {
-      _saveCurrentProgress(position: _checkpoint.position);
-    }
     final token = ++_playbackToken;
     _seek.cancelPending();
     _preview?.dispose();
@@ -615,6 +611,9 @@ class PlayerViewModel extends ViewModel {
       _buffering = true;
       _openingStream = true;
     });
+    // Commit the switch before resolving the stream: the user can skip to
+    // another episode or leave the player while this one is still loading.
+    _saveCurrentProgress(position: _checkpoint.position);
 
     if (_preferEmbed(episode)) {
       await startEmbed(episode, voice, token: token);
@@ -725,13 +724,6 @@ class PlayerViewModel extends ViewModel {
         return;
       }
       _recovery.watchForProgress(expected: _shouldPlay);
-      _library.saveProgress(
-        releaseId: _progressId,
-        episode: episode.ordinal,
-        voice: voice.id,
-        positionSeconds: resumePosition.inMilliseconds / 1000,
-      );
-      _lastSavedPositionSecond = resumePosition.inSeconds;
       revealControls();
       _focusRequest++;
       notifyChanges();
@@ -1063,14 +1055,6 @@ class PlayerViewModel extends ViewModel {
   void _saveCurrentProgress({Duration? position}) {
     final episode = _episode;
     if (episode == null) return;
-    final duration = _totalDuration;
-    // Credits often play past the point at which people switch episodes.
-    // A selected row, an unknown duration or a failed stream isn't a view.
-    final watched =
-        _completed ||
-        (position != null &&
-            duration > Duration.zero &&
-            position.inMilliseconds >= duration.inMilliseconds * .9);
     _library.saveProgress(
       releaseId: _progressId,
       episode: episode.ordinal,
@@ -1080,7 +1064,7 @@ class PlayerViewModel extends ViewModel {
           : position == null
           ? null
           : position.inMilliseconds / 1000,
-      watched: watched,
+      watched: _completed,
     );
   }
 

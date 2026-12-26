@@ -52,6 +52,7 @@ class VoiceoverViewModel extends ViewModel {
     if (_error case final error?) return [error];
     return _anime?.sourceFailures ?? const [];
   }
+
   bool get shouldLoad =>
       _anime == null ||
       !_anime!.hasEpisodes ||
@@ -60,12 +61,10 @@ class VoiceoverViewModel extends ViewModel {
   VoiceCatalogData get catalog => VoiceCatalogData(
     sources: _anime?.sources ?? const [],
     preferredSourceOrder: _sourcePreferences.preferredSourceOrder,
-    lastEpisode: (source) {
-      final progress = _library.progressFor(source.shikimoriAnime.id);
-      return progress?.voice == source.voiceover.id ? progress!.episode : null;
-    },
+    progress: animeId == null ? null : _library.progressFor(animeId!),
     query: _query,
-    language: _language ?? _settings.voiceLanguage,
+    language: _language,
+    preferredLanguage: _settings.voiceLanguage,
     libraryId: _libraryId,
   );
 
@@ -103,7 +102,10 @@ class VoiceoverViewModel extends ViewModel {
       if (!isCurrentRequest(generation)) return;
       _anime = anime;
       _lookupFailures = const [];
-      if (!anime.sources.any((source) => source.sourceType == _libraryId)) {
+      if (!anime.sources.any(
+        (source) =>
+            source.sourceType == _libraryId && source.episodes.isNotEmpty,
+      )) {
         _libraryId = null;
       }
     } catch (error) {

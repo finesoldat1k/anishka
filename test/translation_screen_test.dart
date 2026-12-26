@@ -172,7 +172,7 @@ void main() {
               AnimeEpisode.fromJson({'id': 'ep-$n', 'ordinal': n, 'resolver_source': 'demo', 'resolver_id': '$n'}),
           ],
         );
-        library.saveProgress(releaseId: 42, episode: 34, voice: 'yani:1', watched: true);
+        library.saveProgress(releaseId: 42, episode: 34, voice: 'yani:1');
         library.saveProgress(releaseId: 42, episode: 35, voice: 'yani:1', positionSeconds: 451);
         final anime = AnimeWithSources(
           shikimoriAnime: fixture.shikimoriAnime,
@@ -276,6 +276,7 @@ void main() {
         expect(current.hitTestable(), findsOneWidget);
         final watched = find.byWidgetPredicate((w) => w is EpisodeCard && w.watched);
         expect(tester.widget<EpisodeCard>(watched).episode.ordinal, 34);
+        expect(find.text('просмотрено').hitTestable(), findsOneWidget);
         expect(find.byTooltip('просмотрено'), findsOneWidget);
         expect(library.progressFor(42)?.voice, 'yani:1');
         expect(services.sourceUsage, {'kodik': 1});

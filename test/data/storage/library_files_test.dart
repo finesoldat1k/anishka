@@ -94,6 +94,46 @@ void main() {
   });
 
   test(
+    'switching after a restart marks only the episode left, even at zero',
+    () async {
+      final store = await open();
+      store.saveProgress(releaseId: 21, episode: 1, voice: 'anilibria');
+      await store.flush();
+
+      final resumed = await open();
+      resumed
+        ..saveProgress(releaseId: 42, episode: 3, voice: 'anilibria')
+        ..saveProgress(releaseId: 21, episode: 1, voice: 'kodik');
+      expect(resumed.progressFor(21)!.watchedEpisodes, isEmpty);
+      resumed.saveProgress(releaseId: 21, episode: 2, voice: 'kodik');
+      await resumed.flush();
+      final record = await read('anime/21') as Map;
+      expect(record['watched_episodes'], [1]);
+      expect(record['episode'], 2);
+
+      resumed
+        ..saveProgress(
+          releaseId: 21,
+          episode: 5,
+          voice: 'yani',
+          positionSeconds: .897,
+        )
+        ..saveProgress(releaseId: 21, episode: 1, voice: 'anilibria');
+      await resumed.flush();
+      final reloaded = await open();
+      final progress = reloaded.progressFor(21)!;
+      expect(progress.watchedEpisodes, {1, 2, 5});
+      expect(
+        progress.continuationIn(
+          animeDetails(21, playable: true).sources.single.episodes,
+        ),
+        1,
+      );
+      expect(reloaded.progressFor(42)!.watchedEpisodes, isEmpty);
+    },
+  );
+
+  test(
     'only Shikimori IDs enter lists; clearing all labels keeps playback',
     () async {
       final store = await open();

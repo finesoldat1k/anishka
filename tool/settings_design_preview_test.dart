@@ -6,7 +6,6 @@ import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/storage/app_data_files_web.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
-import 'package:anishka/data/storage/library_store.dart';
 import 'package:anishka/data/storage/playback_settings_store.dart';
 import 'package:anishka/ui/core/theme/app_scroll_behavior.dart';
 import 'package:anishka/ui/core/theme/app_theme.dart';
@@ -19,7 +18,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Services extends AppServices {
-  _Services(SharedPreferences prefs, {super.config}) : super(prefs: prefs);
+  _Services(SharedPreferences prefs, {super.config, super.sourceModules})
+    : super(prefs: prefs);
   @override
   Future<CacheStats> cacheStats() async => CacheStats.empty;
 }
@@ -51,9 +51,14 @@ void main() {
       themeRepository: storage.themes,
     );
     final playback = PlaybackSettingsStore(prefs, config: storage.config);
-    final services = _Services(prefs, config: storage.config);
-    final library = LibraryStore(prefs);
+    final services = _Services(
+      prefs,
+      config: storage.config,
+      sourceModules: storage.sourceModules,
+    );
+    final library = storage.library;
     addTearDown(library.dispose);
+    addTearDown(storage.sourceModules.dispose);
     addTearDown(storage.config.dispose);
     addTearDown(storage.themes.dispose);
     addTearDown(settings.dispose);
@@ -141,11 +146,17 @@ void main() {
     for (final page in [
       ('темы', 'themes'),
       ('аудио', 'audio'),
+      ('библиотека', 'library'),
+      ('источники', 'sources'),
       ('о приложении', 'about'),
       ('данные', 'data'),
     ]) {
       await section(page.$1);
       await screenshot('${page.$2}-desktop');
+      if (page.$1 == 'источники') {
+        await tester.tap(find.byKey(const ValueKey('source-package-anishka')));
+        await screenshot('source-package-desktop');
+      }
     }
     await tester.ensureVisible(find.text('файлы приложения'));
     await tester.tap(find.text('файлы приложения'));
@@ -185,7 +196,12 @@ void main() {
     await screenshot('editor-mobile');
     await tester.tap(find.byTooltip('назад').last);
     await tester.pumpAndSettle();
-    for (final page in [('данные', 'data'), ('о приложении', 'about')]) {
+    for (final page in [
+      ('библиотека', 'library'),
+      ('источники', 'sources'),
+      ('данные', 'data'),
+      ('о приложении', 'about'),
+    ]) {
       await section(page.$1);
       await screenshot('${page.$2}-mobile');
     }

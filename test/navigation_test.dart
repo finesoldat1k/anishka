@@ -12,6 +12,7 @@ import 'package:anishka/data/models/anime_source.dart';
 import 'package:anishka/data/models/resolved_stream.dart';
 import 'package:anishka/data/models/shikimori_anime.dart';
 import 'package:anishka/data/models/theme_palette.dart';
+import 'package:anishka/data/models/translation.dart';
 import 'package:anishka/data/models/voiceover.dart';
 import 'package:anishka/data/repositories/unified_repository.dart';
 import 'package:anishka/data/services/app_services.dart';
@@ -1187,6 +1188,8 @@ void main() {
           }
           await tester.tap(find.byTooltip('следующая серия'));
           await tester.pump();
+          expect(fixture.library.progressFor(anime.id)?.watchedEpisodes, {64});
+          expect(fixture.library.lastEpisodeFor(anime.id), 65);
 
           await _navigateBack(tester, exit);
           await tester.pump();
@@ -1350,7 +1353,11 @@ void main() {
             },
         ],
       });
-      AnimeSource track(String id) => AnimeSource(
+      AnimeSource track(
+        String id, {
+        String provider = 'test',
+        MediaLanguage language = MediaLanguage.russian,
+      }) => AnimeSource(
         id: id,
         shikimoriAnime: anime,
         release: release,
@@ -1358,13 +1365,27 @@ void main() {
           id: id,
           title: id,
           subtitle: '',
-          source: 'test',
+          source: provider,
+          translation: TranslationInfo(audioLanguage: language),
         ),
-        sourceType: 'test',
+        sourceType: provider,
       );
-      final saved = track('вторая / студия');
+      final saved = track(
+        'вторая / студия',
+        provider: 'community',
+        language: MediaLanguage.japanese,
+      );
       fixture.repository.playbackSource = track('первая');
-      fixture.repository.additionalSources = [saved];
+      fixture.repository.additionalSources = [
+        for (var i = 1; i <= 15; i++) track('перевод $i', provider: 'extra-$i'),
+        track('дубляж', provider: 'community'),
+        track(
+          'оригинал',
+          provider: 'community',
+          language: MediaLanguage.japanese,
+        ),
+        saved,
+      ];
       fixture.library
         ..saveProgress(
           releaseId: anime.id,
@@ -1400,8 +1421,23 @@ void main() {
       await _navigateBack(tester, 'system back');
       await tester.pumpAndSettle();
       expect(find.byType(VoiceoverScreen), findsOneWidget);
-      expect(find.text('первая'), findsOneWidget);
-      expect(find.text(saved.voiceover.title), findsOneWidget);
+      bool selected(String key) =>
+          tester.widget<AppInkWell>(find.byKey(ValueKey(key))).selected!;
+      expect(selected('source-library-header-community'), isTrue);
+      expect(
+        find
+            .byKey(const ValueKey('source-library-header-community'))
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(selected('audio-filter-ja'), isTrue);
+      expect(find.text('первая'), findsNothing);
+      expect(find.text('дубляж'), findsNothing);
+      expect(find.text('смотрели серию 64'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text(saved.voiceover.title)).dy,
+        lessThan(tester.getTopLeft(find.text('оригинал')).dy),
+      );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -1411,6 +1447,11 @@ void main() {
         isTrue,
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final first = find.byKey(const ValueKey('source-library-header-test'));
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+      await tester.tap(first);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(AppInkWell, 'первая'));
       await tester.pumpAndSettle();
@@ -1422,6 +1463,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(VoiceoverScreen), findsOneWidget);
+      expect(selected('source-library-header-test'), isTrue);
       await tester.tap(find.byTooltip('назад'));
       await tester.pumpAndSettle();
       expect(find.byType(DetailsScreen), findsOneWidget);
@@ -1435,6 +1477,7 @@ void main() {
       await tester.tap(play);
       await tester.pumpAndSettle();
       expect(find.byType(VoiceoverScreen), findsOneWidget);
+      expect(selected('source-library-header-test'), isTrue);
       expect(fixture.library.progressFor(anime.id)?.voice, 'unavailable');
     },
   );
@@ -1449,12 +1492,13 @@ void main() {
       'name': {'main': anime.displayTitle},
       'shikimori': {'id': anime.id},
       'episodes': [
-        {
-          'id': 'episode-1',
-          'ordinal': 1,
-          'resolver_source': 'test',
-          'resolver_id': '1',
-        },
+        for (final ordinal in [1, 2])
+          {
+            'id': 'episode-$ordinal',
+            'ordinal': ordinal,
+            'resolver_source': 'test',
+            'resolver_id': '$ordinal',
+          },
       ],
     });
     final sources = [
@@ -1489,7 +1533,7 @@ void main() {
     await tester.tap(find.widgetWithText(AppInkWell, 'первая студия'));
     await tester.pumpAndSettle();
     expect(find.byType(EpisodesScreen), findsOneWidget);
-    await tester.tap(find.byType(EpisodeCard));
+    await tester.tap(find.byType(EpisodeCard).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(PlayerScreen), findsOneWidget);
@@ -1497,6 +1541,24 @@ void main() {
     await _navigateBack(tester, 'back button');
     await tester.pumpAndSettle();
     expect(find.byType(EpisodesScreen), findsOneWidget);
+    expect(find.byTooltip('просмотрено'), findsNothing);
+    await tester.tap(find.byType(EpisodeCard).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await _navigateBack(tester, 'back button');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(EpisodeCard).first,
+        matching: find.text('просмотрено'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<EpisodeCard>(find.byType(EpisodeCard).last).current,
+      isTrue,
+    );
+    expect(fixture.library.progressFor(anime.id)?.watchedEpisodes, {1});
     await _navigateBack(tester, 'back button');
     await tester.pumpAndSettle();
     expect(find.byType(VoiceoverScreen), findsOneWidget);

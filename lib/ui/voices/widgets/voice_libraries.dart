@@ -69,16 +69,10 @@ class VoiceLibraries extends StatelessWidget {
                 padding: EdgeInsets.only(bottom: 10),
                 child: SkeletonBox(height: 44),
               )
-        else if (compact)
+        else
           VoiceFilterRail(
             selectedIndex: items.indexWhere((item) => item.selected),
-            spacing: 7,
-            children: items,
-          )
-        else
-          Column(
-            spacing: 5,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            compact: compact,
             children: items,
           ),
         if (failures.isNotEmpty) ...[

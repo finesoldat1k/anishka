@@ -56,7 +56,7 @@ class ConfigPreviewDialog extends StatelessWidget {
                   'плеер',
                   '${VideoQualityPreference.fromStorage(playback['quality']).label} · ${(playback['volume'] as num).round()}%',
                 ),
-                ('озвучки', 'часто выбранные поднимаются выше'),
+                ('источники', 'частота выбора видеобиблиотек'),
               ])
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
