@@ -6,6 +6,8 @@ SourceModuleExecutor createSourceModuleExecutor() =>
 
 bool get supported => false;
 
+Future<void> initializeRuntime() async {}
+
 class _UnsupportedSourceModuleExecutor implements SourceModuleExecutor {
   const _UnsupportedSourceModuleExecutor();
 

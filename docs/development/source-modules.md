@@ -1,8 +1,7 @@
 # Внешние JS-источники
 
-> Статус: проверенный runtime включён только на Linux. На web, Android, iOS,
-> macOS и Windows встроенные и внешние видеоплагины отключены: для этих
-> платформ пока нет изолированного QuickJS-runtime с теми же ограничениями.
+> Встроенные и пользовательские JS-источники работают в Linux, Windows и Android.
+> Каждая операция выполняется в отдельном процессе QuickJS-ng.
 
 ## Назначение
 
@@ -15,9 +14,11 @@ HDRezka, SameBand, Sibnet и AniLibMe) входят в пакет `anishka`.
 
 ## Папка источников
 
-В Linux откройте **Настройки → Источники → Папка источников**.
-Путь по умолчанию — `~/.local/share/com.finesoldatik.anishka/sources/`;
-при заданном `XDG_DATA_HOME` вместо `~/.local/share` используется этот каталог.
+Откройте **Настройки → Источники → Папка источников**. В Windows путь показан
+в настройках, в Linux по умолчанию это `~/.local/share/com.finesoldatik.anishka/sources/`
+(вместо `~/.local/share` может использоваться `XDG_DATA_HOME`). В Android
+системный файловый менеджер открывает документы приложения. Если менеджер
+не поддерживает работу с такими папками, используйте «Установить JSON-модуль».
 
 ```text
 sources/
@@ -171,14 +172,14 @@ Dart, вне скрипта:
 серий, URL, заголовки и варианты качества. Некорректный результат одного
 модуля не отключает встроенные источники.
 
-Linux-сборка размещает `anishka_source_worker` и `libquickjs_c_bridge_plugin.so`
-рядом в `bundle/lib/`. [Исполнитель](../../linux/source_worker.c) создаёт
+В [исполнитель](../../native/source_worker.c) статически включён движок
+[QuickJS-ng](../../third_party/quickjs-ng/README.md). Он создаёт
 `JS_NewRuntime` и `JS_NewContext` без расширений ввода-вывода и загрузчика
 модулей. Скрипт передаёт запросы через очередь `api.request`; ответы приходят
 как JSON-данные, а не исполняемый код. QuickJS и MuJS из `libmpv` используют
 несовместимые функции `js_malloc` и `js_free`, поэтому их нельзя загружать в
 одно адресное пространство. Аварийное завершение исполнителя означает ошибку
-одной операции. Отсутствие исполнителя или библиотеки отключает видеомодули.
+одной операции. Отсутствие исполнителя отключает видеомодули.
 
 ## Согласие пользователя
 
@@ -202,31 +203,48 @@ Linux-сборка размещает `anishka_source_worker` и `libquickjs_c_b
 
 ## Платформы
 
-Все JS-видеопровайдеры сейчас доступны только на Linux. Вызовы
-`SourceModuleExecutor` недоступны на
-web, Android, iOS, macOS и Windows; на этих платформах встроенные и
-пользовательские модули не добавляются в `SourceProviderRegistry`. На Linux
-подтверждён QuickJS с 64-МБ лимитом памяти, лимитом стека и deadline. На
-остальных платформах эквивалентные ограничения ещё не проверены.
+| Платформа | Исполнитель |
+| --- | --- |
+| Linux | `bundle/lib/anishka_source_worker`, в AppImage — `usr/lib/anishka_source_worker` |
+| Windows x64 | `anishka_source_worker.exe` рядом с `anishka.exe` |
+| Android | `lib/<ABI>/libanishka_source_worker.so` из APK; система устанавливает его в `nativeLibraryDir` |
+
+Android запускает файл как отдельную программу, а не загружает его через JNI.
+До создания реестра `MainActivity` передаёт приложению путь к исполняемому файлу.
+В Web, iOS и macOS `SourceModuleExecutor` недоступен и реестр видеопровайдеров пуст.
 
 Перед включением новой платформы нужно проверить отдельной сборкой: deadline
 бесконечного цикла и promise без результата, лимит памяти и результата,
 отсутствие лишних host API, проверку redirect и получение playable
 `UnifiedEpisode`.
 
-## Проверка на Linux
+## Проверка исполнителя
+
+Linux:
 
 ```sh
 flutter build linux --release -t lib/main.dart
-LIBQUICKJSC_TEST_PATH="$PWD/build/linux/x64/release/bundle/lib/libquickjs_c_bridge_plugin.so" \
+ANISHKA_SOURCE_WORKER="$PWD/build/linux/x64/release/bundle/lib/anishka_source_worker" \
   flutter test --no-pub test/source_module*_test.dart test/source_package_test.dart
 ```
 
-С этим путём тесты запускают поставляемый бинарник. Для отдельной библиотеки
-из кэша `flutter_js` тесты собирают тот же исполнитель через `cc` во временном
-каталоге. Проверки включают конфликт символов с плеером, остановку процесса,
-лимиты и путь от предзагрузки карточки до потока для всех восьми плагинов
-на фиксированных HTTP-ответах.
+Windows (PowerShell):
+
+```powershell
+flutter build windows --release
+$env:ANISHKA_SOURCE_WORKER = (Resolve-Path build/windows/x64/runner/Release/anishka_source_worker.exe).Path
+flutter test --no-pub test/source_module_runtime_test.dart test/source_module_playback_test.dart test/source_module_http_test.dart test/source_package_test.dart
+```
+
+Android (на отдельном тестовом эмуляторе, где можно переустанавливать приложение):
+
+```sh
+flutter test -d emulator-5554 integration_test/source_modules_test.dart
+```
+
+Проверки включают остановку процесса, лимиты, ограничения HTTP и путь от
+предзагрузки карточки до потока для всех восьми плагинов на фиксированных
+ответах. На Linux дополнительно проверяется конфликт символов с плеером.
 
 Для отдельной проверки на живых ответах после сборки (только поиск серий):
 

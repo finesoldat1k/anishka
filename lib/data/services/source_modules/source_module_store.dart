@@ -376,8 +376,14 @@ class SourceModuleStore extends ChangeNotifier {
     if (disk is SourcePackageFiles) {
       await disk.delete('sources/$id/manifest.json');
       await disk.delete('sources/$id/$id.js');
-      await disk.removeEmptySourceFolder(id);
-      await _scan(disk);
+      // Windows keeps a deleted directory pending while the watcher owns a
+      // handle. Close it before removal so the next scan sees the real state.
+      await _watchers.remove(id)?.cancel();
+      try {
+        await disk.removeEmptySourceFolder(id);
+      } finally {
+        await _scan(disk);
+      }
       return;
     }
     await _writeModules(next);

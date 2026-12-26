@@ -735,6 +735,12 @@ globalThis.Hls = class {
         final switching = model.playEpisode(episodes[1]);
         await _flushPlayer(tester);
         expect(model.episode?.ordinal, 2);
+        // The episode switch is committed before the new stream resolves.
+        // Finishing the old seek must not overwrite this checkpoint.
+        final switched = library.progressFor(42)!;
+        expect(switched.episode, 2);
+        expect(switched.positionSeconds, 0);
+        expect(switched.watchedEpisodes, {1});
         if (fromTimeline) {
           model.updateTimelineSeek(const Duration(seconds: 300));
         }
@@ -746,8 +752,7 @@ globalThis.Hls = class {
         expect(repository.requests, [(1, '720'), (2, '720')]);
         expect(model.recovering, isFalse);
         expect(model.position.value, Duration.zero);
-        expect(library.progressFor(42)?.episode, 1);
-        expect(library.progressFor(42)?.positionSeconds, 900);
+        expect(library.progressFor(42), same(switched));
         if (fromTimeline) {
           expect(model.dragPosition.value, const Duration(seconds: 300));
           await _finishPlayerAction(
@@ -774,6 +779,7 @@ globalThis.Hls = class {
         expect(model.position.value, Duration.zero);
         expect(library.progressFor(42)?.episode, 2);
         expect(library.progressFor(42)?.positionSeconds, 0);
+        expect(library.progressFor(42)?.watchedEpisodes, {1});
         expect(settings.quality, VideoQualityPreference.q720);
 
         // A seek belonging to the new playback still saves its progress.

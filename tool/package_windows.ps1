@@ -13,6 +13,9 @@ if (!$OutputDirectory) {
 if (!(Test-Path (Join-Path $BundleDirectory 'anishka.exe'))) {
     throw 'Build the Windows release before packaging it.'
 }
+if (!(Test-Path (Join-Path $BundleDirectory 'anishka_source_worker.exe'))) {
+    throw 'The QuickJS source worker is missing from the Windows bundle.'
+}
 
 # Ship the Visual C++ runtime alongside Flutter, including on machines without
 # Visual Studio or a separately installed redistributable.

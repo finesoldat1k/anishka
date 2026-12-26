@@ -76,6 +76,23 @@ jobs:
       - run: python3 tool/check_flutter_version.py
       - run: flutter pub get --enforce-lockfile
 
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test QuickJS and playback inside the installed Android app
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          cmake: 3.22.1
+          ndk: 28.2.13676358
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim
+          script: flutter test -d emulator-5554 integration_test/source_modules_test.dart --reporter expanded
+
       - name: Configure release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -101,12 +118,20 @@ jobs:
       - name: Build app bundle
         run: flutter build appbundle --release
 
+      - name: Check the source worker in every release ABI
+        run: |
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            worker="lib/$abi/libanishka_source_worker.so"
+            unzip -tq "build/app/outputs/flutter-apk/app-$abi-release.apk" "$worker"
+            unzip -tq build/app/outputs/bundle/release/app-release.aab "base/$worker"
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: android
           if-no-files-found: error
           path: |
-            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/flutter-apk/app-*-release.apk
             build/app/outputs/bundle/release/*.aab
 
   linux:
@@ -137,11 +162,16 @@ jobs:
 
       - name: Check bundled QuickJS and player symbol isolation
         env:
-          LIBQUICKJSC_TEST_PATH: ${{ github.workspace }}/build/linux/x64/release/bundle/lib/libquickjs_c_bridge_plugin.so
-        run: flutter test --no-pub test/source_module*_test.dart
+          ANISHKA_SOURCE_WORKER: ${{ github.workspace }}/build/linux/x64/release/bundle/lib/anishka_source_worker
+        run: flutter test --no-pub test/source_module*_test.dart test/source_package_test.dart
 
       - name: Build self-contained AppImage
         run: bash tool/package_linux.sh
+
+      - name: Verify playback with the worker extracted from the AppImage
+        run: |
+          build/dist/anishka-linux-x86_64.AppImage --appimage-extract usr/lib/anishka_source_worker
+          ANISHKA_SOURCE_WORKER="$PWD/squashfs-root/usr/lib/anishka_source_worker" flutter test --no-pub test/source_module_playback_test.dart
 
       - name: Check the packaged application starts
         run: xvfb-run -a python3 tool/check_linux_bundle.py build/dist/anishka-linux-x86_64.AppImage
@@ -172,6 +202,14 @@ jobs:
       - run: python tool/check_flutter_version.py
       - run: flutter pub get --enforce-lockfile
       - run: flutter build windows --release
+
+      - name: Test the Windows release worker and all bundled sources
+        env:
+          ANISHKA_SOURCE_WORKER: ${{ github.workspace }}\build\windows\x64\runner\Release\anishka_source_worker.exe
+        run: >-
+          flutter test --no-pub test/source_module_runtime_test.dart
+          test/source_module_playback_test.dart test/source_module_http_test.dart
+          test/source_package_test.dart
 
       - name: Install Inno Setup
         shell: pwsh
@@ -219,7 +257,7 @@ jobs:
     name: publish release assets
     if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [android, linux, windows]
+    needs: [android, linux, windows, web]
     permissions:
       contents: write
     steps:

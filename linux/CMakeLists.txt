@@ -81,11 +81,7 @@ set(MIMALLOC_USE_STATIC_LIBS OFF)
 include(flutter/generated_plugins.cmake)
 
 # Keep the JS engine in its own process, outside libmpv's symbol namespace.
-add_executable(anishka_source_worker source_worker.c)
-target_compile_options(anishka_source_worker PRIVATE -Wall -Werror)
-target_link_libraries(anishka_source_worker PRIVATE
-  "${FLUTTER_MANAGED_DIR}/ephemeral/.plugin_symlinks/flutter_js/linux/shared/libquickjs_c_bridge_plugin.so")
-set_target_properties(anishka_source_worker PROPERTIES INSTALL_RPATH "$ORIGIN")
+add_subdirectory(../native source_worker)
 
 # Plugins are copied into the bundle without CMake's install-time RPATH fixup.
 # Load the Flutter engine from the same directory as each plugin.

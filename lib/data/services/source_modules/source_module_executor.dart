@@ -21,4 +21,6 @@ abstract interface class SourceModuleExecutor {
 SourceModuleExecutor createSourceModuleExecutor() =>
     platform.createSourceModuleExecutor();
 
+Future<void> initializeSourceModuleRuntime() => platform.initializeRuntime();
+
 bool get sourceModuleRuntimeSupported => platform.supported;

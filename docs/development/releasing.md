@@ -50,6 +50,11 @@ Windows собирается на Windows. Наличие команды в до
 ## Android: подпись и результаты
 
 ID приложения — `com.finesoldatik.anishka`.
+Для обычной сборки используйте команды выше. Если нужно собрать Android с
+`--no-pub` после `flutter pub get` или тестов на эмуляторе, сначала выполните
+`flutter build apk --config-only --release`. Так Flutter 3.50.3 подготовит
+регистратор release-плагинов без отладочного `integration_test`.
+
 Скопируйте `android/key.properties.example` в `android/key.properties`:
 
 ```properties
@@ -72,13 +77,16 @@ debug-ключ. Для обновления уже установленного 
 - APK: `build/app/outputs/flutter-apk/`.
 - AAB: `build/app/outputs/bundle/release/`.
 
+В каждом APK и во всех трёх ABI основного модуля AAB нужен
+`libanishka_source_worker.so`. Для обоих форматов включена распаковка
+нативных файлов при установке: исполнитель запускается из `nativeLibraryDir`.
+
 ## Linux
 
 Обычная сборка находится в `build/linux/x64/release/bundle/`.
 Для запуска нужен весь комплект `anishka`, `data/`, `lib/`, а не один бинарник.
-В `lib/` сохраняйте право запуска `anishka_source_worker` и библиотеку
-`libquickjs_c_bridge_plugin.so` рядом с ним. Перед упаковкой запустите
-[проверку JS-источников](source-modules.md#проверка-на-linux) из собранного комплекта.
+В `lib/` сохраняйте право запуска `anishka_source_worker`. Перед упаковкой запустите
+[проверку JS-источников](source-modules.md#проверка-исполнителя) из собранного комплекта.
 
 Упаковка в окружении Ubuntu 22.04:
 
@@ -160,7 +168,8 @@ flutter build windows --release
 ```
 
 Результат — `build/dist/anishka-windows-x64-setup.exe`.
-Упаковщик добавляет Flutter-ресурсы, плагины, mpv и Visual C++ CRT
+Упаковщик проверяет наличие `anishka_source_worker.exe` рядом с `anishka.exe`
+и добавляет Flutter-ресурсы, плагины, mpv и Visual C++ CRT
 из Visual Studio. Установка производится для текущего пользователя;
 дополнительный ярлык рабочего стола выбирается в установщике.
 
@@ -185,7 +194,8 @@ CORS, доступные кодеки, autoplay и ограничения embed 
 Workflow запускается на push, `release: published` и вручную.
 Сначала проверяются документация, анализ и тесты, затем выполняются
 сборки Android/Linux/Windows/Web.
-Публикация нативных файлов ждёт Android, Linux и Windows.
+Публикация нативных файлов ждёт все четыре сборки. Исполнитель проверяется
+на эмуляторе Android, в Windows-комплекте, в Linux-сборке и после извлечения из AppImage.
 
 - Успешный `main` обновляет тег и предварительный релиз `continuous`.
 - Опубликованный релиз получает APK, AAB, AppImage и EXE.

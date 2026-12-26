@@ -48,6 +48,9 @@
 | Windows x64 | `anishka-windows-x64-setup.exe` с библиотеками и ярлыком в меню |
 | Web | Сборка для собственного HTTP-сервера; готовый публичный адрес проект не задаёт |
 
+[JS-видеоисточники](docs/sources-and-privacy.md) работают в Android, Linux и Windows.
+В Web доступны каталог и библиотека, но поиск видео через эти модули отключён.
+
 Для Linux AppImage:
 
 ```bash

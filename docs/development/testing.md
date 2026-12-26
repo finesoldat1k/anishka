@@ -39,6 +39,7 @@ PNG-файлы и отсутствие неиспользуемых снимко
 | Мышь и клавиатура | `smooth_wheel_scroll_test.dart`, `horizontal_scroll_test.dart`, `keyboard_scroll_test.dart`, `scrollbar_test.dart` |
 | Данные и темы | `config_storage_test.dart`, `backup_service_test.dart`, `theme_palette_test.dart`, `test/data/storage/` |
 | Переводы и дорожки | `translation_*`, `playback_tracks_test.dart`, `subtitle_service_test.dart` |
+| [JS-источники на Linux, Windows и Android](source-modules.md#проверка-исполнителя) | `source_module*_test.dart`, `integration_test/source_modules_test.dart` |
 | Плеер и восстановление | `player_*`, `playback_recovery_test.dart`, `test/ui/player/` |
 | Новогоднее оформление | `holiday_overlay_test.dart`, `holiday_preferences_test.dart`, `holiday_snow_texture_test.dart` |
 

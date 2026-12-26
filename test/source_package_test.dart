@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/services/source_modules/source_module.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor.dart';
 import 'package:anishka/data/services/source_modules/source_module_store.dart';
 import 'package:anishka/data/storage/app_data_files_native.dart';
 import 'package:anishka/data/storage/app_storage.dart';
@@ -16,6 +17,14 @@ void main() {
   late Directory directory;
   late NativeAppDataFiles files;
   late SharedPreferences prefs;
+  AppStorage? active;
+
+  void close() {
+    active?.sourceModules.dispose();
+    active?.themes.dispose();
+    active?.config.dispose();
+    active = null;
+  }
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -23,14 +32,14 @@ void main() {
     directory = await Directory.systemTemp.createTemp('anishka-packages-');
     files = NativeAppDataFiles(directory.path);
     addTearDown(() => directory.delete(recursive: true));
+    addTearDown(close);
   });
 
   Future<SourceModuleStore> open() async {
-    final storage = await AppStorage.open(prefs, files: files);
-    addTearDown(storage.config.dispose);
-    addTearDown(storage.themes.dispose);
-    addTearDown(storage.sourceModules.dispose);
-    return storage.sourceModules;
+    // A restart closes the old directory watchers before opening new ones.
+    close();
+    active = await AppStorage.open(prefs, files: files);
+    return active!.sourceModules;
   }
 
   test('first launch seeds a standalone package; a restart preserves edits and trust boundaries', () async {
@@ -102,6 +111,7 @@ void main() {
   });
 
   test('a running registry picks up package creation, script and manifest replacements, and removal', () async {
+    await initializeSourceModuleRuntime();
     final store = await open();
     final services = AppServices(prefs: prefs, sourceModules: store);
     addTearDown(services.dispose);
@@ -175,7 +185,7 @@ void main() {
           .delete(recursive: true);
     }, () => registry.getSourceProvider('first') == null);
     expect(registry.allSources, hasLength(8));
-  }, skip: !Platform.isLinux);
+  }, skip: !Platform.isLinux && !Platform.isWindows && !Platform.isAndroid);
 
   test(
     'legacy JSON imports migrate once and can be updated and removed on disk',

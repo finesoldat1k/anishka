@@ -147,7 +147,7 @@ void main() {
 
 class _Probe implements SourceModuleExecutor {
   final events = <String, List<String>>{};
-  final engine = FlutterJsSourceModuleExecutor(
+  final engine = QuickJsSourceModuleExecutor(
     workerPath: File('build/linux/x64/release/bundle/lib/anishka_source_worker')
         .absolute
         .path,

@@ -16,9 +16,9 @@
 
 | Платформа | Дополнительное окружение |
 | --- | --- |
-| Linux | Clang, CMake, Ninja, pkg-config, GTK 3, libmpv |
-| Android | JDK 17, Android SDK и NDK из конфигурации Flutter/Gradle |
-| Windows | Windows и инструменты сборки Flutter Desktop / Visual Studio |
+| Linux | Clang, CMake 3.18+, Ninja, pkg-config, GTK 3, libmpv |
+| Android | JDK 17, Android SDK, CMake 3.22.1 и NDK из конфигурации Flutter/Gradle |
+| Windows | Windows, Visual Studio 2022 или новее с инструментами C/C++ и CMake |
 | Web | Chromium для запуска и браузерных тестов |
 
 Пример зависимостей Ubuntu/Debian:

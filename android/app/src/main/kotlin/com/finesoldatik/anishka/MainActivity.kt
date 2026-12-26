@@ -13,6 +13,15 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anishka/sources")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "workerPath") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val worker = File(applicationInfo.nativeLibraryDir, "libanishka_source_worker.so")
+                result.success(worker.takeIf { it.isFile && it.canExecute() }?.absolutePath)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anishka/directories")
             .setMethodCallHandler { call, result ->
                 if (call.method != "openDirectory") {
@@ -32,11 +41,12 @@ class MainActivity : FlutterActivity() {
     private fun openDirectory(path: String): Boolean {
         val folder = File(path).canonicalFile
         val root = filesDir.canonicalFile
-        val documentId = when (folder) {
-            root -> AppDocumentsProvider.ROOT_ID
-            File(root, "themes") -> "${AppDocumentsProvider.ROOT_ID}/themes"
-            else -> throw IllegalArgumentException("Folder is outside app documents")
+        val relative = folder.relativeTo(root).invariantSeparatorsPath
+        require(AppDocumentsProvider.isAppFolder(relative)) {
+            "Folder is outside app documents"
         }
+        val documentId = if (relative.isEmpty()) AppDocumentsProvider.ROOT_ID
+            else "${AppDocumentsProvider.ROOT_ID}/$relative"
         if (!folder.isDirectory && !folder.mkdirs()) return false
         val authority = "$packageName.documents"
         val treeUri = DocumentsContract.buildTreeDocumentUri(authority, documentId)

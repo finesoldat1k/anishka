@@ -123,18 +123,20 @@ class NativeAppDataFiles implements SourcePackageFiles {
       ..sort();
   }
 
-  // Linux directory watches are not recursive. Watch each discovered package
-  // as well as the parent, including atomic rename events from editors.
+  // Linux and Android need a watch per package. Forward cancellation to the
+  // directory stream even when no new file event arrives after disposal.
   @override
   Stream<void> watchSourceFolder([String? folder]) async* {
     final dir = await _sourceDirectory(folder);
-    await for (final event in dir.watch()) {
-      if (folder == null ||
-          _isSourceFile(event.path) ||
-          event is FileSystemMoveEvent && _isSourceFile(event.destination)) {
-        yield null;
-      }
-    }
+    yield* dir
+        .watch()
+        .where(
+          (event) =>
+              folder == null ||
+              _isSourceFile(event.path) ||
+              event is FileSystemMoveEvent && _isSourceFile(event.destination),
+        )
+        .map((_) {});
   }
 
   bool _isSourceFile(String? path) =>

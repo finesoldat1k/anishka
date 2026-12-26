@@ -1,6 +1,7 @@
 import 'package:anishka/app/anishka_app.dart';
 import 'package:anishka/data/services/app_services.dart';
 import 'package:anishka/data/services/discord/discord_presence_service.dart';
+import 'package:anishka/data/services/source_modules/source_module_executor.dart';
 import 'package:anishka/data/storage/app_settings_store.dart';
 import 'package:anishka/data/storage/app_storage.dart';
 import 'package:anishka/data/storage/onboarding_store.dart';
@@ -13,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  await initializeSourceModuleRuntime();
 
   final preferences = await SharedPreferences.getInstance();
   final storage = await AppStorage.open(preferences);

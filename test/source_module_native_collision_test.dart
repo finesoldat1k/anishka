@@ -30,7 +30,7 @@ kill -KILL $$
         hosts: const ['example.org'],
         script: 'module.exports = {search() {return "ready";}};',
       );
-      final broken = FlutterJsSourceModuleExecutor(workerPath: worker.path);
+      final broken = QuickJsSourceModuleExecutor(workerPath: worker.path);
       Future<Map<String, dynamic>> offline(Object? _) async =>
           throw StateError('unexpected HTTP');
       await expectLater(
@@ -44,7 +44,7 @@ kill -KILL $$
         'ready',
       );
     },
-    skip: skipQuickJs,
+    skip: !Platform.isLinux || skipQuickJs != false,
   );
 
   test(
@@ -123,6 +123,6 @@ kill -KILL $$
         ]);
       }
     },
-    skip: skipQuickJs,
+    skip: !Platform.isLinux || skipQuickJs != false,
   );
 }

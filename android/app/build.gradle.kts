@@ -18,6 +18,13 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    externalNativeBuild {
+        cmake {
+            path = file("../../native/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -47,6 +54,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        externalNativeBuild.cmake.targets += "anishka_source_worker"
     }
 
     buildTypes {
@@ -67,6 +75,12 @@ android {
         // lint is advisory, so a lint-tool bug must not block the APK build.
         checkReleaseBuilds = false
     }
+}
+
+// Process.start needs an installed executable, not an entry mapped from an APK.
+androidComponents.onVariants { variant ->
+    variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
 }
 
 kotlin {
