@@ -118,10 +118,17 @@ class QuickJsSourceModuleExecutor implements SourceModuleExecutor {
       if (remaining <= Duration.zero) {
         throw TimeoutException('истекло время ожидания js-источника.');
       }
-      final process = await Process.start(executable, [
-        '$memoryLimitBytes',
-        '${remaining.inSeconds + 2}',
-      ], includeParentEnvironment: false);
+      final process = await Process.start(
+        executable,
+        ['$memoryLimitBytes', '${remaining.inSeconds + 2}'],
+        includeParentEnvironment: false,
+        // Dart 3.14.3 omits the second NUL for an empty Windows environment,
+        // so CreateProcessW can reject it (dart-lang/sdk@bbdbfc61).
+        environment: {
+          if (Platform.isWindows)
+            'SystemRoot': Platform.environment['SystemRoot'] ?? r'C:\Windows',
+        },
+      );
       process.stderr.drain<void>().ignore();
       // A worker can exit while an HTTP response is still being written.
       process.stdin.done.ignore();
