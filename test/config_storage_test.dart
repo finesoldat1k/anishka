@@ -57,10 +57,7 @@ void main() {
 
   Future<AppStorage> open() async {
     final storage = await AppStorage.open(preferences, files: files);
-    addTearDown(storage.library.dispose);
-    addTearDown(storage.config.dispose);
-    addTearDown(storage.themes.dispose);
-    addTearDown(storage.sourceModules.dispose);
+    addTearDown(storage.close);
     return storage;
   }
 
@@ -78,9 +75,7 @@ void main() {
         );
         expect(ids, hasLength(missing == 'manifest.json' ? 0 : 7));
         expect(ids, isNot(contains('kodik')));
-        storage.config.dispose();
-        storage.themes.dispose();
-        storage.sourceModules.dispose();
+        await storage.close();
       }
     },
   );

@@ -19,11 +19,10 @@ void main() {
   late SharedPreferences prefs;
   AppStorage? active;
 
-  void close() {
-    active?.sourceModules.dispose();
-    active?.themes.dispose();
-    active?.config.dispose();
+  Future<void> close() async {
+    final storage = active;
     active = null;
+    await storage?.close();
   }
 
   setUp(() async {
@@ -37,10 +36,20 @@ void main() {
 
   Future<SourceModuleStore> open() async {
     // A restart closes the old directory watchers before opening new ones.
-    close();
+    await close();
     active = await AppStorage.open(prefs, files: files);
     return active!.sourceModules;
   }
+
+  test('closing during startup finishes seeding before a restart', () async {
+    final store = SourceModuleStore(files, sourceAssets: rootBundle);
+    final startup = store.initialize();
+    await store.close();
+    final packages = await files.listSourcePackages();
+    await startup;
+    expect(packages, ['anishka']);
+    expect((await open()).bundledModules, hasLength(8));
+  });
 
   test('first launch seeds a standalone package; a restart preserves edits and trust boundaries', () async {
     final first = await open();

@@ -29,9 +29,7 @@ void main() {
         prefs,
         files: NativeAppDataFiles(directory.path),
       );
-      addTearDown(storage.config.dispose);
-      addTearDown(storage.themes.dispose);
-      addTearDown(storage.sourceModules.dispose);
+      addTearDown(storage.close);
       final services = AppServices(
         prefs: prefs,
         metadataProviders: const [],

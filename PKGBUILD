@@ -1,7 +1,7 @@
 # Maintainer: finesoldat1k <https://github.com/finesoldat1k>
 pkgname=anishka-git
 # Version snapshot from pubspec.yaml; refresh with python3 tool/sync_version.py.
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc='anime search and streaming app that brings public sources into one player'
 arch=('x86_64')

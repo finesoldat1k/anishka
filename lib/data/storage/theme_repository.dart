@@ -28,6 +28,7 @@ class ThemeRepository extends ChangeNotifier {
 
   Future<void> initialize() async {
     await reload();
+    if (_disposed) return;
     try {
       _watcher = files.watchThemes().listen((_) {
         _debounce?.cancel();
@@ -263,11 +264,17 @@ class ThemeRepository extends ChangeNotifier {
   static String fileContents(AppThemeDefinition theme) =>
       '/* anishka-theme: ${jsonEncode({'id': theme.id, 'name': theme.name}).replaceAll('*/', r'*\u002f')} */\n${theme.palette.toCss(name: theme.name)}';
 
+  /// Allow the owner to wait for the directory watcher and outstanding I/O.
+  Future<void> close() {
+    if (!_disposed) dispose();
+    return _pending;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _debounce?.cancel();
-    unawaited(_watcher?.cancel());
+    _pending = Future.wait<void>([_pending, ?_watcher?.cancel()]);
     super.dispose();
   }
 }

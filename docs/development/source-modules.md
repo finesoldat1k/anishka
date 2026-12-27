@@ -233,7 +233,7 @@ Windows (PowerShell):
 ```powershell
 flutter build windows --release
 $env:ANISHKA_SOURCE_WORKER = (Resolve-Path build/windows/x64/runner/Release/anishka_source_worker.exe).Path
-flutter test --no-pub test/source_module_runtime_test.dart test/source_module_playback_test.dart test/source_module_http_test.dart test/source_package_test.dart
+python tool/ci_flutter_test.py --concurrency=1 test/source_module_runtime_test.dart test/source_module_playback_test.dart test/source_module_http_test.dart test/source_package_test.dart
 ```
 
 Android (на отдельном тестовом эмуляторе, где можно переустанавливать приложение):
@@ -245,6 +245,11 @@ flutter test -d emulator-5554 integration_test/source_modules_test.dart
 Проверки включают остановку процесса, лимиты, ограничения HTTP и путь от
 предзагрузки карточки до потока для всех восьми плагинов на фиксированных
 ответах. На Linux дополнительно проверяется конфликт символов с плеером.
+
+В Actions на Windows и Android `tool/ci_flutter_test.py` сохраняет отчёт
+`build/native-tests.jsonl` и выводит имя упавшего теста и ошибку в аннотациях
+задания. Пропуск обязательного теста, пустой или незавершённый прогон
+блокируют публикацию.
 
 Для отдельной проверки на живых ответах после сборки (только поиск серий):
 

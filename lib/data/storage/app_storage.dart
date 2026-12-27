@@ -21,6 +21,21 @@ class AppStorage {
   final ThemeRepository themes;
   final SourceModuleStore sourceModules;
 
+  /// Release file watchers and finish pending writes before reusing the folder.
+  Future<void> close() async {
+    try {
+      await Future.wait<void>([
+        sourceModules.close(),
+        themes.close(),
+        library.flush(),
+        config.flush(),
+      ]);
+    } finally {
+      library.dispose();
+      config.dispose();
+    }
+  }
+
   static Future<AppStorage> open(
     SharedPreferences preferences, {
     AppDataFiles? files,

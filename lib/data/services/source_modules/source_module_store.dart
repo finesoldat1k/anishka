@@ -275,13 +275,23 @@ class SourceModuleStore extends ChangeNotifier {
     );
   }
 
+  /// Wait for active scans and native directory handles before reopening or
+  /// deleting the store. ChangeNotifier.dispose itself must be synchronous.
+  Future<void> close() {
+    if (!_disposed) dispose();
+    return _pending;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _debounce?.cancel();
-    for (final subscription in _watchers.values) {
-      unawaited(subscription.cancel());
-    }
+    _pending = Future.wait<void>([
+      // First-launch seeding and its scan run outside the mutation queue.
+      ?_initialization,
+      _pending,
+      for (final subscription in _watchers.values) subscription.cancel(),
+    ]);
     _watchers.clear();
     super.dispose();
   }
